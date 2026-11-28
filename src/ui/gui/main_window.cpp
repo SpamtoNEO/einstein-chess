@@ -53,7 +53,8 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
                 stacked_widget_->setCurrentWidget(game_widget_);
             } catch (const std::exception& e) {
                 // 布阵或开局状态不合法时留在菜单页，避免界面停在一个半初始化的对局上。
-                QMessageBox::critical(this, QStringLiteral("开局失败"), e.what());
+                QMessageBox::critical(this, QStringLiteral("开局失败"),
+                                      QString::fromUtf8(e.what()));
             }
         }
     });
@@ -87,7 +88,7 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
             }
         } catch (const std::exception& e) {
             // 数据库打不开或反序列化对损坏数据抛异常，报错并留在菜单页。
-            QMessageBox::critical(this, QStringLiteral("读取失败"), e.what());
+            QMessageBox::critical(this, QStringLiteral("读取失败"), QString::fromUtf8(e.what()));
         }
     });
 

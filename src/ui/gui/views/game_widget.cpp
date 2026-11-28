@@ -231,7 +231,7 @@ void GameWidget::on_save_clicked() {
         save_manager.save_game(name, game_.get_state(), ai_level_, game_.rng_state());
         show_message(QStringLiteral("游戏已保存"));
     } catch (const std::exception& e) {
-        QMessageBox::critical(this, QStringLiteral("保存失败"), e.what());
+        QMessageBox::critical(this, QStringLiteral("保存失败"), QString::fromUtf8(e.what()));
     }
 }
 
