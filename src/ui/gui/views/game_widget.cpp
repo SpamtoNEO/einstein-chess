@@ -401,6 +401,8 @@ void GameWidget::abort_game(const QString& reason) {
     cancel_pending_actions();
     game_aborted_ = true;
     abort_reason_ = reason;
+    // 中止时也留一份现场：异常多半发生在掷骰或走子途中，这时局面最值得保留。
+    snapshot_scene();
     selected_pos_ = std::nullopt;
     update_ui();
 }
