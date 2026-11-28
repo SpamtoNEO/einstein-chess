@@ -217,6 +217,31 @@ add_test(NAME cli_session
 set_tests_properties(cli_session PROPERTIES
                      TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_SESSION_WORK_DIR})
 
+# 参数错误用例：未知参数、--db 缺值、--seed 缺值都在打开存档库之前返回退出码 2，
+# 因此不需要输入文件，也不会留下数据库。
+add_test(NAME cli_args
+         COMMAND ${CMAKE_COMMAND}
+                 -DEXE=$<TARGET_FILE:einstein_cli>
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_args_test.cmake
+)
+set_tests_properties(cli_args PROPERTIES
+                     TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_WORK_DIR})
+
+# 存档往返回例：第一次运行 save + exit，第二次运行读档。
+# 两次共用同一个 --db 文件，独立工作目录避免与其它 CLI 用例互相影响。
+set(CLI_FLOW_WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/cli_flow)
+file(MAKE_DIRECTORY ${CLI_FLOW_WORK_DIR})
+add_test(NAME cli_flow
+         COMMAND ${CMAKE_COMMAND}
+                 -DEXE=$<TARGET_FILE:einstein_cli>
+                 -DSAVE_INPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/cli_flow_save.txt
+                 -DLOAD_INPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/cli_flow_load.txt
+                 -DDB=${CLI_FLOW_WORK_DIR}/einstein_save.db
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_flow_test.cmake
+)
+set_tests_properties(cli_flow PROPERTIES
+                     TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_FLOW_WORK_DIR})
+
 # CLI 异常边界：先生成一个 saves 表结构损坏的数据库，再让 CLI 选择“读档”。
 # 辅助程序只负责造库，不注册为独立用例；它直接链接 sqlite3，避免 SaveManager
 # 在构造时把表修好。
@@ -234,6 +259,23 @@ add_test(NAME cli_broken_db
 )
 set_tests_properties(cli_broken_db PROPERTIES
                      TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_BROKEN_DB_WORK_DIR})
+
+# CLI 终局展示：辅助程序写入一份「红方一步占角」的存档，CLI 读档后走那一步，
+# 检查终局棋盘、获胜方与返回提示。辅助程序只造库，不注册为独立用例。
+add_executable(make_endgame_save make_endgame_save.cpp)
+target_link_libraries(make_endgame_save PRIVATE einstein_storage sqlite3 einstein_warnings)
+set(CLI_ENDGAME_WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/cli_endgame)
+file(MAKE_DIRECTORY ${CLI_ENDGAME_WORK_DIR})
+add_test(NAME cli_endgame
+         COMMAND ${CMAKE_COMMAND}
+                 -DEXE=$<TARGET_FILE:einstein_cli>
+                 -DHELPER=$<TARGET_FILE:make_endgame_save>
+                 -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/cli_endgame_input.txt
+                 -DDB=${CLI_ENDGAME_WORK_DIR}/einstein_save.db
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_endgame_test.cmake
+)
+set_tests_properties(cli_endgame PROPERTIES
+                     TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_ENDGAME_WORK_DIR})
 
 # CLI 纯解析单测：不启动进程、不依赖 Qt/SQLite，专门覆盖参数与整行数字的边界。
 add_executable(test_cli_input cli_input_test.cpp)

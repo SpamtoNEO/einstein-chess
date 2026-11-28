@@ -72,7 +72,7 @@ ctest --test-dir build --output-on-failure
 
 ## 测试
 
-默认构建注册 24 个用例（清单、标签与超时以 `tests/CMakeLists.txt` 为准），测试可执行文件与产品可执行文件一样输出到 `build/bin/`，并由 CTest 在各自的工作目录中运行：
+默认构建注册 27 个用例（清单、标签与超时以 `tests/CMakeLists.txt` 为准），测试可执行文件与产品可执行文件一样输出到 `build/bin/`，并由 CTest 在各自的工作目录中运行：
 
 | 用例                | 覆盖内容                                   | 标签      | 超时（秒） |
 | ------------------- | ------------------------------------------ | --------- | ---------: |
@@ -99,6 +99,9 @@ ctest --test-dir build --output-on-failure
 | `cli_eof`           | EOF 处理                                   | `cli`     |         30 |
 | `cli_exit`          | 退出菜单                                   | `cli`     |         30 |
 | `cli_session`       | 菜单交互与中途 EOF                         | `cli`     |         30 |
+| `cli_args`          | 未知参数与缺值参数                         | `cli`     |         30 |
+| `cli_flow`          | 存档写入后读档往返                         | `cli`     |         30 |
+| `cli_endgame`       | 读档后一步获胜的终局展示                   | `cli`     |         30 |
 | `cli_broken_db`     | 坏存档库错误边界                           | `cli`     |         30 |
 
 - 超时是防挂死的上限，默认 60 秒；`cli_*` 与 `ai_*` 用例按实际耗时缩短或放宽。
@@ -111,10 +114,12 @@ ctest --test-dir build --output-on-failure
 
 GitHub Actions 工作流位于 `.github/workflows/ci.yml`：
 
-- `windows-ucrt64`：Windows + MSYS2 UCRT64，安装 GCC、CMake、Ninja 与 Qt6，完整构建并跑全部用例（24 个，见 `tests/CMakeLists.txt`）；
+- `windows-ucrt64`：Windows + MSYS2 UCRT64，安装 GCC、CMake、Ninja 与 Qt6，完整构建并跑全部用例（27 个，见 `tests/CMakeLists.txt`）；
 - `windows-ucrt64-nogui`：同一环境但不装 Qt，`-DEINSTEIN_BUILD_GUI=OFF`，跑除 `gui` 标签外的全部用例；
 - `format`：Ubuntu + Python，固定 `clang-format==23.1.1`，对 `src/`、`tests/`、`benchmarks/` 下受跟踪的 C++ 文件做 `--dry-run --Werror`；
 - `docs`：Ubuntu + CMake，运行 `cmake -P tools/check_repo.cmake`，检查文件头、脚本头、注释语法、头文件保护、文本卫生、禁词、缺陷锚点、相对链接与测试数口径。
+
+CI 只构建 Release；Debug 配置不在流水线里，本地用 `-DCMAKE_BUILD_TYPE=Debug` 自行验证（断言与优化级别不同，行为应保持一致）。
 
 测试数量以 `tests/CMakeLists.txt` 为准；CI 的 Qt 版本由 MSYS2 包管理器决定，不固定小版本。
 
