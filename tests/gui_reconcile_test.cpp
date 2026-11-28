@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
+#include <cstdio>
 #include <iostream>
 #include <string_view>
 #include <vector>
@@ -70,6 +71,7 @@ core::GameState make_ai_thinking_state() {
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    std::remove("test_gui_reconcile_scene.db");
 
     const core::GameState thinking = make_ai_thinking_state();
 
@@ -77,6 +79,7 @@ int main(int argc, char** argv) {
         // 载入的存档停在 Player2Thinking：handle_ai_turn 必须接着把这一手走完，
         // 而不是只处理 ThrowingDice 后把界面留在“正在思考”。
         gui::GameWidget widget;
+        widget.set_scene_db_path("test_gui_reconcile_scene.db");
         widget.set_action_delays(1, 1, 1);  // 毫秒级推进，不必等真实的 500/800ms
         widget.resize(900, 700);
         widget.show();
@@ -100,6 +103,7 @@ int main(int argc, char** argv) {
         // 条件的快照：load_game_state 会先做局面校验，这类数据在入口就被拒绝，
         // 测不到 handle_ai_turn 的异常兜底。非法枚举值能通过局面校验。
         gui::GameWidget widget;
+        widget.set_scene_db_path("test_gui_reconcile_scene.db");
         widget.set_action_delays(1, 1, 1);
         widget.resize(900, 700);
         widget.show();
@@ -147,6 +151,7 @@ int main(int argc, char** argv) {
         // 把思考停顿吞掉。这里把走子后等待与思考都设成 150ms，正确实现要 300ms 才
         // 落子，250ms 的观察窗足以区分。
         gui::GameWidget widget;
+        widget.set_scene_db_path("test_gui_reconcile_scene.db");
         widget.set_action_delays(1, 150, 150);
         widget.resize(900, 700);
         widget.show();
@@ -176,6 +181,7 @@ int main(int argc, char** argv) {
         // 返回主页必须停掉已经排队的 AI 动作：否则玩家切回菜单后，AI 仍在后台
         // 修改一个既看不到、也没有“继续对局”入口的局面。
         gui::GameWidget widget;
+        widget.set_scene_db_path("test_gui_reconcile_scene.db");
         widget.set_action_delays(1, 150, 150);
         widget.resize(900, 700);
         widget.show();
@@ -195,5 +201,6 @@ int main(int argc, char** argv) {
                "返回主页取消排队动作");
     }
 
+    std::remove("test_gui_reconcile_scene.db");
     return test_support::finish();
 }

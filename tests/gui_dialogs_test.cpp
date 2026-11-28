@@ -214,6 +214,7 @@ core::GameState make_minimal_state() {
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
+    std::remove("test_gui_dialogs_scene.db");
 
     // 1. 布阵对话框：红方默认、编号 1~6 按区域顺序铺满、默认档位为 kDefaultLevel。
     {
@@ -364,6 +365,7 @@ int main(int argc, char* argv[]) {
     // 9. 保存期间暂停 AI 定时器：确认保存后按剩余时间恢复，AI 继续走完。
     {
         gui::GameWidget widget;
+        widget.set_scene_db_path("test_gui_dialogs_scene.db");
         widget.set_action_delays(1, 300, 300);
         widget.resize(900, 700);
         widget.show();
@@ -388,6 +390,7 @@ int main(int argc, char* argv[]) {
     // 10. 取消保存同样恢复，不能把这一手 AI 动作永久丢掉。
     {
         gui::GameWidget widget;
+        widget.set_scene_db_path("test_gui_dialogs_scene.db");
         widget.set_action_delays(1, 300, 300);
         widget.resize(900, 700);
         widget.show();
@@ -425,5 +428,6 @@ int main(int argc, char* argv[]) {
     expect(constructor_threw, "保存对话框向上抛出 schema 错误");
     remove_default_db();
 
+    std::remove("test_gui_dialogs_scene.db");
     return test_support::finish();
 }

@@ -219,7 +219,9 @@ int main() {
 
     // 11. 整局对弈：双方都由搜索 AI 走子，所有决策必须通过 core 规则校验。
     {
-        core::Game game;
+        // 骰序必须可复现，否则“200 手内分出胜负”会随运行漂移。
+        core::Game game(2026);
+        ai::set_random_seed(game.seed());
         game.prepare_new_game(core::Side::Red);
         game.submit_layout(core::Side::Red, {1, 2, 3, 4, 5, 6});
         game.submit_layout(core::Side::Blue, {1, 2, 3, 4, 5, 6});
