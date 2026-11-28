@@ -71,9 +71,9 @@
 `save_game()` 在拼字符串之前依次检查，任何一项失败都不写库：
 
 1. `ai_level` 必须属于 `ai::kAllLevels`，否则抛 `std::invalid_argument`；
-2. `rng.rolls` 不能超过 `core::kMaxRollCount`，否则抛 `std::invalid_argument`；
-3. `phase` 为 `LayOut` 时拒绝保存（布阵阶段没有可恢复的界面流程，读档端同样拒绝，见第 6 节），抛 `std::invalid_argument`；
-4. 整个局面交给 `core::validate_state` 校验，有问题抛 `std::invalid_argument`，消息里带首个问题的字段名。
+2. `phase` 为 `LayOut` 时拒绝保存（布阵阶段没有可恢复的界面流程，读档端同样拒绝，见第 6 节），抛 `std::invalid_argument`；
+3. 整个局面交给 `core::validate_state` 校验，有问题抛 `std::invalid_argument`，消息里带首个问题的字段名；
+4. `rng.rolls` 不能超过 `core::kMaxRollCount`，否则抛 `std::invalid_argument`。
 
 这样数据库里不会出现“写得进、读不回”的存档，同名覆盖也不会破坏原有存档。
 
