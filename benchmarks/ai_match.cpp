@@ -5,7 +5,6 @@
 /// 统计口径与协议见 docs/MATCH.md。
 
 #include <algorithm>
-#include <array>
 #include <cctype>
 #include <charconv>
 #include <cmath>
@@ -22,48 +21,25 @@
 #include <string>
 #include <string_view>
 #include <system_error>
-#include <vector>
 
 #include "ai/ai.h"
-#include "core/board.h"
-#include "core/types.h"
 #include "match_runner.h"
 
 namespace {
 
-/// 默认总对局数；偶数才满足配对协议。
-constexpr int kDefaultGames = 200;
-/// 默认基准种子；骰子与 AI 随机源共用这个值。
-constexpr std::uint32_t kDefaultSeed = 2026;
-/// 默认使用前 8 个内置布阵。
-constexpr int kDefaultLayoutCount = 8;
-/// 默认单局手数上限。
-constexpr int kDefaultMaxPlies = 160;
 /// 95% 置信区间的正态分位数。
 constexpr double kZ95 = 1.96;
 
-/// 内置布阵集合：每项都是 1~6 的排列，覆盖对称、逆序与交错排列。
-constexpr std::array<benchmark::Layout, 8> kLayouts{{
-    {1, 2, 3, 4, 5, 6},
-    {6, 5, 4, 3, 2, 1},
-    {1, 3, 5, 2, 4, 6},
-    {6, 4, 2, 5, 3, 1},
-    {2, 1, 4, 3, 6, 5},
-    {5, 6, 3, 4, 1, 2},
-    {1, 4, 2, 5, 3, 6},
-    {6, 3, 5, 2, 4, 1},
-}};
-
-/// @brief 命令行选项。
+/// @brief 命令行选项；默认值直接复用匹配执行器的默认配置。
 struct Options {
-    ai::Level a = ai::Level::Search;         ///< A 方档位
-    ai::Level b = ai::Level::Search;         ///< B 方档位
-    int games = kDefaultGames;               ///< 总对局数
-    std::uint32_t seed = kDefaultSeed;       ///< 骰子与 AI 的基准种子
-    int layout_count = kDefaultLayoutCount;  ///< 使用前几个内置布阵
-    int max_plies = kDefaultMaxPlies;        ///< 单局手数上限
-    std::string csv_path;                    ///< 逐局 CSV 输出路径；空表示不写
-    bool help = false;                       ///< 是否只打印帮助
+    ai::Level a = ai::kDefaultLevel;               ///< A 方档位
+    ai::Level b = ai::kDefaultLevel;               ///< B 方档位
+    int games = benchmark::kDefaultGames;          ///< 总对局数
+    std::uint32_t seed = benchmark::kDefaultSeed;  ///< 骰子与 AI 的基准种子
+    int layout_count = static_cast<int>(benchmark::kDefaultLayouts.size());  ///< 内置布阵数
+    int max_plies = benchmark::kDefaultMaxPlies;                             ///< 单局手数上限
+    std::string csv_path;  ///< 逐局 CSV 输出路径；空表示不写
+    bool help = false;     ///< 是否只打印帮助
 };
 
 /// @brief 把 ASCII 字母转成小写，供档位名与参数名比较。
@@ -125,18 +101,19 @@ struct Options {
     return true;
 }
 
-/// @brief 打印命令行说明。
+/// @brief 打印命令行说明；默认值取自 Options，避免与执行器配置分叉。
 void print_usage(std::ostream& out) {
+    const Options defaults;
     out << "用法: einstein_match [选项]\n"
         << "\n"
-        << "  --a <random|search>   A 方档位（默认 search）\n"
-        << "  --b <random|search>   B 方档位（默认 search）\n"
-        << "  --games <偶数>        总对局数（默认 " << kDefaultGames << "）\n"
-        << "  --seed <整数>         骰子与 AI 的基准种子，支持 0x 前缀（默认 " << kDefaultSeed
+        << "  --a <random|search>   A 方档位（默认 " << ai::level_name(defaults.a) << "）\n"
+        << "  --b <random|search>   B 方档位（默认 " << ai::level_name(defaults.b) << "）\n"
+        << "  --games <偶数>        总对局数（默认 " << defaults.games << "）\n"
+        << "  --seed <整数>         骰子与 AI 的基准种子，支持 0x 前缀（默认 " << defaults.seed
         << "）\n"
-        << "  --layouts <1-" << kLayouts.size() << ">  使用前 N 个内置布阵（默认 "
-        << kDefaultLayoutCount << "）\n"
-        << "  --max-plies <整数>    单局手数上限（默认 " << kDefaultMaxPlies << "）\n"
+        << "  --layouts <1-" << benchmark::kDefaultLayouts.size()
+        << ">      使用前 N 个内置布阵（默认 " << defaults.layout_count << "）\n"
+        << "  --max-plies <整数>    单局手数上限（默认 " << defaults.max_plies << "）\n"
         << "  --csv <路径>          把逐局结果写入 CSV\n"
         << "  --help                显示本说明\n"
         << "\n"
@@ -159,7 +136,8 @@ void print_usage(std::ostream& out) {
             }
             const auto level = parse_level(argv[++i]);
             if (!level.has_value()) {
-                error = std::string(arg) + " 只接受 random 或 search";
+                error = std::string(arg) + " 只接受 random（" + ai::level_name(ai::Level::Random) +
+                        "）或 search（" + ai::level_name(ai::Level::Search) + "）";
                 return std::nullopt;
             }
             if (arg == "--a") {
@@ -206,8 +184,9 @@ void print_usage(std::ostream& out) {
             }
             int value = 0;
             if (!parse_int(argv[++i], value) || value < 1 ||
-                value > static_cast<int>(kLayouts.size())) {
-                error = "--layouts 必须在 1 到 " + std::to_string(kLayouts.size()) + " 之间";
+                value > static_cast<int>(benchmark::kDefaultLayouts.size())) {
+                error = "--layouts 必须在 1 到 " +
+                        std::to_string(benchmark::kDefaultLayouts.size()) + " 之间";
                 return std::nullopt;
             }
             options.layout_count = value;
@@ -242,17 +221,6 @@ void print_usage(std::ostream& out) {
         return std::nullopt;
     }
     return options;
-}
-
-/// @brief 档位的稳定英文标记，供命令行输出与 CSV 使用。
-[[nodiscard]] std::string_view level_token(ai::Level level) noexcept {
-    switch (level) {
-        case ai::Level::Random:
-            return "random";
-        case ai::Level::Search:
-            return "search";
-    }
-    return "unknown";
 }
 
 /// @brief 把种子格式化成带 0x 前缀的大写十六进制。
@@ -314,12 +282,13 @@ struct Interval {
 /// @brief 打印批次汇总；有效对局为 0 时不计算比例。
 void print_summary(const benchmark::MatchConfig& config, const benchmark::MatchResult& result) {
     const int valid = config.games - result.errors;
-    std::cout << "AI 匹配: A=" << ai::level_name(config.a) << " (" << level_token(config.a)
-              << "), B=" << ai::level_name(config.b) << " (" << level_token(config.b) << ")\n";
-    std::cout << "games=" << config.games << ", seed=" << seed_text(config.ai_seed)
-              << ", layouts=" << config.layouts.size() << ", max_plies=" << config.max_plies
-              << ", paired=" << (config.paired ? "是" : "否") << ", seed_policy="
-              << (config.seed_policy == benchmark::SeedPolicy::Once ? "整批" : "每组") << "\n";
+    std::cout << "AI 匹配: A=" << ai::level_name(config.a) << ", B=" << ai::level_name(config.b)
+              << "\n";
+    std::cout << "局数=" << config.games << ", 种子=" << seed_text(config.ai_seed)
+              << ", 布阵=" << config.layouts.size() << ", 手数上限=" << config.max_plies
+              << ", 配对=" << (config.paired ? "是" : "否")
+              << ", 播种=" << (config.seed_policy == benchmark::SeedPolicy::Once ? "整批" : "每组")
+              << "\n";
     std::cout << "A 胜=" << result.a_wins << ", B 胜=" << result.b_wins << ", 和=" << result.draws
               << ", 异常=" << result.errors << "\n";
     if (valid <= 0) {
@@ -329,7 +298,7 @@ void print_summary(const benchmark::MatchConfig& config, const benchmark::MatchR
     const double win_rate = 100.0 * static_cast<double>(result.a_wins) / valid;
     const double score = 100.0 * (static_cast<double>(result.a_wins) + 0.5 * result.draws) / valid;
     const Interval interval = wilson_interval(result.a_wins, valid);
-    std::cout << std::fixed << std::setprecision(2) << "A 胜率=" << win_rate << "% (95% CI "
+    std::cout << std::fixed << std::setprecision(2) << "A 胜率=" << win_rate << "% (95% 置信区间 "
               << 100.0 * interval.low << "% ~ " << 100.0 * interval.high << "%), A 得分率=" << score
               << "%, 平均手数=" << static_cast<double>(result.total_plies) / config.games
               << ", 总耗时=" << result.elapsed_ms << " ms\n";
@@ -377,7 +346,8 @@ int main(int argc, char** argv) {
     config.games = parsed->games;
     config.ai_seed = parsed->seed;
     config.dice_seed = parsed->seed;
-    config.layouts.assign(kLayouts.begin(), kLayouts.begin() + parsed->layout_count);
+    config.layouts.resize(static_cast<std::size_t>(parsed->layout_count));
+    std::copy_n(benchmark::kDefaultLayouts.begin(), parsed->layout_count, config.layouts.begin());
     config.max_plies = parsed->max_plies;
     config.paired = true;
     config.seed_policy = benchmark::SeedPolicy::PerGame;

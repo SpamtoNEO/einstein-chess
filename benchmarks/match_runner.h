@@ -4,6 +4,7 @@
 /// 职责：只跑一批对局并记录结果，不打印、不做统计推断、不读写存档。
 /// 对局推进：复用 core::Game 的布阵、掷骰、走子结算与阶段校验，不复制状态机。
 /// 线程：内部调用 ai::set_random_seed，使用进程级全局随机源，同一进程内不能并发调用。
+/// 默认：搜索对搜索、200 局、8 个内置布阵、配对并交换红蓝、每组重新播种。
 /// 前置：布局必须是 1~6 的排列；run_match 在开赛前统一校验。
 
 #pragma once
@@ -34,6 +35,27 @@ using Layout = std::array<int, core::Board::kChessCount>;
 /// @brief 一批对局使用的布阵集合，按配对组轮换。
 using Layouts = std::vector<Layout>;
 
+/// @brief 默认总对局数；偶数才满足配对协议。
+inline constexpr int kDefaultGames = 200;
+
+/// @brief 默认基准种子；骰子与 AI 随机源共用这个值。
+inline constexpr std::uint32_t kDefaultSeed = 2026;
+
+/// @brief 默认单局手数上限。
+inline constexpr int kDefaultMaxPlies = 160;
+
+/// @brief 默认内置布阵集合：每项都是 1~6 的排列，覆盖对称、逆序与交错排列。
+inline constexpr std::array<Layout, 8> kDefaultLayouts{{
+    {1, 2, 3, 4, 5, 6},
+    {6, 5, 4, 3, 2, 1},
+    {1, 3, 5, 2, 4, 6},
+    {6, 4, 2, 5, 3, 1},
+    {2, 1, 4, 3, 6, 5},
+    {5, 6, 3, 4, 1, 2},
+    {1, 4, 2, 5, 3, 6},
+    {6, 3, 5, 2, 4, 1},
+}};
+
 /// @brief AI 随机源的播种粒度。
 enum class SeedPolicy {
     Once,     ///< 整批只播种一次，随机流从批次开始连续推进。
@@ -55,17 +77,17 @@ struct GameRecord {
     std::string error;                     ///< 异常原因；正常为空
 };
 
-/// @brief 一批对局的配置。
+/// @brief 一批对局的配置；默认值与 einstein_match 命令行保持一致。
 struct MatchConfig {
-    ai::Level a = ai::Level::Search;            ///< A 方档位
-    ai::Level b = ai::Level::Random;            ///< B 方档位
-    int games = 40;                             ///< 总局数；paired 为 true 时必须是偶数
-    std::uint32_t ai_seed = 0x5EED2026u;        ///< AI 随机源的基准种子
-    std::uint32_t dice_seed = 0xD1CE0000u;      ///< 骰子随机源的基准种子
-    Layouts layouts{Layout{1, 2, 3, 4, 5, 6}};  ///< 参与轮换的布阵；每项必须是排列
-    int max_plies = 160;                        ///< 单局手数上限；达到上限记为和棋
-    bool paired = false;                        ///< true 时同组两局共用种子与布阵并交换红蓝
-    SeedPolicy seed_policy = SeedPolicy::Once;  ///< AI 随机源播种粒度
+    ai::Level a = ai::Level::Search;         ///< A 方档位
+    ai::Level b = ai::Level::Search;         ///< B 方档位
+    int games = kDefaultGames;               ///< 总局数；paired 为 true 时必须是偶数
+    std::uint32_t ai_seed = kDefaultSeed;    ///< AI 随机源的基准种子
+    std::uint32_t dice_seed = kDefaultSeed;  ///< 骰子随机源的基准种子
+    Layouts layouts{kDefaultLayouts.begin(), kDefaultLayouts.end()};  ///< 参与轮换的布阵
+    int max_plies = kDefaultMaxPlies;              ///< 单局手数上限；达到上限记为和棋
+    bool paired = true;                            ///< true 时同组两局共用种子与布阵并交换红蓝
+    SeedPolicy seed_policy = SeedPolicy::PerGame;  ///< AI 随机源播种粒度
 };
 
 /// @brief 一批对局的汇总；games 保留逐局记录供调用方导出。
