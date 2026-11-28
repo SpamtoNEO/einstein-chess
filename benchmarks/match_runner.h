@@ -2,6 +2,7 @@
 /// @brief 两档 AI 的配对自对弈执行器：固定种子、交换红蓝、记录每局结果。
 ///
 /// 职责：只跑一批对局并记录结果，不打印、不做统计推断、不读写存档。
+/// 对局推进：复用 core::Game 的布阵、掷骰、走子结算与阶段校验，不复制状态机。
 /// 线程：内部调用 ai::set_random_seed，使用进程级全局随机源，同一进程内不能并发调用。
 /// 前置：布局必须是 1~6 的排列；run_match 在开赛前统一校验。
 
@@ -12,7 +13,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
-#include <random>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -80,13 +80,13 @@ struct MatchResult {
 };
 
 /// @brief 校验布局是否是 1~6 的排列。
+/// @note 直接复用 Board::setup_custom 的校验规则，避免在基准工具里复制一份。
 [[nodiscard]] inline bool is_valid_layout(const Layout& layout) noexcept {
-    std::array<bool, core::Board::kChessCount + 1> seen{};
-    for (const int id : layout) {
-        if (id < 1 || id > core::Board::kChessCount || seen[static_cast<std::size_t>(id)]) {
-            return false;
-        }
-        seen[static_cast<std::size_t>(id)] = true;
+    try {
+        core::Board board;
+        board.setup_custom(core::Side::Red, layout);
+    } catch (const std::invalid_argument&) {
+        return false;
     }
     return true;
 }
@@ -155,41 +155,39 @@ struct MatchResult {
         const core::Side a_side = (index % 2 == 0) ? core::Side::Red : core::Side::Blue;
         const core::Side b_side = (a_side == core::Side::Red) ? core::Side::Blue : core::Side::Red;
 
-        core::GameState state;
-        state.player1_side = core::Side::Red;
-        state.current_side = core::Side::Red;
-        state.phase = core::Phase::ThrowingDice;
-        state.player1_ready = true;
-        state.player2_ready = true;
-        state.board.setup_custom(core::Side::Red, layout);
-        state.board.setup_custom(core::Side::Blue, layout);
-
-        std::mt19937 dice_rng(dice_seed);
-        std::uniform_int_distribution<int> dice_dist(1, 6);
+        // 复用 core::Game 的门面：布阵、掷骰、走子结算与阶段校验都走同一份实现。
+        core::Game game(dice_seed);
+        game.prepare_new_game(core::Side::Red);
+        game.submit_layout(core::Side::Red, layout);
+        game.submit_layout(core::Side::Blue, layout);
 
         int plies = 0;
         bool aborted = false;
         bool hit_ply_limit = false;
         std::string error;
         while (plies < config.max_plies) {
+            const core::GameState& state = game.get_state();
             if (state.phase == core::Phase::GameOver) {
                 break;
             }
-            if (state.phase == core::Phase::ThrowingDice) {
-                state.current_dice = dice_dist(dice_rng);
-                state.phase = (state.current_side == state.player1_side)
-                                  ? core::Phase::Player1Thinking
-                                  : core::Phase::Player2Thinking;
-            } else if (state.phase != core::Phase::Player1Thinking &&
-                       state.phase != core::Phase::Player2Thinking) {
+            try {
+                if (state.phase == core::Phase::ThrowingDice) {
+                    game.roll_dice();
+                } else if (state.phase != core::Phase::Player1Thinking &&
+                           state.phase != core::Phase::Player2Thinking) {
+                    aborted = true;
+                    error = "当前阶段既不是掷骰也不是走子";
+                    break;
+                }
+            } catch (const std::exception& exception) {
                 aborted = true;
-                error = "当前阶段既不是掷骰也不是走子";
+                error = std::string("掷骰失败: ") + exception.what();
                 break;
             }
 
             std::vector<core::Move> moves;
             try {
-                moves = core::rules::generate_legal_moves(state);
+                moves = core::rules::generate_legal_moves(game.get_state());
             } catch (const std::exception& exception) {
                 aborted = true;
                 error = std::string("枚举合法着法失败: ") + exception.what();
@@ -202,9 +200,10 @@ struct MatchResult {
             }
 
             try {
-                const ai::Level level = (state.current_side == a_side) ? config.a : config.b;
-                const core::Move move = ai::decide_move(state, level);
-                state = core::apply_move_and_settle(state, move.from, move.to);
+                const core::GameState& thinking = game.get_state();
+                const ai::Level level = (thinking.current_side == a_side) ? config.a : config.b;
+                const core::Move move = ai::decide_move(thinking, level);
+                game.make_move(move.from, move.to);
                 ++plies;
             } catch (const std::exception& exception) {
                 aborted = true;
@@ -212,7 +211,8 @@ struct MatchResult {
                 break;
             }
         }
-        if (!aborted && state.phase != core::Phase::GameOver && plies >= config.max_plies) {
+        const core::GameState& final_state = game.get_state();
+        if (!aborted && final_state.phase != core::Phase::GameOver && plies >= config.max_plies) {
             hit_ply_limit = true;
         }
 
@@ -223,7 +223,7 @@ struct MatchResult {
         record.dice_seed = dice_seed;
         record.layout_index = layout_index;
         record.a_side = a_side;
-        record.winner = state.winner;
+        record.winner = final_state.winner;
         record.plies = plies;
         record.aborted = aborted;
         record.hit_ply_limit = hit_ply_limit;
@@ -232,9 +232,9 @@ struct MatchResult {
         result.total_plies += plies;
         if (aborted) {
             ++result.errors;
-        } else if (state.phase == core::Phase::GameOver && state.winner == a_side) {
+        } else if (final_state.phase == core::Phase::GameOver && final_state.winner == a_side) {
             ++result.a_wins;
-        } else if (state.phase == core::Phase::GameOver && state.winner == b_side) {
+        } else if (final_state.phase == core::Phase::GameOver && final_state.winner == b_side) {
             ++result.b_wins;
         } else {
             ++result.draws;
