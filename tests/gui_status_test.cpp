@@ -91,7 +91,9 @@ int main(int argc, char** argv) {
 
     {
         // 合法布阵局面没有骰子：状态栏仍要刷新完成，并把空点数显示成 ?。
+        // 布阵局面保存端会拒绝，关掉快照，避免在测试目录里留下告警。
         gui::GameWidget widget;
+        widget.set_scene_db_path("");
         widget.set_action_delays(1, 1, 1);
         widget.resize(900, 700);
         widget.show();
@@ -116,6 +118,8 @@ int main(int argc, char** argv) {
         // 在 AI 思考阶段直接触发掷骰槽，模拟阶段错乱；失败后按钮必须随人类回合恢复。
         // AI 的落子延时给到 3 秒，让「掷骰失败不落子」的断言有足够余量，不受机器卡顿影响。
         gui::GameWidget widget;
+        widget.set_scene_db_path("test_gui_status_roll_scene.db");
+        std::remove("test_gui_status_roll_scene.db");
         widget.set_action_delays(1, 3000, 1);
         widget.resize(900, 700);
         widget.show();
@@ -154,6 +158,7 @@ int main(int argc, char** argv) {
                    [&] { return any_contains(label_texts(widget), QStringLiteral("你掷出了")); },
                    3000, "恢复后能正常掷骰"),
                "恢复后的按钮可以完成一次真实掷骰");
+        std::remove("test_gui_status_roll_scene.db");
     }
 
     {
