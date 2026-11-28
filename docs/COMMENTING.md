@@ -273,7 +273,7 @@ CMake 目标名与测试名（`core_rules`、`cli_eof`）、第三方库原文
 | 条款或检查项                                                     | 方式                              |
 | ---------------------------------------------------------------- | --------------------------------- |
 | §2 禁 `/** */`；`@file` 在第 1 行且路径一致；无 `@author` 等字段 | `cmake -P tools/check_repo.cmake` |
-| §2 注释里不出现代码片段（`QStringLiteral(` 等调用）              | `cmake -P tools/check_repo.cmake` |
+| §2 注释里不出现代码片段（`QStringLiteral(` 等调用；只扫整行注释） | `cmake -P tools/check_repo.cmake` |
 | §2 脚本头：`CMakeLists.txt` / `.cmake` 首行是 `#` 注释           | `cmake -P tools/check_repo.cmake` |
 | §2 头文件保护统一用 `#pragma once`                                | `cmake -P tools/check_repo.cmake` |
 | §2 文本卫生：无 BOM、无 CRLF、无制表符与行尾空白                  | `cmake -P tools/check_repo.cmake` |
@@ -286,6 +286,7 @@ CMake 目标名与测试名（`core_rules`、`cli_eof`）、第三方库原文
 | §2.1 行尾四类、§2.2 空行、§3 文件头内容、§4.1–§4.3 的语言与文案、§4.2 术语、§5 其余数字规则、§9 的行为约定 | 人工评审 |
 
 脚本只守住能机械判定的部分；表里标“人工评审”的条款不会因为跑过脚本就算通过，按 §8.3 逐条看。
+行尾注释只允许 §2.1 列出的四类形态；脚本不扫描行尾注释里的代码片段，这一类由人工评审确认。
 检查脚本只依赖 CMake 本身，本地与 CI 跑的是同一条命令；提交前在仓库根执行即可，报错会带上文件与行号。
 
 ### 8.3 评审清单
