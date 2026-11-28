@@ -3,9 +3,9 @@
 <div align="center">
 
 [![C++17](https://img.shields.io/badge/C%2B%2B-17-blue.svg?style=flat-square&logo=c%2B%2B)](https://isocpp.org/)
-[![Qt 6](https://img.shields.io/badge/Qt-6.11.2-green.svg?style=flat-square&logo=qt)](https://www.qt.io/)
-[![SQLite](https://img.shields.io/badge/SQLite-3.54.1-blue.svg?style=flat-square&logo=sqlite)](https://sqlite.org/)
-[![nlohmann/json](https://img.shields.io/badge/nlohmann%2Fjson-3.12.0-ff69b4.svg?style=flat-square)](https://github.com/nlohmann/json)
+[![Qt 6](https://img.shields.io/badge/Qt-6-green.svg?style=flat-square&logo=qt)](https://www.qt.io/)
+[![SQLite](https://img.shields.io/badge/SQLite-3-blue.svg?style=flat-square&logo=sqlite)](https://sqlite.org/)
+[![nlohmann/json](https://img.shields.io/badge/nlohmann%2Fjson-3-ff69b4.svg?style=flat-square)](https://github.com/nlohmann/json)
 [![CMake](https://img.shields.io/badge/CMake-3.20+-red.svg?style=flat-square&logo=cmake)](https://cmake.org/)
 [![Verified on Windows · MSYS2 UCRT64](https://img.shields.io/badge/Verified-Windows%20%C2%B7%20MSYS2%20UCRT64-lightgrey.svg?style=flat-square)](docs/BUILD.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
