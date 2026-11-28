@@ -70,7 +70,7 @@ endfunction()
 
 # 只认受版本控制的文件：build/ 等生成目录天然被排除。
 execute_process(
-    COMMAND git -C "${REPO_ROOT}" ls-files -- src tests benchmarks docs tools README.md CMakeLists.txt
+    COMMAND git -C "${REPO_ROOT}" ls-files -- src tests benchmarks docs tools README.md CMakeLists.txt THIRD_PARTY_NOTICES.md
     OUTPUT_VARIABLE tracked
     RESULT_VARIABLE git_result
     OUTPUT_STRIP_TRAILING_WHITESPACE
