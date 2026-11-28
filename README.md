@@ -50,7 +50,7 @@ cmake --build build --parallel 8
 ```
 
 `--parallel 8` 的数值按 CPU 核数与内存调整，不要写成裸 `-j`。构建完成后用 `ctest --test-dir build`
-跑全部用例（27 个，清单与标签见 `tests/CMakeLists.txt`；`EINSTEIN_BUILD_GUI=OFF` 时跳过 `gui` 标签的用例）。无 GUI 构建、Qt6 查找、生成器与常见构建问题见
+跑全部用例（28 个，清单与标签见 `tests/CMakeLists.txt`；`EINSTEIN_BUILD_GUI=OFF` 时跳过 `gui` 标签的用例）。无 GUI 构建、Qt6 查找、生成器与常见构建问题见
 [构建与测试](docs/BUILD.md)；启动参数、布阵与存档落点见 [使用说明](docs/USAGE.md)。
 
 ## 📚 文档索引
@@ -64,6 +64,7 @@ cmake --build build --parallel 8
 | 存档 | [存档格式](docs/SAVE_FORMAT.md)      | 数据串字段、棋盘编码与读写校验       |
 | 取舍 | [设计取舍](docs/DESIGN.md)           | 九项有意为之的设计与重新考虑的条件   |
 | 性能 | [AI 性能基准](docs/BENCHMARK.md)     | 单步延迟、随机基线胜率与测量局限     |
+| 棋力 | [AI 棋力匹配](docs/MATCH.md)         | 配对协议、胜率、置信区间与局限       |
 | 协议 | [Botzone 协议](docs/BOTZONE.md)      | 单行 JSON、严格校验与错误处理        |
 | 缺陷 | [缺陷台账](docs/HISTORY.md)          | 已修复缺陷的现象、根因、修复与回归   |
 | 注释 | [注释与文档规范](docs/COMMENTING.md) | 注释层级、术语与措辞要求             |
@@ -74,7 +75,7 @@ cmake --build build --parallel 8
 .
 ├── .clang-format         # 格式基线，CI 用它做 --dry-run 检查
 ├── .github/workflows/    # CI：构建、测试与格式检查
-├── docs/                 # 规则、使用、构建、架构、存档、取舍、性能、协议、缺陷台账
+├── docs/                 # 规则、使用、构建、架构、存档、取舍、性能、棋力、协议、缺陷台账
 ├── src/
 │   ├── core/             # 纯 C++：棋盘、规则、局面校验、对局对象
 │   ├── ai/               # 随机档与搜索档，只依赖 core
@@ -84,7 +85,7 @@ cmake --build build --parallel 8
 │       ├── cli/          # 终端入口
 │       └── botzone/      # Botzone 协议适配
 ├── tests/                # CTest 用例、固定输入与共享测试头
-├── benchmarks/           # 单步延迟与随机基线基准，不注册 CTest
+├── benchmarks/           # 单步延迟、随机基线与棋力匹配，不注册 CTest
 ├── third_party/          # SQLite amalgamation 与 nlohmann/json 单头文件
 ├── CMakeLists.txt        # C++17、统一 -Werror、产物输出到 build/bin
 ├── LICENSE
@@ -93,8 +94,8 @@ cmake --build build --parallel 8
 
 ## 🧱 构建目标
 
-产物统一输出到 `build/bin/`，共四个可执行程序：`einstein_gui`、`einstein_cli`、`einstein_botzone`、
-`einstein_benchmark`（Windows 下带 `.exe` 后缀）。库与可执行目标之间的依赖关系见
+产物统一输出到 `build/bin/`，共五个可执行程序：`einstein_gui`、`einstein_cli`、`einstein_botzone`、
+`einstein_benchmark`、`einstein_match`（Windows 下带 `.exe` 后缀）。库与可执行目标之间的依赖关系见
 [架构说明](docs/ARCHITECTURE.md)；测试目标由 `tests/CMakeLists.txt` 逐个创建。
 
 ## 📈 AI 性能基准

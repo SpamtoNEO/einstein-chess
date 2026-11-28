@@ -1,0 +1,251 @@
+/// @file benchmarks/match_runner.h
+/// @brief 两档 AI 的配对自对弈执行器：固定种子、交换红蓝、记录每局结果。
+///
+/// 职责：只跑一批对局并记录结果，不打印、不做统计推断、不读写存档。
+/// 线程：内部调用 ai::set_random_seed，使用进程级全局随机源，同一进程内不能并发调用。
+/// 前置：布局必须是 1~6 的排列；run_match 在开赛前统一校验。
+
+#pragma once
+
+#include <array>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <random>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "ai/ai.h"
+#include "core/board.h"
+#include "core/game.h"
+#include "core/game_state.h"
+#include "core/rules.h"
+#include "core/types.h"
+
+namespace benchmark {
+
+/// @brief 一方的布阵：下标对应初始格，值是该格的棋子编号。
+using Layout = std::array<int, core::Board::kChessCount>;
+
+/// @brief 一批对局使用的布阵集合，按配对组轮换。
+using Layouts = std::vector<Layout>;
+
+/// @brief AI 随机源的播种粒度。
+enum class SeedPolicy {
+    kOnce,     ///< 整批只播种一次，随机流从批次开始连续推进。
+    kPerGame,  ///< 每个配对组重新播种，单局结果不依赖批次内的先后顺序。
+};
+
+/// @brief 一局对局的结果与复现信息。
+struct GameRecord {
+    int index = 0;                         ///< 批次内局号，从 0 开始
+    int group = 0;                         ///< 配对组号；未配对时等于局号
+    std::uint32_t ai_seed = 0;             ///< 本局生效的 AI 随机种子
+    std::uint32_t dice_seed = 0;           ///< 本局骰子随机源的种子
+    std::size_t layout_index = 0;          ///< layouts 中的下标
+    core::Side a_side = core::Side::None;  ///< A 方本局阵营
+    core::Side winner = core::Side::None;  ///< 胜者；和棋或异常为 None
+    int plies = 0;                         ///< 实际走子手数
+    bool aborted = false;                  ///< 异常中断；error 说明原因
+    bool hit_ply_limit = false;            ///< 达到 max_plies 仍未终局
+    std::string error;                     ///< 异常原因；正常为空
+};
+
+/// @brief 一批对局的配置。
+struct MatchConfig {
+    ai::Level a = ai::Level::Search;             ///< A 方档位
+    ai::Level b = ai::Level::Random;             ///< B 方档位
+    int games = 40;                              ///< 总局数；paired 为 true 时必须是偶数
+    std::uint32_t ai_seed = 0x5EED2026u;         ///< AI 随机源的基准种子
+    std::uint32_t dice_seed = 0xD1CE0000u;       ///< 骰子随机源的基准种子
+    Layouts layouts{Layout{1, 2, 3, 4, 5, 6}};   ///< 参与轮换的布阵；每项必须是排列
+    int max_plies = 160;                         ///< 单局手数上限；达到上限记为和棋
+    bool paired = false;                         ///< true 时同组两局共用种子与布阵并交换红蓝
+    SeedPolicy seed_policy = SeedPolicy::kOnce;  ///< AI 随机源播种粒度
+};
+
+/// @brief 一批对局的汇总；games 保留逐局记录供调用方导出。
+struct MatchResult {
+    int a_wins = 0;                 ///< A 方胜局
+    int b_wins = 0;                 ///< B 方胜局
+    int draws = 0;                  ///< 和棋（含达到手数上限）
+    int errors = 0;                 ///< 异常中断局数
+    int total_plies = 0;            ///< 全部对局的走子手数之和
+    double elapsed_ms = 0.0;        ///< 批次墙钟耗时，单位毫秒
+    std::vector<GameRecord> games;  ///< 逐局记录，顺序与比赛顺序一致
+};
+
+/// @brief 校验布局是否是 1~6 的排列。
+[[nodiscard]] inline bool is_valid_layout(const Layout& layout) noexcept {
+    std::array<bool, core::Board::kChessCount + 1> seen{};
+    for (const int id : layout) {
+        if (id < 1 || id > core::Board::kChessCount || seen[static_cast<std::size_t>(id)]) {
+            return false;
+        }
+        seen[static_cast<std::size_t>(id)] = true;
+    }
+    return true;
+}
+
+/// @brief 阵营的稳定英文标记，供 CSV 与日志使用。
+[[nodiscard]] inline std::string_view side_token(core::Side side) noexcept {
+    switch (side) {
+        case core::Side::Red:
+            return "red";
+        case core::Side::Blue:
+            return "blue";
+        case core::Side::None:
+            return "none";
+    }
+    return "none";
+}
+
+/// @brief 按配置跑完一批对局。
+/// @param config 批次配置
+/// @return 汇总与逐局记录
+/// @throws std::invalid_argument 局数或手数上限非正、档位非法、布阵为空或不是排列，
+///         以及 paired 为 true 时局数为奇数
+/// @note 调用方负责打印与统计推断；本函数不写文件、不读存档。
+[[nodiscard]] inline MatchResult run_match(const MatchConfig& config) {
+    if (config.games <= 0) {
+        throw std::invalid_argument("对局数必须大于 0");
+    }
+    if (config.max_plies <= 0) {
+        throw std::invalid_argument("单局手数上限必须大于 0");
+    }
+    if (!ai::is_valid_level(config.a) || !ai::is_valid_level(config.b)) {
+        throw std::invalid_argument("AI 档位非法");
+    }
+    if (config.layouts.empty()) {
+        throw std::invalid_argument("至少需要一个布阵");
+    }
+    if (config.paired && config.games % 2 != 0) {
+        throw std::invalid_argument("配对模式要求对局数为偶数");
+    }
+    for (std::size_t i = 0; i < config.layouts.size(); ++i) {
+        if (!is_valid_layout(config.layouts[i])) {
+            throw std::invalid_argument("布阵 " + std::to_string(i) + " 不是 1~6 的排列");
+        }
+    }
+
+    MatchResult result;
+    result.games.reserve(static_cast<std::size_t>(config.games));
+
+    // kOnce 用于复现“整批一条随机流”的基准口径；kPerGame 让每组从同一种子重新开始。
+    if (config.seed_policy == SeedPolicy::kOnce) {
+        ai::set_random_seed(config.ai_seed);
+    }
+
+    const auto start = std::chrono::steady_clock::now();
+    for (int index = 0; index < config.games; ++index) {
+        const int group = config.paired ? index / 2 : index;
+        const std::uint32_t group_seed = static_cast<std::uint32_t>(group);
+        const std::uint32_t ai_seed = config.ai_seed + group_seed;
+        const std::uint32_t dice_seed = config.dice_seed + group_seed;
+        if (config.seed_policy == SeedPolicy::kPerGame) {
+            ai::set_random_seed(ai_seed);
+        }
+
+        const std::size_t layout_index = static_cast<std::size_t>(group) % config.layouts.size();
+        const Layout& layout = config.layouts[layout_index];
+        const core::Side a_side = (index % 2 == 0) ? core::Side::Red : core::Side::Blue;
+        const core::Side b_side = (a_side == core::Side::Red) ? core::Side::Blue : core::Side::Red;
+
+        core::GameState state;
+        state.player1_side = core::Side::Red;
+        state.current_side = core::Side::Red;
+        state.phase = core::Phase::ThrowingDice;
+        state.player1_ready = true;
+        state.player2_ready = true;
+        state.board.setup_custom(core::Side::Red, layout);
+        state.board.setup_custom(core::Side::Blue, layout);
+
+        std::mt19937 dice_rng(dice_seed);
+        std::uniform_int_distribution<int> dice_dist(1, 6);
+
+        int plies = 0;
+        bool aborted = false;
+        bool hit_ply_limit = false;
+        std::string error;
+        while (plies < config.max_plies) {
+            if (state.phase == core::Phase::GameOver) {
+                break;
+            }
+            if (state.phase == core::Phase::ThrowingDice) {
+                state.current_dice = dice_dist(dice_rng);
+                state.phase = (state.current_side == state.player1_side)
+                                  ? core::Phase::Player1Thinking
+                                  : core::Phase::Player2Thinking;
+            } else if (state.phase != core::Phase::Player1Thinking &&
+                       state.phase != core::Phase::Player2Thinking) {
+                aborted = true;
+                error = "当前阶段既不是掷骰也不是走子";
+                break;
+            }
+
+            std::vector<core::Move> moves;
+            try {
+                moves = core::rules::generate_legal_moves(state);
+            } catch (const std::exception& exception) {
+                aborted = true;
+                error = std::string("枚举合法着法失败: ") + exception.what();
+                break;
+            }
+            if (moves.empty()) {
+                aborted = true;
+                error = "当前回合没有合法着法";
+                break;
+            }
+
+            try {
+                const ai::Level level = (state.current_side == a_side) ? config.a : config.b;
+                const core::Move move = ai::decide_move(state, level);
+                state = core::apply_move_and_settle(state, move.from, move.to);
+                ++plies;
+            } catch (const std::exception& exception) {
+                aborted = true;
+                error = std::string("走子失败: ") + exception.what();
+                break;
+            }
+        }
+        if (!aborted && state.phase != core::Phase::GameOver && plies >= config.max_plies) {
+            hit_ply_limit = true;
+        }
+
+        GameRecord record;
+        record.index = index;
+        record.group = group;
+        record.ai_seed = (config.seed_policy == SeedPolicy::kOnce) ? config.ai_seed : ai_seed;
+        record.dice_seed = dice_seed;
+        record.layout_index = layout_index;
+        record.a_side = a_side;
+        record.winner = state.winner;
+        record.plies = plies;
+        record.aborted = aborted;
+        record.hit_ply_limit = hit_ply_limit;
+        record.error = std::move(error);
+
+        result.total_plies += plies;
+        if (aborted) {
+            ++result.errors;
+        } else if (state.phase == core::Phase::GameOver && state.winner == a_side) {
+            ++result.a_wins;
+        } else if (state.phase == core::Phase::GameOver && state.winner == b_side) {
+            ++result.b_wins;
+        } else {
+            ++result.draws;
+        }
+        result.games.push_back(std::move(record));
+    }
+
+    const auto end = std::chrono::steady_clock::now();
+    const std::chrono::duration<double, std::milli> elapsed = end - start;
+    result.elapsed_ms = elapsed.count();
+    return result;
+}
+
+}  // namespace benchmark

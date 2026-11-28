@@ -81,6 +81,12 @@ add_executable(test_ai_level ai_level_test.cpp)
 target_link_libraries(test_ai_level PRIVATE einstein_ai einstein_warnings)
 einstein_add_test(ai_level test_ai_level TIMEOUT 30 LABEL ai)
 
+# 匹配执行器放在 benchmarks/ 下，测试直接复用，避免复制一份自对弈循环。
+add_executable(test_ai_match ai_match_test.cpp)
+target_include_directories(test_ai_match PRIVATE ${PROJECT_SOURCE_DIR}/benchmarks)
+target_link_libraries(test_ai_match PRIVATE einstein_ai einstein_core einstein_warnings)
+einstein_add_test(ai_match test_ai_match TIMEOUT 30 LABEL ai)
+
 add_executable(test_botzone_protocol botzone_protocol_test.cpp)
 # 协议库已 PUBLIC 暴露 core/ai 与 third_party 的 include，测试只需链接它。
 target_link_libraries(test_botzone_protocol PRIVATE einstein_botzone_protocol einstein_warnings)

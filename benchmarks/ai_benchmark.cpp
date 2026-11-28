@@ -15,17 +15,15 @@
 #include <exception>
 #include <iomanip>
 #include <iostream>
-#include <random>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "ai/ai.h"
-#include "core/game.h"
 #include "core/game_state.h"
-#include "core/rules.h"
 #include "core/types.h"
 #include "core/validation.h"
+#include "match_runner.h"
 
 namespace {
 
@@ -158,75 +156,19 @@ LatencyStats measure_latency(const core::GameState& state, std::string_view name
     return stats;
 }
 
-/// 自对弈统计；draws 包含达到步数上限、无合法着法和异常中断。errors 单独计数。
-struct SelfPlayStats {
-    int search_wins = 0;
-    int random_wins = 0;
-    int draws = 0;
-    int errors = 0;
-    int total_plies = 0;
-    double elapsed_ms = 0.0;
-};
-
-/// 搜索版与随机版自对弈；红蓝各一半，骰子序列固定。
-SelfPlayStats run_self_play() {
-    SelfPlayStats stats;
-    ai::set_random_seed(kRandomSeed);
-
-    const auto start = std::chrono::steady_clock::now();
-    for (int game = 0; game < kGameCount; ++game) {
-        std::mt19937 dice_rng(0xD1CE0000u + static_cast<unsigned int>(game));
-        std::uniform_int_distribution<int> dice_dist(1, 6);
-
-        core::GameState state = make_opening_state();
-        state.current_dice = dice_dist(dice_rng);
-
-        const core::Side search_side = (game % 2 == 0) ? core::Side::Red : core::Side::Blue;
-        bool aborted = false;
-        int plies = 0;
-        for (; plies < kMaxPlies; ++plies) {
-            if (state.phase == core::Phase::GameOver) {
-                break;
-            }
-            if (state.phase == core::Phase::ThrowingDice) {
-                state.current_dice = dice_dist(dice_rng);
-                state.phase = (state.current_side == state.player1_side)
-                                  ? core::Phase::Player1Thinking
-                                  : core::Phase::Player2Thinking;
-            }
-
-            const std::vector<core::Move> moves = core::rules::generate_legal_moves(state);
-            if (moves.empty()) {
-                aborted = true;
-                break;
-            }
-
-            try {
-                const ai::Level level =
-                    (state.current_side == search_side) ? ai::Level::Search : ai::Level::Random;
-                const core::Move move = ai::decide_move(state, level);
-                state = core::apply_move_and_settle(state, move.from, move.to);
-            } catch (const std::exception&) {
-                ++stats.errors;
-                aborted = true;
-                break;
-            }
-        }
-        stats.total_plies += plies;
-
-        if (!aborted && state.phase == core::Phase::GameOver && state.winner == search_side) {
-            ++stats.search_wins;
-        } else if (!aborted && state.phase == core::Phase::GameOver &&
-                   state.winner != core::Side::None) {
-            ++stats.random_wins;
-        } else {
-            ++stats.draws;
-        }
-    }
-    const auto end = std::chrono::steady_clock::now();
-    const std::chrono::duration<double, std::milli> elapsed = end - start;
-    stats.elapsed_ms = elapsed.count();
-    return stats;
+/// 搜索版与随机版的配对赛；红蓝各一半，骰子序列固定，AI 随机流从批次开始连续推进。
+benchmark::MatchResult run_self_play() {
+    benchmark::MatchConfig config;
+    config.a = ai::Level::Search;
+    config.b = ai::Level::Random;
+    config.games = kGameCount;
+    config.ai_seed = kRandomSeed;
+    config.dice_seed = 0xD1CE0000u;
+    config.layouts = {benchmark::Layout{1, 2, 3, 4, 5, 6}};
+    config.max_plies = kMaxPlies;
+    config.paired = false;
+    config.seed_policy = benchmark::SeedPolicy::kOnce;
+    return benchmark::run_match(config);
 }
 
 }  // namespace
@@ -250,13 +192,13 @@ int main() {
 
         std::cout << "\n自我对弈: 搜索对随机, games=" << kGameCount << ", max_plies=" << kMaxPlies
                   << "\n";
-        const SelfPlayStats stats = run_self_play();
+        const benchmark::MatchResult stats = run_self_play();
         const double win_rate =
-            100.0 * static_cast<double>(stats.search_wins) / static_cast<double>(kGameCount);
+            100.0 * static_cast<double>(stats.a_wins) / static_cast<double>(kGameCount);
         const double average_plies =
             static_cast<double>(stats.total_plies) / static_cast<double>(kGameCount);
-        std::cout << std::fixed << std::setprecision(2) << "search_wins=" << stats.search_wins
-                  << " random_wins=" << stats.random_wins << " draws=" << stats.draws
+        std::cout << std::fixed << std::setprecision(2) << "search_wins=" << stats.a_wins
+                  << " random_wins=" << stats.b_wins << " draws=" << stats.draws
                   << " errors=" << stats.errors << " win_rate=" << win_rate
                   << "% avg_plies=" << average_plies << " total_ms=" << stats.elapsed_ms << "\n";
         return stats.errors == 0 ? 0 : 1;
