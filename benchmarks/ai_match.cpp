@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -13,13 +15,13 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
-#include <limits>
 #include <optional>
 #include <ostream>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 #include "ai/ai.h"
@@ -68,9 +70,7 @@ struct Options {
 [[nodiscard]] std::string lower_ascii(std::string_view text) {
     std::string result(text);
     for (char& ch : result) {
-        if (ch >= 'A' && ch <= 'Z') {
-            ch = static_cast<char>(ch - 'A' + 'a');
-        }
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     }
     return result;
 }
@@ -89,18 +89,16 @@ struct Options {
 
 /// @brief 解析十进制整数；失败、越界或带多余字符时返回 false。
 [[nodiscard]] bool parse_int(std::string_view text, int& value) {
-    try {
-        std::size_t consumed = 0;
-        const long long parsed = std::stoll(std::string(text), &consumed, 10);
-        if (consumed != text.size() || parsed < std::numeric_limits<int>::min() ||
-            parsed > std::numeric_limits<int>::max()) {
-            return false;
-        }
-        value = static_cast<int>(parsed);
-        return true;
-    } catch (const std::exception&) {
+    if (text.empty()) {
         return false;
     }
+    int parsed = 0;
+    const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), parsed);
+    if (ec != std::errc{} || ptr != text.data() + text.size()) {
+        return false;
+    }
+    value = parsed;
+    return true;
 }
 
 /// @brief 解析无符号种子，支持十进制与 0x 前缀；负数与越界返回 false。
@@ -108,17 +106,23 @@ struct Options {
     if (text.empty() || text.front() == '-') {
         return false;
     }
-    try {
-        std::size_t consumed = 0;
-        const unsigned long long parsed = std::stoull(std::string(text), &consumed, 0);
-        if (consumed != text.size() || parsed > std::numeric_limits<std::uint32_t>::max()) {
-            return false;
-        }
-        value = static_cast<std::uint32_t>(parsed);
-        return true;
-    } catch (const std::exception&) {
+    std::string_view digits = text;
+    int base = 10;
+    if (digits.size() >= 2 && digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X')) {
+        digits.remove_prefix(2);
+        base = 16;
+    }
+    if (digits.empty()) {
         return false;
     }
+    std::uint32_t parsed = 0;
+    const auto [ptr, ec] =
+        std::from_chars(digits.data(), digits.data() + digits.size(), parsed, base);
+    if (ec != std::errc{} || ptr != digits.data() + digits.size()) {
+        return false;
+    }
+    value = parsed;
+    return true;
 }
 
 /// @brief 打印命令行说明。
