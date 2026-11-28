@@ -27,7 +27,7 @@ benchmark::MatchConfig make_config() {
     config.layouts = {benchmark::Layout{1, 2, 3, 4, 5, 6}, benchmark::Layout{6, 5, 4, 3, 2, 1}};
     config.max_plies = 160;
     config.paired = true;
-    config.seed_policy = benchmark::SeedPolicy::kPerGame;
+    config.seed_policy = benchmark::SeedPolicy::PerGame;
     return config;
 }
 
@@ -75,9 +75,9 @@ int main() {
         expect(first.games[i].aborted == second.games[i].aborted, "同配置重跑中断标记一致");
     }
 
-    // 3. kOnce 只播种一次，逐局记录都指向同一个基准种子。
+    // 3. Once 只播种一次，逐局记录都指向同一个基准种子。
     benchmark::MatchConfig once = make_config();
-    once.seed_policy = benchmark::SeedPolicy::kOnce;
+    once.seed_policy = benchmark::SeedPolicy::Once;
     const benchmark::MatchResult once_result = benchmark::run_match(once);
     expect(once_result.errors == 0, "整批播种不产生异常");
     for (const benchmark::GameRecord& game : once_result.games) {

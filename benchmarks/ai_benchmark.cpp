@@ -167,7 +167,7 @@ benchmark::MatchResult run_self_play() {
     config.layouts = {benchmark::Layout{1, 2, 3, 4, 5, 6}};
     config.max_plies = kMaxPlies;
     config.paired = false;
-    config.seed_policy = benchmark::SeedPolicy::kOnce;
+    config.seed_policy = benchmark::SeedPolicy::Once;
     return benchmark::run_match(config);
 }
 

@@ -315,7 +315,7 @@ void print_summary(const benchmark::MatchConfig& config, const benchmark::MatchR
     std::cout << "games=" << config.games << ", seed=" << seed_text(config.ai_seed)
               << ", layouts=" << config.layouts.size() << ", max_plies=" << config.max_plies
               << ", paired=" << (config.paired ? "是" : "否") << ", seed_policy="
-              << (config.seed_policy == benchmark::SeedPolicy::kOnce ? "整批" : "每组") << "\n";
+              << (config.seed_policy == benchmark::SeedPolicy::Once ? "整批" : "每组") << "\n";
     std::cout << "A 胜=" << result.a_wins << ", B 胜=" << result.b_wins << ", 和=" << result.draws
               << ", 异常=" << result.errors << "\n";
     if (valid <= 0) {
@@ -376,7 +376,7 @@ int main(int argc, char** argv) {
     config.layouts.assign(kLayouts.begin(), kLayouts.begin() + parsed->layout_count);
     config.max_plies = parsed->max_plies;
     config.paired = true;
-    config.seed_policy = benchmark::SeedPolicy::kPerGame;
+    config.seed_policy = benchmark::SeedPolicy::PerGame;
 
     try {
         const benchmark::MatchResult result = benchmark::run_match(config);

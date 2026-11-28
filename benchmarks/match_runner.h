@@ -36,8 +36,8 @@ using Layouts = std::vector<Layout>;
 
 /// @brief AI 随机源的播种粒度。
 enum class SeedPolicy {
-    kOnce,     ///< 整批只播种一次，随机流从批次开始连续推进。
-    kPerGame,  ///< 每个配对组重新播种，单局结果不依赖批次内的先后顺序。
+    Once,     ///< 整批只播种一次，随机流从批次开始连续推进。
+    PerGame,  ///< 每个配对组重新播种，单局结果不依赖批次内的先后顺序。
 };
 
 /// @brief 一局对局的结果与复现信息。
@@ -57,15 +57,15 @@ struct GameRecord {
 
 /// @brief 一批对局的配置。
 struct MatchConfig {
-    ai::Level a = ai::Level::Search;             ///< A 方档位
-    ai::Level b = ai::Level::Random;             ///< B 方档位
-    int games = 40;                              ///< 总局数；paired 为 true 时必须是偶数
-    std::uint32_t ai_seed = 0x5EED2026u;         ///< AI 随机源的基准种子
-    std::uint32_t dice_seed = 0xD1CE0000u;       ///< 骰子随机源的基准种子
-    Layouts layouts{Layout{1, 2, 3, 4, 5, 6}};   ///< 参与轮换的布阵；每项必须是排列
-    int max_plies = 160;                         ///< 单局手数上限；达到上限记为和棋
-    bool paired = false;                         ///< true 时同组两局共用种子与布阵并交换红蓝
-    SeedPolicy seed_policy = SeedPolicy::kOnce;  ///< AI 随机源播种粒度
+    ai::Level a = ai::Level::Search;            ///< A 方档位
+    ai::Level b = ai::Level::Random;            ///< B 方档位
+    int games = 40;                             ///< 总局数；paired 为 true 时必须是偶数
+    std::uint32_t ai_seed = 0x5EED2026u;        ///< AI 随机源的基准种子
+    std::uint32_t dice_seed = 0xD1CE0000u;      ///< 骰子随机源的基准种子
+    Layouts layouts{Layout{1, 2, 3, 4, 5, 6}};  ///< 参与轮换的布阵；每项必须是排列
+    int max_plies = 160;                        ///< 单局手数上限；达到上限记为和棋
+    bool paired = false;                        ///< true 时同组两局共用种子与布阵并交换红蓝
+    SeedPolicy seed_policy = SeedPolicy::Once;  ///< AI 随机源播种粒度
 };
 
 /// @brief 一批对局的汇总；games 保留逐局记录供调用方导出。
@@ -135,8 +135,8 @@ struct MatchResult {
     MatchResult result;
     result.games.reserve(static_cast<std::size_t>(config.games));
 
-    // kOnce 用于复现“整批一条随机流”的基准口径；kPerGame 让每组从同一种子重新开始。
-    if (config.seed_policy == SeedPolicy::kOnce) {
+    // Once 用于复现“整批一条随机流”的基准口径；PerGame 让每组从同一种子重新开始。
+    if (config.seed_policy == SeedPolicy::Once) {
         ai::set_random_seed(config.ai_seed);
     }
 
@@ -146,7 +146,7 @@ struct MatchResult {
         const std::uint32_t group_seed = static_cast<std::uint32_t>(group);
         const std::uint32_t ai_seed = config.ai_seed + group_seed;
         const std::uint32_t dice_seed = config.dice_seed + group_seed;
-        if (config.seed_policy == SeedPolicy::kPerGame) {
+        if (config.seed_policy == SeedPolicy::PerGame) {
             ai::set_random_seed(ai_seed);
         }
 
@@ -219,7 +219,7 @@ struct MatchResult {
         GameRecord record;
         record.index = index;
         record.group = group;
-        record.ai_seed = (config.seed_policy == SeedPolicy::kOnce) ? config.ai_seed : ai_seed;
+        record.ai_seed = (config.seed_policy == SeedPolicy::Once) ? config.ai_seed : ai_seed;
         record.dice_seed = dice_seed;
         record.layout_index = layout_index;
         record.a_side = a_side;
