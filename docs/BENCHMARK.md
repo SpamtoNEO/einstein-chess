@@ -91,7 +91,7 @@ cmake --build build-bench --target einstein_benchmark --parallel 8
 - 局面是人工构造的代表性状态，不是从真实对局中采样；不覆盖所有分支形态。
 - 不含布阵阶段、JSON 解析、GUI 事件循环和数据库 I/O；这些开销在 Botzone/GUI 实测中另算。
 - 只测一台 Windows 机器和 GCC 16.2.0；不能代表其他平台或编译器。
-- 40 局胜率只用于和随机基线做粗对比，不构成棋力证明；两档之间的相对棋力见 [AI 棋力匹配](MATCH.md)。
+- 40 局胜率只用于和随机基线做粗对比，不构成棋力证明；各档之间的相对棋力见 [AI 棋力匹配](MATCH.md)。
 
 ## 相关文档
 
