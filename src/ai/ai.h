@@ -6,8 +6,7 @@
 /// - `Level::Search` 是固定深度的 Expectiminimax：己方/对方为 MAX/MIN 节点，
 ///   掷骰为 CHANCE 节点（1~6 等概率），叶节点用竞速分布表估算胜率；
 /// - `Level::Mcts` 是带机会节点的蒙特卡洛树搜索：走子节点按 PUCT 选择，
-///   掷骰节点按 1~6 等概率采样，模拟与叶节点用竞速表、推进启发式和
-///   固定深度 Expectiminimax 估值。
+///   掷骰节点按 1~6 等概率采样，叶节点用竞速表与固定深度 Expectiminimax 估值。
 ///
 /// 规则、合法着法枚举与结算全部复用 core，AI 不维护第二套规则。
 ///
@@ -76,9 +75,7 @@ struct SearchConfig {
 struct MctsConfig {
     /// 每次决策执行的模拟次数；默认值在桌面端约 200~400 ms。
     int playouts = 4000;
-    /// 单次模拟最多推进的走子手数；到达上限定值后用竞速表估值。
-    int max_rollout_plies = 24;
-    /// 叶节点再用 Expectiminimax 修正的深度；0 表示只跑启发式模拟。
+    /// 叶节点的 Expectiminimax 修正深度；至少为 1。
     int leaf_search_depth = 3;
     /// PUCT 的探索系数，越大越偏向未访问的着法。
     double exploration = 1.5;
@@ -123,7 +120,8 @@ void set_random_seed(unsigned int seed);
 
 /// @brief 使用蒙特卡洛树搜索 + 自定义配置选择一步走法。
 /// @param state 当前对局状态，只读
-/// @param config 模拟次数、模拟手数上限、叶节点搜索深度与探索系数；非正数按 1 处理
+/// @param config 模拟次数、叶节点搜索深度与探索系数；模拟次数/深度非正数按 1 处理，
+///        探索系数负数按 0 处理
 /// @return 一步合法走法
 /// @throws std::invalid_argument phase 不是 `Player1Thinking` / `Player2Thinking`
 /// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）

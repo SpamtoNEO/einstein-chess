@@ -1,5 +1,5 @@
 /// @file src/ai/mcts.cpp
-/// @brief 带机会节点的蒙特卡洛树搜索：PUCT 选子、骰点采样、启发式模拟与叶节点修正。
+/// @brief 带机会节点的蒙特卡洛树搜索：PUCT 选子、骰点采样与叶节点修正。
 ///
 /// 决策只消耗固定模拟次数，不读墙钟；随机引擎由“种子 + 局面”构造，因此同一局面
 /// 在同一种子与同一配置下给出同一步。
@@ -17,7 +17,6 @@
 #include <vector>
 
 #include "ai_internal.h"
-#include "core/board.h"
 #include "core/game.h"
 #include "core/game_state.h"
 #include "core/rules.h"
@@ -74,17 +73,6 @@ core::Phase thinking_phase_for(const core::GameState& state) {
     }
     return state.current_side == state.player1_side ? core::Phase::Player1Thinking
                                                     : core::Phase::Player2Thinking;
-}
-
-core::Pos goal_for(core::Side side) {
-    if (side == core::Side::Red) {
-        return {core::Board::kSize - 1, core::Board::kSize - 1};
-    }
-    return {0, 0};
-}
-
-bool is_diagonal(const core::Move& move) {
-    return move.from.x != move.to.x && move.from.y != move.to.y;
 }
 
 // 走子节点展开：一次性生成全部合法着法，并按竞速表给每个着法一个先验。
@@ -215,73 +203,6 @@ int select_decision_child(const MctsTree& tree, int index, core::Side root, doub
     return ties[pick(rng)];
 }
 
-// 单次模拟：从当前局面按启发式推进，直到终局或手数上限。
-double rollout(const core::GameState& start, core::Side root, int max_plies, std::mt19937& rng) {
-    core::GameState state = start;
-    const int limit = std::max(1, max_plies);
-    for (int ply = 0; ply < limit; ++ply) {
-        if (state.winner != core::Side::None) {
-            return state.winner == root ? 1.0 : 0.0;
-        }
-        if (state.current_side == core::Side::None || !state.current_dice.has_value()) {
-            return evaluate(state, root);
-        }
-
-        const std::vector<core::Move> moves = core::rules::generate_legal_moves(state);
-        if (moves.empty()) {
-            return evaluate(state, root);
-        }
-
-        // 能直接进角就进角；这条捷径也覆盖了测试里常见的“一步获胜”。
-        const core::Pos goal = goal_for(state.current_side);
-        for (const core::Move& move : moves) {
-            if (move.to == goal) {
-                const core::GameState next = core::apply_move_and_settle(state, move.from, move.to);
-                return next.winner == root ? 1.0 : 0.0;
-            }
-        }
-
-        int best_index = 0;
-        double best_score = std::numeric_limits<double>::infinity();
-        std::vector<int> ties;
-        for (std::size_t i = 0; i < moves.size(); ++i) {
-            const core::Move& move = moves[i];
-            double score = static_cast<double>(distance_to_goal(move.to, state.current_side));
-            if (is_diagonal(move)) {
-                score -= 0.25;
-            }
-            const core::Piece& target = state.board.at(move.to);
-            if (target.side != core::Side::None && target.side != state.current_side) {
-                score -= 0.5;
-            }
-            if (score < best_score - 1.0e-12) {
-                best_score = score;
-                best_index = static_cast<int>(i);
-                ties.clear();
-                ties.push_back(best_index);
-            } else if (score < best_score + 1.0e-12) {
-                ties.push_back(static_cast<int>(i));
-            }
-        }
-        int chosen = best_index;
-        if (!ties.empty()) {
-            std::uniform_int_distribution<std::size_t> pick(0, ties.size() - 1);
-            chosen = ties[pick(rng)];
-        }
-
-        state = core::apply_move_and_settle(state, moves[static_cast<std::size_t>(chosen)].from,
-                                            moves[static_cast<std::size_t>(chosen)].to);
-        if (state.winner != core::Side::None) {
-            return state.winner == root ? 1.0 : 0.0;
-        }
-
-        std::uniform_int_distribution<int> dice_pick(1, kDiceFaces);
-        state.current_dice = dice_pick(rng);
-        state.phase = thinking_phase_for(state);
-    }
-    return evaluate(state, root);
-}
-
 // 叶节点修正：用固定深度 Expectiminimax 代替纯启发式模拟，减少骰序噪声。
 double evaluate_leaf(const core::GameState& state, core::Side root, int depth) {
     if (state.winner != core::Side::None) {
@@ -317,8 +238,7 @@ core::Move choose_mcts(const core::GameState& state, const MctsConfig& config) {
     }
 
     const int playouts = std::max(1, config.playouts);
-    const int rollout_plies = std::max(1, config.max_rollout_plies);
-    const int leaf_depth = std::max(0, config.leaf_search_depth);
+    const int leaf_depth = std::max(1, config.leaf_search_depth);
     const double exploration = std::max(0.0, config.exploration);
     std::mt19937 rng = make_engine(state);
 
@@ -352,8 +272,7 @@ core::Move choose_mcts(const core::GameState& state, const MctsConfig& config) {
         }
 
         const core::GameState& leaf = tree.nodes[static_cast<std::size_t>(index)].state;
-        const double value = leaf_depth > 0 ? evaluate_leaf(leaf, root, leaf_depth)
-                                            : rollout(leaf, root, rollout_plies, rng);
+        const double value = evaluate_leaf(leaf, root, leaf_depth);
         for (int i = index; i >= 0; i = tree.nodes[static_cast<std::size_t>(i)].parent) {
             MctsNode& node = tree.nodes[static_cast<std::size_t>(i)];
             ++node.visits;

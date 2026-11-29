@@ -191,7 +191,6 @@ int main() {
         put(state, {4, 4}, core::Side::Blue, 2);
         ai::MctsConfig config;
         config.playouts = 400;
-        config.max_rollout_plies = 12;
         config.leaf_search_depth = 1;
         ai::set_random_seed(2026);
         const core::Move first = ai::decide_move(state, config);
