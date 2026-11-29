@@ -37,6 +37,7 @@
 | [`#botzone-int-truncation`](#botzone-int-truncation)       | 超大整数被静默截断               |
 | [`#ai-shared-rng`](#ai-shared-rng)                         | 随机源不可复现且跨线程共享       |
 | [`#win-rate-truncated`](#win-rate-truncated)               | 竞速表的概率行和小于 1           |
+| [`#ntuple-train-depth-ignored`](#ntuple-train-depth-ignored) | 训练器 --depth 解析后没有生效    |
 
 ## 对局与存档
 
@@ -296,4 +297,15 @@
 - **修复**：`52b08f7` 在建表时按行归一化，并在 `win_rate()` 里把结果夹到 `[0, 1]`。
 - **回归**：`ai_search`。
 - **来源**：代码审查（2026-11-27，基线 `f3942aa`）第 11 条。
+
+### `#ntuple-train-depth-ignored` 训练器 --depth 解析后没有生效
+
+- **现象**：`einstein_train_ntuple --depth 1` 与 `--depth 8` 生成的权重文件 SHA-256 完全相同；
+  只改深度不会改变训练轨迹。
+- **触发**：固定 seed、局数、epoch 与输出路径，只改 `--depth`。
+- **根因**：`tools/ntuple_train.cpp` 调用的是 `ai::decide_move(state, ai::Level::Search)`，
+  实际使用 `SearchConfig{}.max_depth` 的默认值；解析出的 `options.depth` 没有传进搜索。
+- **修复**：`20cef2c` 改为 `ai::decide_move(state, ai::SearchConfig{options.depth})`。
+- **回归**：`ntuple_train_depth`，用 depth 1 与 depth 2 的权重 SHA-256 比较。
+- **来源**：代码审查（2026-11-30，基线 `0bface3`）P1 第 1 条。
 
