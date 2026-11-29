@@ -19,7 +19,10 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
+#include <optional>
 #include <string>
+#include <string_view>
 
 #include "core/game_state.h"
 #include "core/types.h"
@@ -27,8 +30,8 @@
 namespace ai {
 
 /// @brief AI 档位；每个档位对应一套独立的走子决策实现。
-/// @note 新增档位时：追加枚举值，同步修改 ai.cpp 的 `level_name()` 与
-///       `decide_move()` 分发，并把新值补进 `kAllLevels`。
+/// @note 新增档位时：追加枚举值、在 `kLevelInfos` 中登记 token 与展示名，
+///       并在 ai.cpp 的 `decide_move()` 中补上算法分发。
 ///       `kDefaultLevel` 取当前匹配赛实测最强的一档；新档位要验证后再决定是否切换。
 enum class Level {
     Random = 0,      ///< 布阵与走子都均匀随机，只保证决策合法。
@@ -37,16 +40,36 @@ enum class Level {
     MctsNtuple = 3,  ///< 同一套 MCTS/PUCT，叶节点改用 n-tuple 学习价值。
 };
 
+/// @brief 一个档位的元数据：枚举值、命令行/CSV 标记与展示名。
+struct LevelInfo {
+    Level level;             ///< 枚举值
+    std::string_view token;  ///< 供 CLI、CSV 与测试使用的小写 ASCII 标记
+    std::string_view name;   ///< 供界面、日志与文档引用的中文展示名
+};
+
+/// @brief 档位元数据表；新增档位只改这里与 `Level` 的枚举定义。
+/// @note token 必须唯一且非空；`kAllLevels` 由这张表派生，避免两份档位列表漂移。
+/// @note 这里的顺序是算法谱系与界面菜单顺序，不表示实测强度。
+inline constexpr std::array kLevelInfos = {
+    LevelInfo{Level::Random, "random", "随机"},
+    LevelInfo{Level::Search, "search", "期望搜索"},
+    LevelInfo{Level::Mcts, "mcts", "蒙特卡洛树搜索"},
+    LevelInfo{Level::MctsNtuple, "ntuple", "蒙特卡洛树搜索 + n-tuple"},
+};
+
 /// @brief 未显式指定档位时使用的 AI。
 /// @note 默认档取当前匹配赛最强的一档；切换需附 200 局以上配对结果，不能按算法新旧决定。
 inline constexpr Level kDefaultLevel = Level::Search;
 
-/// @brief 全部可选档位，按算法谱系排列，供界面生成下拉框与命令行菜单。
-/// @note 这里的顺序不表示实测强度；`Mcts` 与 `Search` 是不同算法，
-///       当前相对胜率见 docs/MATCH.md。
-/// @note 长度由初始化器推导，新增档位只需改这一行与 `Level` 的枚举定义。
-inline constexpr std::array kAllLevels = {Level::Random, Level::Search, Level::Mcts,
-                                          Level::MctsNtuple};
+/// @brief 全部可选档位，由 `kLevelInfos` 派生，供界面生成下拉框与命令行菜单。
+/// @note 长度由元数据表推导，新增档位不需要再维护第二份列表。
+inline constexpr auto kAllLevels = [] {
+    std::array<Level, kLevelInfos.size()> levels{};
+    for (std::size_t i = 0; i < kLevelInfos.size(); ++i) {
+        levels[i] = kLevelInfos[i].level;
+    }
+    return levels;
+}();
 
 /// @brief 判断枚举值是否是已定义的 AI 档位。
 /// @param level 待检查的档位
@@ -64,8 +87,18 @@ inline constexpr std::array kAllLevels = {Level::Random, Level::Search, Level::M
 
 /// @brief AI 档位的展示名，供 CLI / GUI 输出或日志使用。
 /// @param level 待取名的档位
-/// @return 中文名称；传入越界的枚举值时返回"未知"
+/// @return `kLevelInfos` 中的中文名称；传入越界的枚举值时返回"未知"
 [[nodiscard]] std::string level_name(Level level);
+
+/// @brief AI 档位的命令行/CSV 标记。
+/// @param level 待取标记的档位
+/// @return `kLevelInfos` 中的小写 ASCII 标记；传入越界的枚举值时返回空串
+[[nodiscard]] std::string_view level_token(Level level);
+
+/// @brief 把命令行/CSV 标记解析成档位，大小写不敏感。
+/// @param token 待解析的标记，例如 `random`、`search`、`mcts`、`ntuple`
+/// @return 匹配的档位；空串或未知标记返回 `std::nullopt`
+[[nodiscard]] std::optional<Level> parse_level_token(std::string_view token);
 
 /// @brief 走子搜索配置，仅期望搜索档（Level::Search）使用。
 struct SearchConfig {

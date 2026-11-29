@@ -9,11 +9,14 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "ai_internal.h"
@@ -93,19 +96,45 @@ core::Move choose_random_move(const core::GameState& state) {
 }  // namespace
 
 std::string level_name(Level level) {
-    switch (level) {
-        case Level::Random:
-            return "随机";
-        case Level::Search:
-            return "期望搜索";
-        case Level::Mcts:
-            return "蒙特卡洛树搜索";
-        case Level::MctsNtuple:
-            return "蒙特卡洛树搜索 + n-tuple";
-        default:
-            // 兜住通过 static_cast 传入的越界值，避免界面显示空串。
-            return "未知";
+    for (const LevelInfo& info : kLevelInfos) {
+        if (info.level == level) {
+            return std::string(info.name);
+        }
     }
+    // 兜住通过 static_cast 传入的越界值，避免界面显示空串。
+    return "未知";
+}
+
+std::string_view level_token(Level level) {
+    for (const LevelInfo& info : kLevelInfos) {
+        if (info.level == level) {
+            return info.token;
+        }
+    }
+    return {};
+}
+
+std::optional<Level> parse_level_token(std::string_view token) {
+    if (token.empty()) {
+        return std::nullopt;
+    }
+    for (const LevelInfo& info : kLevelInfos) {
+        if (token.size() != info.token.size()) {
+            continue;
+        }
+        bool matches = true;
+        for (std::size_t i = 0; i < token.size(); ++i) {
+            const int folded = std::tolower(static_cast<unsigned char>(token[i]));
+            if (folded != static_cast<unsigned char>(info.token[i])) {
+                matches = false;
+                break;
+            }
+        }
+        if (matches) {
+            return info.level;
+        }
+    }
+    return std::nullopt;
 }
 
 double estimate_win_rate(const core::GameState& state) {

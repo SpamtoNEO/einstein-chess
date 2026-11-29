@@ -4,6 +4,7 @@
 /// 这里不评价各档的棋力强弱（那需要成规模的整局统计），只固化接口契约：
 /// 省略档位等于传 kDefaultLevel；显式档位必须真的走到对应实现；非法档位抛异常。
 
+#include <cctype>
 #include <cstdio>
 #include <exception>
 #include <iostream>
@@ -76,15 +77,33 @@ int main() {
 
     const core::GameState state = make_state();
 
-    // 1. 默认档必须是期望搜索档；四个已实现档位都登记在 kAllLevels 中。
+    // 1. 默认档必须是期望搜索档；档位列表、元数据表与解析接口必须一致。
     expect(ai::kDefaultLevel == ai::Level::Search, "默认档指向期望搜索档");
-    expect(ai::kAllLevels.size() == 4, "四个档位都已登记");
-    expect(ai::is_valid_level(ai::Level::Mcts), "MCTS 档是合法档位");
-    expect(ai::is_valid_level(ai::Level::MctsNtuple), "n-tuple 档是合法档位");
-    expect(ai::level_name(ai::Level::Mcts).find("蒙特卡洛") != std::string::npos,
-           "MCTS 档展示名说明算法");
-    expect(ai::level_name(ai::Level::MctsNtuple).find("n-tuple") != std::string::npos,
-           "n-tuple 档展示名说明算法");
+    expect(ai::kAllLevels.size() == ai::kLevelInfos.size(), "档位列表与元数据表长度一致");
+    for (std::size_t i = 0; i < ai::kLevelInfos.size(); ++i) {
+        const ai::LevelInfo& info = ai::kLevelInfos[i];
+        expect(ai::kAllLevels[i] == info.level, "档位列表顺序与元数据表一致");
+        expect(ai::is_valid_level(info.level), "元数据表中的档位都是合法档位");
+        expect(!info.token.empty(), "档位 token 非空");
+        expect(!info.name.empty(), "档位展示名非空");
+        expect(ai::level_name(info.level) == std::string(info.name), "展示名来自元数据表");
+        expect(ai::level_token(info.level) == info.token, "token 来自元数据表");
+        expect(ai::parse_level_token(info.token) == info.level, "token 可以解析回档位");
+
+        std::string upper(info.token);
+        for (char& ch : upper) {
+            ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        }
+        expect(ai::parse_level_token(upper) == info.level, "token 解析不区分大小写");
+
+        for (std::size_t j = 0; j < i; ++j) {
+            expect(info.token != ai::kLevelInfos[j].token, "档位 token 互不重复");
+        }
+    }
+    expect(!ai::parse_level_token("").has_value(), "空 token 不能解析成档位");
+    expect(!ai::parse_level_token("unknown").has_value(), "未知 token 不能解析成档位");
+    expect(ai::level_name(static_cast<ai::Level>(99)) == "未知", "越界档位显示未知");
+    expect(ai::level_token(static_cast<ai::Level>(99)).empty(), "越界档位没有 token");
 
     // 2. 省略档位与显式传默认档必须走出同一步（固定种子下完全可复现）。
     ai::set_random_seed(2026);
@@ -147,10 +166,10 @@ int main() {
     }
 
     // 7. 各档位的阶段校验保持一致。
-    expect(rejects_bad_phase(ai::Level::Random), "随机档拒绝非思考阶段");
-    expect(rejects_bad_phase(ai::Level::Search), "期望搜索档拒绝非思考阶段");
-    expect(rejects_bad_phase(ai::Level::Mcts), "MCTS 档拒绝非思考阶段");
-    expect(rejects_bad_phase(ai::Level::MctsNtuple), "n-tuple 档拒绝非思考阶段");
+    for (const ai::Level level : ai::kAllLevels) {
+        expect(rejects_bad_phase(level),
+               std::string("档位拒绝非思考阶段：") + ai::level_name(level));
+    }
 
     std::remove(kNtuplePath);
 

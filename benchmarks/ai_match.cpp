@@ -5,7 +5,6 @@
 /// 统计口径与协议见 docs/MATCH.md。
 
 #include <algorithm>
-#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -42,33 +41,6 @@ struct Options {
     bool help = false;     ///< 是否只打印帮助
 };
 
-/// @brief 把 ASCII 字母转成小写，供档位名与参数名比较。
-[[nodiscard]] std::string lower_ascii(std::string_view text) {
-    std::string result(text);
-    for (char& ch : result) {
-        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    }
-    return result;
-}
-
-/// @brief 解析档位名或编号；无法识别时返回空。
-[[nodiscard]] std::optional<ai::Level> parse_level(std::string_view text) {
-    const std::string lower = lower_ascii(text);
-    if (lower == "random" || lower == "0") {
-        return ai::Level::Random;
-    }
-    if (lower == "search" || lower == "1") {
-        return ai::Level::Search;
-    }
-    if (lower == "mcts" || lower == "2") {
-        return ai::Level::Mcts;
-    }
-    if (lower == "ntuple" || lower == "3") {
-        return ai::Level::MctsNtuple;
-    }
-    return std::nullopt;
-}
-
 /// @brief 解析十进制整数；失败、越界或带多余字符时返回 false。
 [[nodiscard]] bool parse_int(std::string_view text, int& value) {
     if (text.empty()) {
@@ -81,6 +53,46 @@ struct Options {
     }
     value = parsed;
     return true;
+}
+
+/// @brief 解析档位 token 或整数编号；无法识别时返回空。
+[[nodiscard]] std::optional<ai::Level> parse_level(std::string_view text) {
+    if (const auto token = ai::parse_level_token(text)) {
+        return token;
+    }
+    int value = 0;
+    if (!parse_int(text, value)) {
+        return std::nullopt;
+    }
+    const auto level = static_cast<ai::Level>(value);
+    if (!ai::is_valid_level(level)) {
+        return std::nullopt;
+    }
+    return level;
+}
+
+/// @brief 把 kLevelInfos 的 token 拼成帮助里的候选列表。
+[[nodiscard]] std::string level_tokens() {
+    std::string result;
+    for (const ai::LevelInfo& info : ai::kLevelInfos) {
+        if (!result.empty()) {
+            result += '|';
+        }
+        result += info.token;
+    }
+    return result;
+}
+
+/// @brief 把 kLevelInfos 的 token 与展示名拼成错误提示。
+[[nodiscard]] std::string level_choices() {
+    std::string result;
+    for (const ai::LevelInfo& info : ai::kLevelInfos) {
+        if (!result.empty()) {
+            result += "、";
+        }
+        result += std::string(info.token) + "（" + std::string(info.name) + "）";
+    }
+    return result;
 }
 
 /// @brief 解析无符号种子，支持十进制与 0x 前缀；负数与越界返回 false。
@@ -110,12 +122,11 @@ struct Options {
 /// @brief 打印命令行说明；默认值取自 Options，避免与执行器配置分叉。
 void print_usage(std::ostream& out) {
     const Options defaults;
+    const std::string tokens = level_tokens();
     out << "用法: einstein_match [选项]\n"
         << "\n"
-        << "  --a <random|search|mcts|ntuple>   A 方档位（默认 " << ai::level_name(defaults.a)
-        << "）\n"
-        << "  --b <random|search|mcts|ntuple>   B 方档位（默认 " << ai::level_name(defaults.b)
-        << "）\n"
+        << "  --a <" << tokens << ">   A 方档位（默认 " << ai::level_name(defaults.a) << "）\n"
+        << "  --b <" << tokens << ">   B 方档位（默认 " << ai::level_name(defaults.b) << "）\n"
         << "  --games <偶数>        总对局数（默认 " << defaults.games << "）\n"
         << "  --seed <整数>         骰子与 AI 的基准种子，支持 0x 前缀（默认 " << defaults.seed
         << "）\n"
@@ -144,10 +155,7 @@ void print_usage(std::ostream& out) {
             }
             const auto level = parse_level(argv[++i]);
             if (!level.has_value()) {
-                error = std::string(arg) + " 只接受 random（" + ai::level_name(ai::Level::Random) +
-                        "）、search（" + ai::level_name(ai::Level::Search) + "）、mcts（" +
-                        ai::level_name(ai::Level::Mcts) + "）或 ntuple（" +
-                        ai::level_name(ai::Level::MctsNtuple) + "）";
+                error = std::string(arg) + " 只接受 " + level_choices();
                 return std::nullopt;
             }
             if (arg == "--a") {

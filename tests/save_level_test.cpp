@@ -142,45 +142,43 @@ int main() {
 
     {
         storage::SaveManager manager(kDbPath);
-        manager.save_game("random", state, ai::Level::Random, kRng);
-        manager.save_game("search", state, ai::Level::Search, kRng);
-        manager.save_game("mcts", state, ai::Level::Mcts, kRng);
-        manager.save_game("ntuple", state, ai::Level::MctsNtuple, kRng);
+        std::vector<std::string> slots;
+        for (const ai::Level level : ai::kAllLevels) {
+            const std::string slot = "level-" + std::to_string(static_cast<int>(level));
+            manager.save_game(slot, state, level, kRng);
+            slots.push_back(slot);
+        }
+        expect(slots.size() == ai::kAllLevels.size(), "每个档位各保存一份存档");
 
-        // 1. 档位必须随存档往返，且两种档位各自独立。
-        const auto random_saved = manager.load_game("random");
-        expect(random_saved.has_value(), "随机档存档可读");
-        expect(random_saved && random_saved->ai_level == ai::Level::Random, "随机档存档恢复随机档");
+        // 1. 档位必须随存档往返，且各档位互不影响。
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+            const auto saved = manager.load_game(slots[i]);
+            expect(saved.has_value(), "档位存档可读");
+            expect(saved && saved->ai_level == ai::kAllLevels[i], "档位存档恢复原档位");
+        }
 
-        const auto search_saved = manager.load_game("search");
-        expect(search_saved && search_saved->ai_level == ai::Level::Search,
-               "期望搜索档存档恢复期望搜索档");
-
-        const auto mcts_saved = manager.load_game("mcts");
-        expect(mcts_saved && mcts_saved->ai_level == ai::Level::Mcts, "MCTS 档存档恢复 MCTS 档");
-
-        const auto ntuple_saved = manager.load_game("ntuple");
-        expect(ntuple_saved && ntuple_saved->ai_level == ai::Level::MctsNtuple,
-               "n-tuple 档存档恢复 n-tuple 档");
+        const auto base_saved = manager.load_game(slots.front());
 
         // 2. 随机流必须随存档往返：种子与已掷次数都原样恢复。
-        expect(random_saved && random_saved->rng.seed == kRng.seed, "随机种子随存档往返");
-        expect(random_saved && random_saved->rng.rolls == kRng.rolls, "已掷次数随存档往返");
+        expect(base_saved && base_saved->rng.seed == kRng.seed, "随机种子随存档往返");
+        expect(base_saved && base_saved->rng.rolls == kRng.rolls, "已掷次数随存档往返");
 
         // 3. 局面本身不能被尾部字段影响。
-        expect(random_saved && random_saved->state.phase == state.phase &&
-                   random_saved->state.current_dice == state.current_dice,
+        expect(base_saved && base_saved->state.phase == state.phase &&
+                   base_saved->state.current_dice == state.current_dice,
                "局面随档位一起往返");
 
         // 下面用原始 SQL 伪造缺失字段与损坏值，因此先把 data 取出来。
         {
             storage::Database db(kDbPath);
-            const std::string data = read_data(db, "random");
+            const std::string data = read_data(db, slots.front());
+            const std::string invalid_level =
+                std::to_string(static_cast<int>(ai::kAllLevels.back()) + 1);
 
             write_data(db, "missing-level", erase_header_token(data, kLevelIndex));
             write_data(db, "missing-seed", erase_header_token(data, kSeedIndex));
             write_data(db, "missing-rolls", erase_header_token(data, kRollsIndex));
-            write_data(db, "bad-level", replace_header_token(data, kLevelIndex, "9"));
+            write_data(db, "bad-level", replace_header_token(data, kLevelIndex, invalid_level));
             write_data(db, "garbage-level", replace_header_token(data, kLevelIndex, "abc"));
             write_data(db, "overflow-level", replace_header_token(data, kLevelIndex, "2147483648"));
             write_data(db, "negative-zero-seed", replace_header_token(data, kSeedIndex, "-0"));

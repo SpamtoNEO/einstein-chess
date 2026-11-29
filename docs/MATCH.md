@@ -17,7 +17,7 @@
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target einstein_match --parallel 8
-./build/bin/einstein_match                      # 默认：期望搜索 vs 期望搜索
+./build/bin/einstein_match                      # 默认：默认档 vs 默认档
 ./build/bin/einstein_match --a search --b random --games 200 --seed 2026 --layouts 8
 ```
 
@@ -25,8 +25,8 @@ Windows 下可执行文件带 `.exe` 后缀。`--help` 列出全部参数与默�
 
 | 参数          | 含义                                                     | 默认   |
 | ------------- | -------------------------------------------------------- | ------ |
-| `--a`         | A 方档位，取 `random`（随机）、`search`（期望搜索）、`mcts`（蒙特卡洛树搜索）或 `ntuple`（MCTS + n-tuple） | 期望搜索 |
-| `--b`         | B 方档位，取 `random`（随机）、`search`（期望搜索）或 `mcts`（蒙特卡洛树搜索） | 期望搜索 |
+| `--a`         | A 方档位，取 `ai::level_token()` 返回的标记或对应整数，见 `--help` | `ai::kDefaultLevel` |
+| `--b`         | B 方档位，取 `ai::level_token()` 返回的标记或对应整数，见 `--help` | `ai::kDefaultLevel` |
 | `--games`     | 总对局数；配对协议要求为偶数                             | 200    |
 | `--seed`      | 骰子与 AI 的基准种子，支持十进制与 `0x` 前缀              | 2026   |
 | `--layouts`   | 使用前 N 个内置布阵，N 的取值范围为 1 到 8               | 8      |
@@ -38,7 +38,7 @@ Windows 下可执行文件带 `.exe` 后缀。`--help` 列出全部参数与默�
 - **配对**：局号 `i` 属于配对组 `i / 2`。同组两局共用 AI 种子、骰子种子与布阵；A 方在偶数局执红，在奇数局执蓝。`--games` 为奇数时在开赛前报错。
 - **随机源**：骰子随机源由 `core::Game` 持有，构造时用 `seed + group` 播种；AI 在每组开始时用同一种子重新播种。每组记录实际生效的种子，单局结果不依赖批次内的先后顺序。
 - **布阵**：双方使用同一份布阵，红蓝初始区互为镜像；通过 `core::Game::submit_layout` 完成布阵，不运行交互式布阵阶段，红方先手。
-- **走子**：每回合经 `core::Game::roll_dice` 掷骰，再调用 `ai::decide_move`，最后经 `core::Game::make_move` 结算；结算内部仍由 `core::apply_move_and_settle` 统一实现。各档使用默认配置，不设时间预算；期望搜索档默认深度 4，蒙特卡洛树搜索档默认 4000 次模拟。
+- **走子**：每回合经 `core::Game::roll_dice` 掷骰，再调用 `ai::decide_move`，最后经 `core::Game::make_move` 结算；结算内部仍由 `core::apply_move_and_settle` 统一实现。各档使用默认配置，不设时间预算；默认深度与模拟次数由 `SearchConfig` / `MctsConfig` 维护。
 - **终局**：任一方占角或吃光对方即胜。达到 `--max-plies` 仍未终局记为和棋；无合法着法或抛异常记为异常，异常局不计入胜率分母，并让进程以退出码 1 结束。
 
 ## 输出
@@ -114,7 +114,7 @@ A 胜率=...% (95% 置信区间 ...% ~ ...%), A 得分率=...%, 平均手数=...
 ## 局限
 
 - 只比较同一次构建内的两个档位，不做跨构建或跨平台的绝对 Elo。
-- 覆盖已实现的 `Random`、`Search`、`Mcts` 与 `MctsNtuple` 四档；不运行布阵阶段，布阵集合是固定的内置排列。
+- 覆盖 `ai::kAllLevels` 的全部已实现档位；不运行布阵阶段，布阵集合是固定的内置排列。
 - `MctsNtuple` 自对弈尚未单独测量；它的对角格留空，不做校准结论。
 - 不经过 GUI、Botzone、存档与数据库，测不到这些路径的开销。
 - 各档使用默认配置，不设时间预算；匹配结果不说明换个深度、模拟次数或评估函数后的强弱。

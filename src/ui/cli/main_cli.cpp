@@ -68,7 +68,7 @@ bool save(storage::SaveManager& save_manager, const core::GameState& state, ai::
 // 让玩家选择档位，选项由 ai::kAllLevels 生成，不在此写死；直接回车取
 // kDefaultLevel。返回 std::nullopt 表示输入已结束，调用方应立即退出。
 std::optional<ai::Level> choose_ai_level() {
-    std::cout << "【难度选择】\n";
+    std::cout << "【算法选择】\n";
     while (true) {
         std::cout << "请选择电脑算法:\n";
         for (std::size_t i = 0; i < ai::kAllLevels.size(); ++i) {
