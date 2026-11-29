@@ -1,0 +1,32 @@
+/// @file src/ai/expectiminimax.h
+/// @brief 固定深度的 Expectiminimax 搜索接口。
+
+#pragma once
+
+#include "core/game_state.h"
+#include "core/types.h"
+
+namespace ai::detail {
+
+/// @brief 走子节点的 Expectiminimax 值。
+/// @param state 当前对局状态
+/// @param depth 剩余搜索层数，按 ply 计
+/// @param root 评估视角的一方
+/// @return root 视角的局面值
+[[nodiscard]] double search_move_node(const core::GameState& state, int depth, core::Side root);
+
+/// @brief 掷骰节点的期望值，对 1~6 点等概率求平均。
+/// @param state 当前对局状态
+/// @param depth 剩余搜索层数，按 ply 计
+/// @param root 评估视角的一方
+/// @return root 视角的局面值
+[[nodiscard]] double search_chance_node(const core::GameState& state, int depth, core::Side root);
+
+/// @brief 用 Expectiminimax 为当前回合方选择一步走法。
+/// @param state 当前对局状态
+/// @param max_depth 搜索深度，按 ply 计；小于 1 时按 1 处理
+/// @return 一步合法走法
+/// @throws std::invalid_argument 枚举不到任何合法着法
+[[nodiscard]] core::Move choose_expectiminimax(const core::GameState& state, int max_depth);
+
+}  // namespace ai::detail
