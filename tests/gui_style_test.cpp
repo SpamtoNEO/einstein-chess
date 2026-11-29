@@ -65,14 +65,14 @@ int main(int argc, char* argv[]) {
         test_support::spin_events(20);
 
         auto* combo = dialog.findChild<QComboBox*>();
-        expect(combo != nullptr, "布阵对话框里有强度下拉框");
+        expect(combo != nullptr, "布阵对话框里有算法下拉框");
         if (combo != nullptr) {
             // 根因断言：像素字号的 pointSize() 是 -1，弹出层套用这份字体时才会告警。
             const QFont combo_font = combo->font();
             std::cout << "下拉框字体: pointSize=" << combo_font.pointSize()
                       << " pixelSize=" << combo_font.pixelSize() << '\n';
-            expect(combo_font.pointSize() > 0, "强度下拉框的字体带点字号");
-            expect(combo_font.pixelSize() <= 0, "强度下拉框的字体不带像素字号");
+            expect(combo_font.pointSize() > 0, "算法下拉框的字体带点字号");
+            expect(combo_font.pixelSize() <= 0, "算法下拉框的字体不带像素字号");
 
             // 真实路径：展开候选列表，弹出层在这一步创建并继承样式字体。
             combo->showPopup();
@@ -90,7 +90,7 @@ int main(int argc, char* argv[]) {
             std::cout << "捕获到字体警告: " << message.toStdString() << '\n';
         }
     }
-    expect(!font_warning_seen, "展开强度下拉框不触发 QFont 字号警告");
+    expect(!font_warning_seen, "展开算法下拉框不触发 QFont 字号警告");
 
     return test_support::finish();
 }
