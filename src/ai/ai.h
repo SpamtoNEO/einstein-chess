@@ -1,10 +1,13 @@
 /// @file src/ai/ai.h
 /// @brief 布阵与走子决策接口，按档位选择不同的决策实现。
 ///
-/// 两个档位共用同一套布阵策略与随机源，只在走子决策上不同：
+/// 各档位共用同一套布阵策略与随机源，只在走子决策上不同：
 /// - `Level::Random` 在全部合法着法中均匀随机，适合最低难度或作为对照基线；
 /// - `Level::Search` 是固定深度的 Expectiminimax：己方/对方为 MAX/MIN 节点，
-///   掷骰为 CHANCE 节点（1~6 等概率），叶节点用竞速分布表估算胜率。
+///   掷骰为 CHANCE 节点（1~6 等概率），叶节点用竞速分布表估算胜率；
+/// - `Level::Mcts` 是带机会节点的蒙特卡洛树搜索：走子节点按 PUCT 选择，
+///   掷骰节点按 1~6 等概率采样，模拟与叶节点用竞速表、推进启发式和
+///   固定深度 Expectiminimax 估值。
 ///
 /// 规则、合法着法枚举与结算全部复用 core，AI 不维护第二套规则。
 ///
@@ -29,15 +32,18 @@ namespace ai {
 enum class Level {
     Random = 0,  ///< 布阵与走子都均匀随机，只保证决策合法。
     Search = 1,  ///< Expectiminimax 搜索 + 竞速胜率评估。
+    Mcts = 2,    ///< 带机会节点的蒙特卡洛树搜索 + 竞速先验。
 };
 
 /// @brief 未显式指定档位时使用的 AI。
 /// @note 切换默认档只改这一行，调用方不必逐个补参数。
 inline constexpr Level kDefaultLevel = Level::Search;
 
-/// @brief 全部可选档位，按从弱到强排列，供界面生成下拉框与命令行菜单。
+/// @brief 全部可选档位，按算法谱系排列，供界面生成下拉框与命令行菜单。
+/// @note 这里的顺序不表示实测强度；`Mcts` 与 `Search` 是不同算法，
+///       当前相对胜率见 docs/MATCH.md。
 /// @note 长度由初始化器推导，新增档位只需改这一行与 `Level` 的枚举定义。
-inline constexpr std::array kAllLevels = {Level::Random, Level::Search};
+inline constexpr std::array kAllLevels = {Level::Random, Level::Search, Level::Mcts};
 
 /// @brief 判断枚举值是否是已定义的 AI 档位。
 /// @param level 待检查的档位
@@ -64,10 +70,24 @@ struct SearchConfig {
     int max_depth = 4;
 };
 
+/// @brief 蒙特卡洛树搜索配置，仅 Mcts 档使用。
+///
+/// 预算按固定模拟次数计算，不读墙钟：同一局面在同一种子下必须给出同一决策。
+struct MctsConfig {
+    /// 每次决策执行的模拟次数；默认值在桌面端约 200~400 ms。
+    int playouts = 4000;
+    /// 单次模拟最多推进的走子手数；到达上限定值后用竞速表估值。
+    int max_rollout_plies = 24;
+    /// 叶节点再用 Expectiminimax 修正的深度；0 表示只跑启发式模拟。
+    int leaf_search_depth = 3;
+    /// PUCT 的探索系数，越大越偏向未访问的着法。
+    double exploration = 1.5;
+};
+
 /// 随机生成 1~6 的一个排列，作为某一方的布阵方案。
 /// 返回值语义与 core::Board::setup_custom 的 layout 参数一致：
 /// 下标 i 对应己方第 i 个初始格（红方自左上、蓝方自右下按固定顺序排列）。
-/// @note 两个档位共用同一套随机布阵策略，因此本接口不接受 `Level`；
+/// @note 各档位共用同一套随机布阵策略，因此本接口不接受 `Level`；
 ///       档位差异只体现在走子决策上。布阵只由当前种子决定：同一种子得到同一排列。
 [[nodiscard]] std::array<int, core::Board::kChessCount> decide_layout();
 
@@ -78,8 +98,8 @@ void set_random_seed(unsigned int seed);
 
 /// @brief 估算当前行棋方的胜率，范围 [0, 1]。
 /// 通过单方竞速分布表合成，不设"材料价值"项；终局直接返回 0/1。
-/// @note 这是搜索档的诊断接口；随机档没有局面评估模型，
-///       因此本接口不接受 `Level`，始终按 `Search` 的口径计算。
+/// @note 这是 Search 与 Mcts 共用的竞速评估接口；随机档没有局面评估模型，
+///       因此本接口不接受 `Level`，始终按竞速表的口径计算。
 /// @note 供诊断与测试使用；decide_move 的叶节点评估与此一致。
 [[nodiscard]] double estimate_win_rate(const core::GameState& state);
 
@@ -98,7 +118,16 @@ void set_random_seed(unsigned int seed);
 /// @return 一步合法走法
 /// @throws std::invalid_argument phase 不是 `Player1Thinking` / `Player2Thinking`
 /// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）
-/// @note 本重载隐含 `Level::Search`；需要随机档时请显式传 `Level`。
+/// @note 本重载隐含 `Level::Search`；需要随机档或 Mcts 档时请显式传 `Level`。
 [[nodiscard]] core::Move decide_move(const core::GameState& state, const SearchConfig& config);
+
+/// @brief 使用蒙特卡洛树搜索 + 自定义配置选择一步走法。
+/// @param state 当前对局状态，只读
+/// @param config 模拟次数、模拟手数上限、叶节点搜索深度与探索系数；非正数按 1 处理
+/// @return 一步合法走法
+/// @throws std::invalid_argument phase 不是 `Player1Thinking` / `Player2Thinking`
+/// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）
+/// @note 本重载隐含 `Level::Mcts`。
+[[nodiscard]] core::Move decide_move(const core::GameState& state, const MctsConfig& config);
 
 }  // namespace ai

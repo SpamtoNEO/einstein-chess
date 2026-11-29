@@ -183,6 +183,25 @@ int main() {
         expect(first == second, "固定种子与深度复现同一着法");
     }
 
+    // 8b. MCTS 固定配置可复现，并且不会放过对方的进角威胁。
+    {
+        core::GameState state = base_state(core::Side::Red, 1);
+        put(state, {0, 0}, core::Side::Red, 1);
+        put(state, {1, 1}, core::Side::Blue, 1);
+        put(state, {4, 4}, core::Side::Blue, 2);
+        ai::MctsConfig config;
+        config.playouts = 400;
+        config.max_rollout_plies = 12;
+        config.leaf_search_depth = 1;
+        ai::set_random_seed(2026);
+        const core::Move first = ai::decide_move(state, config);
+        ai::set_random_seed(2026);
+        const core::Move second = ai::decide_move(state, config);
+        expect(first == second, "MCTS 固定种子与配置复现同一着法");
+        expect(first == core::Move{{0, 0}, {1, 1}}, "MCTS 吃掉对方进角威胁");
+        expect(core::rules::check_move(state, first.from, first.to).empty(), "MCTS 着法合法");
+    }
+
     // 9. 只有一个合法着法时直接返回（红方在 (4,3) 只能进 (4,4)）。
     {
         core::GameState state = base_state(core::Side::Red, 1);

@@ -1,7 +1,7 @@
 /// @file src/ai/ai.cpp
 /// @brief 决策分发、随机档、随机源与布阵。
 ///
-/// 具体搜索与评估由 `expectiminimax`、`race_eval` 提供；本文件只负责档位分发、
+/// 具体搜索与评估由 `expectiminimax`、`mcts`、`race_eval` 提供；本文件只负责档位分发、
 /// “种子 + 局面”的复现约定，以及所有档位共用的阶段校验。
 
 #include "ai.h"
@@ -22,6 +22,7 @@
 #include "core/rules.h"
 #include "core/types.h"
 #include "expectiminimax.h"
+#include "mcts.h"
 #include "race_eval.h"
 
 namespace ai {
@@ -96,6 +97,8 @@ std::string level_name(Level level) {
             return "随机";
         case Level::Search:
             return "搜索";
+        case Level::Mcts:
+            return "蒙特卡洛树搜索";
         default:
             // 兜住通过 static_cast 传入的越界值，避免界面显示空串。
             return "未知";
@@ -131,6 +134,8 @@ core::Move decide_move(const core::GameState& state, Level level) {
             return choose_random_move(state);
         case Level::Search:
             return detail::choose_expectiminimax(state, SearchConfig{}.max_depth);
+        case Level::Mcts:
+            return detail::choose_mcts(state, MctsConfig{});
         default:
             // 枚举值由调用方 static_cast 伪造时显式报错，而不是静默降级到某个档位。
             throw std::invalid_argument("未知的 AI 档位");
@@ -140,6 +145,11 @@ core::Move decide_move(const core::GameState& state, Level level) {
 core::Move decide_move(const core::GameState& state, const SearchConfig& config) {
     require_thinking_phase(state);
     return detail::choose_expectiminimax(state, config.max_depth);
+}
+
+core::Move decide_move(const core::GameState& state, const MctsConfig& config) {
+    require_thinking_phase(state);
+    return detail::choose_mcts(state, config);
 }
 
 }  // namespace ai

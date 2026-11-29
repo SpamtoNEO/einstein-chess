@@ -1,7 +1,7 @@
 /// @file tests/ai_level_test.cpp
 /// @brief AI 档位回归：默认档、显式档位分发与公共契约。
 ///
-/// 这里不评价两档的棋力强弱（那需要成规模的整局统计），只固化接口契约：
+/// 这里不评价各档的棋力强弱（那需要成规模的整局统计），只固化接口契约：
 /// 省略档位等于传 kDefaultLevel；显式档位必须真的走到对应实现；非法档位抛异常。
 
 #include <exception>
@@ -53,8 +53,12 @@ bool rejects_bad_phase(ai::Level level) {
 int main() {
     const core::GameState state = make_state();
 
-    // 1. 默认档必须是搜索档。
+    // 1. 默认档必须是搜索档；三个已实现档位都登记在 kAllLevels 中。
     expect(ai::kDefaultLevel == ai::Level::Search, "默认档指向搜索档");
+    expect(ai::kAllLevels.size() == 3, "三个档位都已登记");
+    expect(ai::is_valid_level(ai::Level::Mcts), "MCTS 档是合法档位");
+    expect(ai::level_name(ai::Level::Mcts).find("蒙特卡洛") != std::string::npos,
+           "MCTS 档展示名说明算法");
 
     // 2. 省略档位与显式传默认档必须走出同一步（固定种子下完全可复现）。
     ai::set_random_seed(2026);
@@ -64,7 +68,7 @@ int main() {
     expect(by_default == by_latest, "省略档位与显式传 kDefaultLevel 结果一致");
 
     // 3. 每个档位都必须基于 core 的合法着法集合做选择。
-    for (ai::Level level : {ai::Level::Random, ai::Level::Search}) {
+    for (ai::Level level : ai::kAllLevels) {
         ai::set_random_seed(7);
         const core::Move move = ai::decide_move(state, level);
         expect(is_legal(state, move),
@@ -77,6 +81,14 @@ int main() {
         const core::Move move = ai::decide_move(state, ai::Level::Search);
         const core::Move expected{{3, 3}, {4, 4}};
         expect(move == expected, "搜索档不会放弃一步获胜的着法");
+    }
+
+    // 4b. MCTS 档同样不能放弃一步获胜；根节点的战术短路不应被模拟预算抹掉。
+    {
+        ai::set_random_seed(7);
+        const core::Move move = ai::decide_move(state, ai::Level::Mcts);
+        const core::Move expected{{3, 3}, {4, 4}};
+        expect(move == expected, "MCTS 档不会放弃一步获胜的着法");
     }
 
     // 5. 随机档：同一种子重放必须得到同一步，证明档位分发接入了共享随机源。
@@ -100,9 +112,10 @@ int main() {
         expect(unknown_threw, "未知档位被拒绝");
     }
 
-    // 7. 两个档位的阶段校验保持一致。
+    // 7. 各档位的阶段校验保持一致。
     expect(rejects_bad_phase(ai::Level::Random), "随机档拒绝非思考阶段");
     expect(rejects_bad_phase(ai::Level::Search), "搜索档拒绝非思考阶段");
+    expect(rejects_bad_phase(ai::Level::Mcts), "MCTS 档拒绝非思考阶段");
 
     return test_support::finish();
 }
