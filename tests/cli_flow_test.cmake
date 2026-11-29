@@ -61,7 +61,7 @@ if(NOT load_result STREQUAL "0")
         "stdout:\n${load_stdout}\nstderr:\n${load_stderr}")
 endif()
 
-foreach(expected "【可用存档】" "flow" "已开始游戏 (电脑强度:" "本局随机种子:" "【当前棋盘】" "R1")
+foreach(expected "【可用存档】" "flow" "已开始游戏 (电脑算法:" "本局随机种子:" "【当前棋盘】" "R1")
     string(FIND "${load_stdout}" "${expected}" hit)
     if(hit EQUAL -1)
         message(FATAL_ERROR

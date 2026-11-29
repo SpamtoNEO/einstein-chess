@@ -14,7 +14,7 @@
 
 namespace gui {
 
-/// @brief 布阵阶段对话框：选阵营 + 选电脑强度 + 点击己方三角区循环切换棋子编号。
+/// @brief 布阵阶段对话框：选阵营 + 选电脑算法 + 点击己方三角区循环切换棋子编号。
 ///
 /// 5x5 按钮网格与棋盘同构：行下标 x 即 Pos.x（向下增大），列下标 y 即 Pos.y（向右增大）。
 /// 只有红/蓝三角区内的格子可点，其余格子禁用且显示为空。
@@ -34,7 +34,7 @@ public:
     /// @return 下标 0~5 与 core::Board::start_positions 的数组顺序一一对应
     /// @note 只有 accept() 之后取才有意义；对话框已保证六个编号互不重复且在 1~6。
     [[nodiscard]] std::array<int, core::Board::kChessCount> get_layout() const;
-    /// @brief 玩家选择的电脑档位（界面文字称“强度”）。
+    /// @brief 玩家选择的电脑档位（界面文字称“算法”）。
     /// @return 下拉框当前项对应的 ai::Level；初值为 ai::kDefaultLevel
     [[nodiscard]] ai::Level get_selected_level() const;
 

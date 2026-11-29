@@ -34,7 +34,7 @@ core::Pos to_pos(int x, int y) {
 SetupDialog::SetupDialog(QWidget* parent) : QDialog(parent) {
     setWindowTitle(QStringLiteral("布阵阶段"));
     // 固定尺寸：网格是 5 列各 60px 的按钮，窗口可缩放会把按钮压变形。
-    // 相比只有阵营行时加高 40px，给“电脑强度”下拉框留出一行。
+    // 相比只有阵营行时加高 40px，给“电脑算法”下拉框留出一行。
     setFixedSize(400, 560);
 
     // 0 是“尚未分配编号”的哨兵值，update_grid_ui 据此填初值。
@@ -54,10 +54,10 @@ SetupDialog::SetupDialog(QWidget* parent) : QDialog(parent) {
     main_layout->addLayout(side_layout);
     main_layout->addSpacing(10);
 
-    // 电脑强度：条目全部由 ai::kAllLevels 生成，界面不写死档位数量与名称；
+    // 电脑算法：条目全部由 ai::kAllLevels 生成，界面不写死档位数量与名称；
     // 用整数值存进 itemData，避免为枚举注册 Qt 元类型。
     auto* level_layout = new QHBoxLayout();
-    level_layout->addWidget(new QLabel(QStringLiteral("电脑强度：")));
+    level_layout->addWidget(new QLabel(QStringLiteral("电脑算法：")));
     level_combo_ = new QComboBox(this);
     for (const ai::Level level : ai::kAllLevels) {
         level_combo_->addItem(QString::fromStdString(ai::level_name(level)),

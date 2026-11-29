@@ -70,7 +70,7 @@ bool save(storage::SaveManager& save_manager, const core::GameState& state, ai::
 std::optional<ai::Level> choose_ai_level() {
     std::cout << "【难度选择】\n";
     while (true) {
-        std::cout << "请选择电脑强度:\n";
+        std::cout << "请选择电脑算法:\n";
         for (std::size_t i = 0; i < ai::kAllLevels.size(); ++i) {
             std::cout << i + 1 << ". " << ai::level_name(ai::kAllLevels[i]) << "\n";
         }
@@ -379,7 +379,7 @@ int main(int argc, char* argv[]) {
                     ai::set_random_seed(saved->rng.seed);
                     // 档位来自存档本身：同一份档案每次读都恢复成同一个档位，
                     // 不受主菜单里临时选择的档位影响。
-                    std::cout << "已开始游戏 (电脑强度: " << ai::level_name(saved->ai_level)
+                    std::cout << "已开始游戏 (电脑算法: " << ai::level_name(saved->ai_level)
                               << "; 在你的回合输入 save 可以存档, 输入 exit 可以退出)\n\n";
                     game_loop(game, *save_manager, saved->ai_level);
                 } else {
@@ -407,7 +407,7 @@ int main(int argc, char* argv[]) {
             return 0;
         }
         const ai::Level ai_level = *selected_level;
-        std::cout << "电脑强度: " << ai::level_name(ai_level) << "\n\n";
+        std::cout << "电脑算法: " << ai::level_name(ai_level) << "\n\n";
 
         std::cout << "【选色阶段】\n";
 
