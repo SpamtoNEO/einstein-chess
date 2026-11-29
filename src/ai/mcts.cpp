@@ -29,7 +29,8 @@ namespace ai::detail {
 
 namespace {
 
-constexpr int kDiceFaces = 6;
+constexpr int kDiceFaces = core::Board::kChessCount;
+static_assert(kDiceFaces == 6, "骰面数必须与 core::Board::kChessCount 一致");
 constexpr int kMaxSelectionDepth = 128;
 
 /// @brief 树节点类型：走子节点按 PUCT 选子，机会节点按骰点采样。
@@ -53,6 +54,8 @@ struct MctsNode {
 struct MctsTree {
     std::vector<MctsNode> nodes;
 
+    // 注意：push_back 可能扩容，调用后所有节点引用都会失效；跨 add 使用节点时必须
+    // 重新用 tree.nodes[index] 获取，不能继续解引用旧引用。
     int add(const core::GameState& state, MctsNodeKind kind, int parent, core::Move move, int dice,
             double prior) {
         MctsNode node;
@@ -68,6 +71,7 @@ struct MctsTree {
 };
 
 // Player1/Player2 的归属由 player1_side 决定，不能假设红方一定是 Player1。
+// 这段映射与 core::Game::roll_dice 保持一致；改 core 的阶段规则时必须同步。
 core::Phase thinking_phase_for(const core::GameState& state) {
     if (state.current_side == core::Side::None) {
         return state.phase;
@@ -251,7 +255,9 @@ core::Move choose_mcts(const core::GameState& state, const MctsConfig& config,
     std::mt19937 rng = make_engine(state);
 
     MctsTree tree;
-    tree.nodes.reserve(static_cast<std::size_t>(playouts) * 2U);
+    // 每个 playout 可能新增多个节点（展开着法 + 每层补齐骰点），按 8 倍预估；
+    // 仍允许按需增长，避免为极端深度预留过多内存。
+    tree.nodes.reserve(static_cast<std::size_t>(playouts) * 8U);
     const int root_index = tree.add(state, MctsNodeKind::Decision, -1, {}, 0, 1.0);
 
     for (int playout = 0; playout < playouts; ++playout) {

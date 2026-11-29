@@ -169,6 +169,8 @@ core::Move decide_move(const core::GameState& state, Level level) {
         case Level::Mcts:
             return detail::choose_mcts(state, MctsConfig{});
         case Level::MctsNtuple: {
+            // 每次决策重新读取，避免进程级缓存与“种子 + 局面”复现契约、热更新权重冲突；
+            // 约 0.9 MB 的文件在桌面环境是毫秒级开销。
             const detail::NtupleWeights weights =
                 detail::NtupleWeights::load(detail::default_ntuple_weights_path());
             return detail::choose_mcts(state, MctsConfig{}, &weights);

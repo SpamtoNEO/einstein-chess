@@ -87,6 +87,17 @@ target_include_directories(test_ai_match PRIVATE ${PROJECT_SOURCE_DIR}/benchmark
 target_link_libraries(test_ai_match PRIVATE einstein_ai einstein_core einstein_warnings)
 einstein_add_test(ai_match test_ai_match TIMEOUT 30 LABEL ai)
 
+# 训练器不在运行时库里，用一个脚本用例验证 --depth 不是死参数；两局一 epoch
+# 足够产生不同的自对弈轨迹，又不会把测试时间拖长。
+set(NTUPLE_TRAIN_DEPTH_DIR ${CMAKE_CURRENT_BINARY_DIR}/ntuple_train_depth)
+file(MAKE_DIRECTORY ${NTUPLE_TRAIN_DEPTH_DIR})
+add_test(NAME ntuple_train_depth
+         COMMAND ${CMAKE_COMMAND}
+                 "-DTRAINER=$<TARGET_FILE:einstein_train_ntuple>"
+                 "-DOUTPUT_DIR=${NTUPLE_TRAIN_DEPTH_DIR}"
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/ntuple_train_depth_test.cmake)
+set_tests_properties(ntuple_train_depth PROPERTIES TIMEOUT 90 LABEL ai)
+
 add_executable(test_botzone_protocol botzone_protocol_test.cpp)
 # 协议库已 PUBLIC 暴露 core/ai 与 third_party 的 include，测试只需链接它。
 target_link_libraries(test_botzone_protocol PRIVATE einstein_botzone_protocol einstein_warnings)

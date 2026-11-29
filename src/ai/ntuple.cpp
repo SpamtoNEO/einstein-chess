@@ -169,7 +169,7 @@ NtupleWeights::NtupleWeights() : tuples_(kTuples), weights_(kNtupleWeightCount, 
 
 NtupleWeights NtupleWeights::load(const std::string& path) {
     const std::vector<std::uint8_t> bytes = read_file(path);
-    if (bytes.size() < kMagic.size() + 6U * sizeof(std::uint32_t) + sizeof(std::uint64_t)) {
+    if (bytes.size() < kMagic.size() + 5U * sizeof(std::uint32_t) + sizeof(std::uint64_t)) {
         throw std::runtime_error("n-tuple 权重文件过短: " + path);
     }
 

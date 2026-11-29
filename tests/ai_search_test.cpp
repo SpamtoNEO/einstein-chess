@@ -6,12 +6,16 @@
 /// player1_side 不一致、固定种子复现，以及整局双方都由 AI 走子不产非法着法。
 
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <optional>
 #include <stdexcept>
 #include <string_view>
+#include <vector>
 
 #include "ai/ai.h"
 #include "ai/ntuple.h"
@@ -29,6 +33,27 @@ namespace {
 
 /// @brief n-tuple 测试权重；放在测试的当前工作目录（构建目录）下。
 constexpr const char* kNtuplePath = "test_ai_search_ntuple.bin";
+constexpr const char* kMissingNtuplePath = "test_ai_search_missing.bin";
+
+std::vector<std::uint8_t> read_bytes(const char* path) {
+    std::ifstream input(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+}
+
+void write_bytes(const char* path, const std::vector<std::uint8_t>& bytes) {
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    output.write(reinterpret_cast<const char*>(bytes.data()),
+                 static_cast<std::streamsize>(bytes.size()));
+}
+
+bool load_throws(const char* path) {
+    try {
+        static_cast<void>(ai::detail::NtupleWeights::load(path));
+        return false;
+    } catch (const std::runtime_error&) {
+        return true;
+    }
+}
 
 core::GameState base_state(core::Side current, int dice) {
     core::GameState state;
@@ -336,6 +361,26 @@ int main() {
         expect(first == second, "n-tuple 档固定种子与配置复现同一着法");
         expect(core::rules::check_move(ntuple_state, first.from, first.to).empty(),
                "n-tuple 档着法合法");
+
+        // 损坏/缺失的权重文件必须抛出可诊断异常，而不是返回半初始化权重。
+        const std::vector<std::uint8_t> valid_bytes = read_bytes(kNtuplePath);
+        std::vector<std::uint8_t> corrupt = valid_bytes;
+        corrupt.back() ^= 0xFFU;
+        write_bytes(kNtuplePath, corrupt);
+        expect(load_throws(kNtuplePath), "n-tuple checksum 损坏被拒绝");
+
+        corrupt = valid_bytes;
+        corrupt.front() ^= 0xFFU;
+        write_bytes(kNtuplePath, corrupt);
+        expect(load_throws(kNtuplePath), "n-tuple magic 损坏被拒绝");
+
+        corrupt = valid_bytes;
+        corrupt.pop_back();
+        write_bytes(kNtuplePath, corrupt);
+        expect(load_throws(kNtuplePath), "n-tuple 文件截断被拒绝");
+
+        std::remove(kNtuplePath);
+        expect(load_throws(kMissingNtuplePath), "n-tuple 权重缺失被拒绝");
 
         std::remove(kNtuplePath);
     }

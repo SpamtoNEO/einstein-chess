@@ -11,7 +11,7 @@
   - `SQLite3`：已集成 amalgamation 源码（3.54.1），无需外部安装
   - `nlohmann/json`：单头文件（3.12.0），已内置，仅 Botzone 适配层使用
 
-**平台支持**：core、AI、storage、CLI 与 Botzone 都是可移植的 C++17 代码；唯一的平台分支在 CLI 启动时把 Windows 控制台切到 UTF-8 代码页（`src/ui/cli/main_cli.cpp` 中的 `#ifdef _WIN32`，使用 `SetConsoleOutputCP` / `SetConsoleCP`）。GUI 依赖 Qt6。SQLite 与 JSON 均为可移植的 amalgamation/单头文件源码，因此工程在源码层面不排斥 Linux、macOS 或 MSVC，任何满足 C++17 的编译器与 Qt6 环境都可尝试构建。需要说明的是，当前仓库只在 Windows + MSYS2 UCRT64（GCC 16.2.0 / Qt 6.11.2）上实测过，其他平台尚未验证；GitHub Actions 也只在同一环境上跑完整与无 GUI 两套构建，并额外跑 clang-format 检查。
+**平台支持**：core、AI、storage、CLI 与 Botzone 都是可移植的 C++17 代码；唯一的平台分支在 CLI 启动时把 Windows 控制台切到 UTF-8 代码页（`src/ui/cli/main_cli.cpp` 中的 `#ifdef _WIN32`，使用 `SetConsoleOutputCP` / `SetConsoleCP`）。GUI 依赖 Qt6。SQLite 与 JSON 均为可移植的 amalgamation/单头文件源码，因此工程在源码层面不排斥 Linux、macOS 或 MSVC，任何满足 C++17 的编译器与 Qt6 环境都可尝试构建。需要说明的是，当前仓库只在 Windows + MSYS2 UCRT64（GCC 16.2.0 / Qt 6.11.2）上实测过，其他平台尚未验证；GitHub Actions 也只在同一环境上跑完整与无 GUI 两套构建，并额外跑 clang-format 与文档检查。
 
 ## 从零构建
 
@@ -72,7 +72,7 @@ ctest --test-dir build --output-on-failure
 
 ## 测试
 
-默认构建注册 28 个用例（清单、标签与超时以 `tests/CMakeLists.txt` 为准），测试可执行文件与产品可执行文件一样输出到 `build/bin/`，并由 CTest 在各自的工作目录中运行：
+默认构建注册 29 个用例（清单、标签与超时以 `tests/CMakeLists.txt` 为准），测试可执行文件与产品可执行文件一样输出到 `build/bin/`，并由 CTest 在各自的工作目录中运行：
 
 | 用例                | 覆盖内容                                   | 标签      | 超时（秒） |
 | ------------------- | ------------------------------------------ | --------- | ---------: |
@@ -82,6 +82,7 @@ ctest --test-dir build --output-on-failure
 | `ai_search`         | 期望搜索合法性、战术与确定性               | `ai`      |        120 |
 | `ai_level`          | 档位选择、默认档与随机档可复现             | `ai`      |         30 |
 | `ai_match`          | 配对赛的配对、复现与参数校验               | `ai`      |         30 |
+| `ntuple_train_depth`| 训练器 `--depth` 确实改变自对弈轨迹        | `ai`      |         90 |
 | `botzone_protocol`  | 协议库的布阵/走子/严格输入校验             | `botzone` |         60 |
 | `save_level`        | 存档档位必填、严格解析与损坏拒绝           | `storage` |         60 |
 | `storage_roundtrip` | 局面完整往返与语义校验                     | `storage` |         60 |
@@ -106,7 +107,7 @@ ctest --test-dir build --output-on-failure
 | `cli_broken_db`     | 坏存档库错误边界                           | `cli`     |         30 |
 
 - 超时是防挂死的上限，默认 60 秒；`cli_*` 与 `ai_*` 用例按实际耗时缩短或放宽。
-- `save_level`、`storage_roundtrip`、`gui_dialogs` 与 `cli_*` 各自在独立工作目录中运行，避免互相覆盖存档库。
+- `save_level`、`storage_roundtrip`、`storage_bind`、`gui_dialogs` 与 `cli_*` 各自在独立工作目录中运行，避免互相覆盖存档库。
 - GUI 用例自动使用 `QT_QPA_PLATFORM=offscreen`，不需要真实显示器；`-DEINSTEIN_BUILD_GUI=OFF` 时带 `gui` 标签的用例不注册，其余仍可运行。
 - 按标签筛选示例：`ctest --test-dir build -L core`、`ctest --test-dir build -L gui`。
 - 测试覆盖有限的原因与取舍见 [设计取舍](DESIGN.md) 与 [使用说明](USAGE.md)。
@@ -115,7 +116,7 @@ ctest --test-dir build --output-on-failure
 
 GitHub Actions 工作流位于 `.github/workflows/ci.yml`：
 
-- `windows-ucrt64`：Windows + MSYS2 UCRT64，安装 GCC、CMake、Ninja 与 Qt6，完整构建并跑全部用例（28 个，见 `tests/CMakeLists.txt`）；
+- `windows-ucrt64`：Windows + MSYS2 UCRT64，安装 GCC、CMake、Ninja 与 Qt6，完整构建并跑全部用例（29 个，见 `tests/CMakeLists.txt`）；
 - `windows-ucrt64-nogui`：同一环境但不装 Qt，`-DEINSTEIN_BUILD_GUI=OFF`，跑除 `gui` 标签外的全部用例；
 - `format`：Ubuntu + Python，固定 `clang-format==23.1.1`，对 `src/`、`tests/`、`benchmarks/` 下受跟踪的 C++ 文件做 `--dry-run --Werror`；
 - `docs`：Ubuntu + CMake，运行 `cmake -P tools/check_repo.cmake`，检查文件头、脚本头、注释语法、头文件保护、文本卫生、禁词、缺陷锚点、相对链接与测试数口径。

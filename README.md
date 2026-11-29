@@ -50,7 +50,7 @@ cmake --build build --parallel 8
 ```
 
 `--parallel 8` 的数值按 CPU 核数与内存调整，不要写成裸 `-j`。构建完成后用 `ctest --test-dir build`
-跑全部用例（28 个，清单与标签见 `tests/CMakeLists.txt`；`EINSTEIN_BUILD_GUI=OFF` 时跳过 `gui` 标签的用例）。无 GUI 构建、Qt6 查找、生成器与常见构建问题见
+跑全部用例（29 个，清单与标签见 `tests/CMakeLists.txt`；`EINSTEIN_BUILD_GUI=OFF` 时跳过 `gui` 标签的用例）。无 GUI 构建、Qt6 查找、生成器与常见构建问题见
 [构建与测试](docs/BUILD.md)；启动参数、布阵与存档落点见 [使用说明](docs/USAGE.md)。
 
 ## 📚 文档索引
@@ -62,7 +62,7 @@ cmake --build build --parallel 8
 | 构建 | [构建与测试](docs/BUILD.md)          | 依赖、测试清单、CI 与构建故障        |
 | 架构 | [架构说明](docs/ARCHITECTURE.md)     | 分层、状态机与回合调用路径           |
 | 存档 | [存档格式](docs/SAVE_FORMAT.md)      | 数据串字段、棋盘编码与读写校验       |
-| 取舍 | [设计取舍](docs/DESIGN.md)           | 九项有意为之的设计与重新考虑的条件   |
+| 取舍 | [设计取舍](docs/DESIGN.md)           | 十四项有意为之的设计与重新考虑的条件 |
 | 性能 | [AI 性能基准](docs/BENCHMARK.md)     | 单步延迟、随机基线胜率与测量局限     |
 | 棋力 | [AI 棋力匹配](docs/MATCH.md)         | 配对协议、胜率、置信区间与局限       |
 | 学习 | [n-tuple 评估](docs/NTUPLE.md)       | 编码、tuple 布局、训练与权重格式     |

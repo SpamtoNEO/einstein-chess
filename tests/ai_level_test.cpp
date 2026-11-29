@@ -120,28 +120,18 @@ int main() {
                std::string("所选档位返回合法着法：") + ai::level_name(level));
     }
 
-    // 4. 显式选期望搜索档时，一步获胜的着法不会被同分随机抹掉。
+    // 4. 所有会搜索的档位都必须抓住一步获胜；随机档不在其列。
     {
-        ai::set_random_seed(7);
-        const core::Move move = ai::decide_move(state, ai::Level::Search);
         const core::Move expected{{3, 3}, {4, 4}};
-        expect(move == expected, "期望搜索档不会放弃一步获胜的着法");
-    }
-
-    // 4b. MCTS 档同样不能放弃一步获胜；根节点的战术短路不应被模拟预算抹掉。
-    {
-        ai::set_random_seed(7);
-        const core::Move move = ai::decide_move(state, ai::Level::Mcts);
-        const core::Move expected{{3, 3}, {4, 4}};
-        expect(move == expected, "MCTS 档不会放弃一步获胜的着法");
-    }
-
-    // 4c. n-tuple 档只换叶节点评估，根节点的立即获胜短路保持不变。
-    {
-        ai::set_random_seed(7);
-        const core::Move move = decide_any(state, ai::Level::MctsNtuple);
-        const core::Move expected{{3, 3}, {4, 4}};
-        expect(move == expected, "n-tuple 档不会放弃一步获胜的着法");
+        for (ai::Level level : ai::kAllLevels) {
+            if (level == ai::Level::Random) {
+                continue;
+            }
+            ai::set_random_seed(7);
+            const core::Move move = decide_any(state, level);
+            expect(move == expected,
+                   std::string("搜索档不会放弃一步获胜：") + ai::level_name(level));
+        }
     }
 
     // 5. 随机档：同一种子重放必须得到同一步，证明档位分发接入了共享随机源。
