@@ -11,7 +11,7 @@
 ```text
 core            纯 C++17，只用标准库；棋盘、规则、局面校验、对局对象
   ↑
-ai              搜索与随机档，只依赖 core
+ai              随机、期望搜索与蒙特卡洛树搜索档，只依赖 core
   ↑
 storage         SQLite 封装与存档读写，依赖 core、ai 与第三方 sqlite3
   ↑
