@@ -11,7 +11,7 @@
 ```text
 core            纯 C++17，只用标准库；棋盘、规则、局面校验、对局对象
   ↑
-ai              随机、期望搜索与蒙特卡洛树搜索档，只依赖 core
+ai              随机、期望搜索、蒙特卡洛树搜索与 n-tuple 档，只依赖 core
   ↑
 storage         SQLite 封装与存档读写，依赖 core、ai 与第三方 sqlite3
   ↑
@@ -38,6 +38,7 @@ ui/botzone      nlohmann/json 协议适配
 | `einstein_botzone`          | 可执行 | `src/ui/botzone` | `botzone_protocol`                   |
 | `einstein_benchmark`        | 可执行 | `benchmarks`     | `core`、`ai`                         |
 | `einstein_match`            | 可执行 | `benchmarks`     | `core`、`ai`                         |
+| `einstein_train_ntuple`     | 可执行 | `tools`          | `core`、`ai`                         |
 
 测试目标由 `tests/CMakeLists.txt` 按用例逐个创建，命名规则是 `test_<用例名>`，与被测库的对应关系
 也写在该文件里。构建目标之间的完整依赖关系以各级 `CMakeLists.txt` 为准。

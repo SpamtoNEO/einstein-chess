@@ -32,7 +32,7 @@ ctest --test-dir build --output-on-failure
 >
 > 配好后仍用上面的 `cmake --build` 与 `ctest` 命令构建、测试。
 
-> 可执行文件统一输出到 `build/bin/`，共五个可执行程序目标：`einstein_gui`、`einstein_cli`、`einstein_botzone`、`einstein_benchmark`、`einstein_match`（Windows 下带 `.exe` 后缀）；回归测试的可执行文件也输出到同一目录。
+> 可执行文件统一输出到 `build/bin/`，共六个可执行程序目标：`einstein_gui`、`einstein_cli`、`einstein_botzone`、`einstein_benchmark`、`einstein_match`、`einstein_train_ntuple`（Windows 下带 `.exe` 后缀）；回归测试的可执行文件也输出到同一目录。
 
 ## 无 GUI 构建
 

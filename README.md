@@ -65,6 +65,7 @@ cmake --build build --parallel 8
 | 取舍 | [设计取舍](docs/DESIGN.md)           | 九项有意为之的设计与重新考虑的条件   |
 | 性能 | [AI 性能基准](docs/BENCHMARK.md)     | 单步延迟、随机基线胜率与测量局限     |
 | 棋力 | [AI 棋力匹配](docs/MATCH.md)         | 配对协议、胜率、置信区间与局限       |
+| 学习 | [n-tuple 评估](docs/NTUPLE.md)       | 编码、tuple 布局、训练与权重格式     |
 | 协议 | [Botzone 协议](docs/BOTZONE.md)      | 单行 JSON、严格校验与错误处理        |
 | 缺陷 | [缺陷台账](docs/HISTORY.md)          | 已修复缺陷的现象、根因、修复与回归   |
 | 注释 | [注释与文档规范](docs/COMMENTING.md) | 注释层级、术语与措辞要求             |
@@ -75,10 +76,10 @@ cmake --build build --parallel 8
 .
 ├── .clang-format         # 格式基线，CI 用它做 --dry-run 检查
 ├── .github/workflows/    # CI：构建、测试与格式检查
-├── docs/                 # 规则、使用、构建、架构、存档、取舍、性能、棋力、协议、缺陷台账
+├── docs/                 # 规则、使用、构建、架构、存档、取舍、性能、棋力、n-tuple、协议、缺陷台账
 ├── src/
 │   ├── core/             # 纯 C++：棋盘、规则、局面校验、对局对象
-│   ├── ai/               # 随机、期望搜索与蒙特卡洛树搜索档，只依赖 core
+│   ├── ai/               # 随机、期望搜索、蒙特卡洛树搜索与 n-tuple 档，只依赖 core
 │   ├── storage/          # SQLite 封装与存档读写
 │   └── ui/
 │       ├── gui/          # Qt6 界面
@@ -86,6 +87,7 @@ cmake --build build --parallel 8
 │       └── botzone/      # Botzone 协议适配
 ├── tests/                # CTest 用例、固定输入与共享测试头
 ├── benchmarks/           # 单步延迟、随机基线与棋力匹配，不注册 CTest
+├── tools/                # 离线工具：n-tuple 权重训练器
 ├── third_party/          # SQLite amalgamation 与 nlohmann/json 单头文件
 ├── CMakeLists.txt        # C++17、统一 -Werror、产物输出到 build/bin
 ├── LICENSE
@@ -94,25 +96,27 @@ cmake --build build --parallel 8
 
 ## 🧱 构建目标
 
-产物统一输出到 `build/bin/`，共五个可执行程序：`einstein_gui`、`einstein_cli`、`einstein_botzone`、
-`einstein_benchmark`、`einstein_match`（Windows 下带 `.exe` 后缀）。库与可执行目标之间的依赖关系见
+产物统一输出到 `build/bin/`，共六个可执行程序：`einstein_gui`、`einstein_cli`、`einstein_botzone`、
+`einstein_benchmark`、`einstein_match`、`einstein_train_ntuple`（Windows 下带 `.exe` 后缀）。库与可执行目标之间的依赖关系见
 [架构说明](docs/ARCHITECTURE.md)；测试目标由 `tests/CMakeLists.txt` 逐个创建。
 
 ## 📈 AI 性能基准
 
 期望搜索档（深度 4、Release）在本机 i9-14900HX 上的单步中位数：残局约 0.8 ms，开局与中局约 8 ms，
 分支最多的降级选子约 24 ms；对随机走子基线 40 局胜 38 局（算术胜率，样本小，不含置信区间）。
-蒙特卡洛树搜索档默认 4000 次模拟；200 局配对对期望搜索档为 42.50%（95% CI 35.85%~49.43%），
-只作算法对照，不作难度承诺。测量方法、环境与局限见 [AI 性能基准](docs/BENCHMARK.md) 与
-[AI 棋力匹配](docs/MATCH.md)。
+蒙特卡洛树搜索档默认 4000 次模拟；200 局配对对期望搜索档为 42.50%（95% CI 35.85%~49.43%）。
+n-tuple 档在同一搜索上使用 8 个 4-tuple 的学习价值；200 局对期望搜索档为 38.00%，100 局对
+蒙特卡洛树搜索档为 49.00%，这次训练的权重没有超过竞速表。两档都只作算法对照，不作难度承诺；
+测量方法、环境与局限见 [AI 性能基准](docs/BENCHMARK.md)、[AI 棋力匹配](docs/MATCH.md) 与
+[n-tuple 评估](docs/NTUPLE.md)。
 
 ## ⚠️ 当前限制
 
-- **AI 三档**：`ai::Level` 选择档位，默认档是期望搜索档（当前匹配赛最强）；随机档在合法着法中
+- **AI 四档**：`ai::Level` 选择档位，默认档是期望搜索档（当前匹配赛最强）；随机档在合法着法中
   均匀随机，期望搜索档为固定深度的 Expectiminimax，蒙特卡洛树搜索档使用机会节点 PUCT、竞速先验
-  与叶节点修正。三档都不含 alpha-beta、置换表与时间预算；档位按算法谱系排列，默认档取当前匹配赛
-  实测最强的一档，不承诺强度递增。完整说明见
-  [设计取舍](docs/DESIGN.md)。
+  与叶节点修正，n-tuple 档在同样的 MCTS 上以 8 个 4-tuple 的线性价值替代叶节点竞速评估。四档都
+  不含 alpha-beta、置换表与时间预算；档位按算法谱系排列，默认档取当前匹配赛实测最强的一档，
+  不承诺强度递增。完整说明见 [设计取舍](docs/DESIGN.md) 与 [n-tuple 评估](docs/NTUPLE.md)。
 - **验证平台单一**：构建、测试与运行只在 Windows + MSYS2 UCRT64（GCC 16.2、Qt 6.11）上验证，
   CI 也只覆盖该平台；Linux 与 macOS 未验证，其他编译器在 `-Werror` 下的告警差异可能带来额外修改。
 - **Toast 是绝对定位浮层**：坐标只在弹出时计算一次，父窗口缩放后提示条会停在上一次的位置。
