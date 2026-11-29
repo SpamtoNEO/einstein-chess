@@ -28,15 +28,15 @@ namespace ai {
 /// @brief AI 档位；每个档位对应一套独立的走子决策实现。
 /// @note 新增档位时：追加枚举值，同步修改 ai.cpp 的 `level_name()` 与
 ///       `decide_move()` 分发，并把新值补进 `kAllLevels`。
-///       `kDefaultLevel` 是否跟随新档位由维护者显式决定。
+///       `kDefaultLevel` 取当前匹配赛实测最强的一档；新档位要验证后再决定是否切换。
 enum class Level {
     Random = 0,  ///< 布阵与走子都均匀随机，只保证决策合法。
-    Search = 1,  ///< Expectiminimax 搜索 + 竞速胜率评估。
+    Search = 1,  ///< 固定深度的 Expectiminimax（期望搜索）+ 竞速胜率评估。
     Mcts = 2,    ///< 带机会节点的蒙特卡洛树搜索 + 竞速先验。
 };
 
 /// @brief 未显式指定档位时使用的 AI。
-/// @note 切换默认档只改这一行，调用方不必逐个补参数。
+/// @note 默认档取当前匹配赛最强的一档；切换需附 200 局以上配对结果，不能按算法新旧决定。
 inline constexpr Level kDefaultLevel = Level::Search;
 
 /// @brief 全部可选档位，按算法谱系排列，供界面生成下拉框与命令行菜单。
@@ -64,7 +64,7 @@ inline constexpr std::array kAllLevels = {Level::Random, Level::Search, Level::M
 /// @return 中文名称；传入越界的枚举值时返回"未知"
 [[nodiscard]] std::string level_name(Level level);
 
-/// @brief 走子搜索配置，仅搜索版（Level::Search）使用。
+/// @brief 走子搜索配置，仅期望搜索档（Level::Search）使用。
 struct SearchConfig {
     /// 搜索深度，按 ply（走子手数）计：1 只看当前这一步，默认 4。
     int max_depth = 4;
@@ -112,7 +112,7 @@ void set_random_seed(unsigned int seed);
 /// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）
 [[nodiscard]] core::Move decide_move(const core::GameState& state, Level level = kDefaultLevel);
 
-/// @brief 使用搜索版 + 自定义搜索配置选择一步走法。
+/// @brief 使用期望搜索档 + 自定义搜索配置选择一步走法。
 /// @param state 当前对局状态，只读
 /// @param config 搜索深度等参数；max_depth <= 0 时按 1 处理
 /// @return 一步合法走法

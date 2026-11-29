@@ -152,7 +152,8 @@ int main() {
         expect(random_saved && random_saved->ai_level == ai::Level::Random, "随机档存档恢复随机档");
 
         const auto search_saved = manager.load_game("search");
-        expect(search_saved && search_saved->ai_level == ai::Level::Search, "搜索档存档恢复搜索档");
+        expect(search_saved && search_saved->ai_level == ai::Level::Search,
+               "期望搜索档存档恢复期望搜索档");
 
         const auto mcts_saved = manager.load_game("mcts");
         expect(mcts_saved && mcts_saved->ai_level == ai::Level::Mcts, "MCTS 档存档恢复 MCTS 档");

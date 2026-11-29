@@ -287,7 +287,8 @@ int main() {
         const core::GameState& final_state = game.get_state();
         expect(okay, "整局对弈只产生合法着法");
         expect(all_states_valid, "每一步之后的局面都通过状态校验");
-        expect(final_state.phase == core::Phase::GameOver, "两边都用搜索档时会在 200 手内分出胜负");
+        expect(final_state.phase == core::Phase::GameOver,
+               "两边都用期望搜索档时会在 200 手内分出胜负");
         if (final_state.phase == core::Phase::GameOver) {
             expect(final_state.winner == core::rules::check_winner(final_state),
                    "终局记录的胜者与规则判定一致");

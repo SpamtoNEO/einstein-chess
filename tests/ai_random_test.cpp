@@ -48,11 +48,12 @@ int main() {
 
     const core::Move search_first = ai::decide_move(state, ai::Level::Search);
     const core::Move search_second = ai::decide_move(state, ai::Level::Search);
-    expect(search_first == search_second, "搜索档的平局抽签不随调用次数漂移");
+    expect(search_first == search_second, "期望搜索档的平局抽签不随调用次数漂移");
 
     ai::set_random_seed(777);
     expect(ai::decide_move(state, ai::Level::Random) == random_first, "重设种子后随机档结果一致");
-    expect(ai::decide_move(state, ai::Level::Search) == search_first, "重设种子后搜索档结果一致");
+    expect(ai::decide_move(state, ai::Level::Search) == search_first,
+           "重设种子后期望搜索档结果一致");
 
     return test_support::finish();
 }

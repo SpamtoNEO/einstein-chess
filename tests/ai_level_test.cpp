@@ -53,8 +53,8 @@ bool rejects_bad_phase(ai::Level level) {
 int main() {
     const core::GameState state = make_state();
 
-    // 1. 默认档必须是搜索档；三个已实现档位都登记在 kAllLevels 中。
-    expect(ai::kDefaultLevel == ai::Level::Search, "默认档指向搜索档");
+    // 1. 默认档必须是期望搜索档；三个已实现档位都登记在 kAllLevels 中。
+    expect(ai::kDefaultLevel == ai::Level::Search, "默认档指向期望搜索档");
     expect(ai::kAllLevels.size() == 3, "三个档位都已登记");
     expect(ai::is_valid_level(ai::Level::Mcts), "MCTS 档是合法档位");
     expect(ai::level_name(ai::Level::Mcts).find("蒙特卡洛") != std::string::npos,
@@ -75,12 +75,12 @@ int main() {
                std::string("所选档位返回合法着法：") + ai::level_name(level));
     }
 
-    // 4. 显式选搜索档时，一步获胜的着法不会被同分随机抹掉。
+    // 4. 显式选期望搜索档时，一步获胜的着法不会被同分随机抹掉。
     {
         ai::set_random_seed(7);
         const core::Move move = ai::decide_move(state, ai::Level::Search);
         const core::Move expected{{3, 3}, {4, 4}};
-        expect(move == expected, "搜索档不会放弃一步获胜的着法");
+        expect(move == expected, "期望搜索档不会放弃一步获胜的着法");
     }
 
     // 4b. MCTS 档同样不能放弃一步获胜；根节点的战术短路不应被模拟预算抹掉。
@@ -114,7 +114,7 @@ int main() {
 
     // 7. 各档位的阶段校验保持一致。
     expect(rejects_bad_phase(ai::Level::Random), "随机档拒绝非思考阶段");
-    expect(rejects_bad_phase(ai::Level::Search), "搜索档拒绝非思考阶段");
+    expect(rejects_bad_phase(ai::Level::Search), "期望搜索档拒绝非思考阶段");
     expect(rejects_bad_phase(ai::Level::Mcts), "MCTS 档拒绝非思考阶段");
 
     return test_support::finish();

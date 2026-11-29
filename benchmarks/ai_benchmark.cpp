@@ -2,7 +2,7 @@
 /// @brief AI 单步延迟与对随机基线胜率的基准程序。
 ///
 /// 输出两组数据：开局、降级选子、中局、残局四个局面的搜索延迟（中位数与 p95），
-/// 以及搜索版对随机版 40 局的胜负。所有局面在计时前经 core::require_valid_state
+/// 以及期望搜索版对随机版 40 局的胜负。所有局面在计时前经 core::require_valid_state
 /// 校验，计时结果只在同一台机器上横向比较。
 ///
 /// 本目标不注册为 CTest 用例：正常构建会编译，CI 不运行，避免把机器噪声当成功能回归。
@@ -156,7 +156,7 @@ LatencyStats measure_latency(const core::GameState& state, std::string_view name
     return stats;
 }
 
-/// 搜索版与随机版的配对赛；红蓝各一半，骰子序列固定，AI 随机流从批次开始连续推进。
+/// 期望搜索档与随机档的配对赛；红蓝各一半，骰子序列固定，AI 随机流从批次开始连续推进。
 benchmark::MatchResult run_self_play() {
     benchmark::MatchConfig config;
     config.a = ai::Level::Search;
@@ -190,8 +190,8 @@ int main() {
         measure_latency(midgame, "midgame");
         measure_latency(endgame, "endgame");
 
-        std::cout << "\n自我对弈: 搜索对随机, games=" << kGameCount << ", max_plies=" << kMaxPlies
-                  << "\n";
+        std::cout << "\n自我对弈: 期望搜索对随机, games=" << kGameCount
+                  << ", max_plies=" << kMaxPlies << "\n";
         const benchmark::MatchResult stats = run_self_play();
         const double win_rate =
             100.0 * static_cast<double>(stats.a_wins) / static_cast<double>(kGameCount);

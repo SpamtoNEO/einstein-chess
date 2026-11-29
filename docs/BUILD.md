@@ -79,7 +79,7 @@ ctest --test-dir build --output-on-failure
 | `board_geometry`    | 棋盘几何，右/下余数像素不映射到格子        | `gui`     |         60 |
 | `ai_random`         | AI 随机下限与固定种子可复现                | `ai`      |         30 |
 | `core_rules`        | 选子、走法、胜负、布阵与对局生命周期       | `core`    |         60 |
-| `ai_search`         | 搜索合法性、战术与确定性                   | `ai`      |        120 |
+| `ai_search`         | 期望搜索合法性、战术与确定性               | `ai`      |        120 |
 | `ai_level`          | 档位选择、默认档与随机档可复现             | `ai`      |         30 |
 | `ai_match`          | 配对赛的配对、复现与参数校验               | `ai`      |         30 |
 | `botzone_protocol`  | 协议库的布阵/走子/严格输入校验             | `botzone` |         60 |

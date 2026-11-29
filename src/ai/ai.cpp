@@ -96,7 +96,7 @@ std::string level_name(Level level) {
         case Level::Random:
             return "随机";
         case Level::Search:
-            return "搜索";
+            return "期望搜索";
         case Level::Mcts:
             return "蒙特卡洛树搜索";
         default:
