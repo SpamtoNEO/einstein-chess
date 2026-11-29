@@ -6,6 +6,7 @@
 /// player1_side 不一致、固定种子复现，以及整局双方都由 AI 走子不产非法着法。
 
 #include <cmath>
+#include <cstdio>
 #include <exception>
 #include <iostream>
 #include <optional>
@@ -13,6 +14,7 @@
 #include <string_view>
 
 #include "ai/ai.h"
+#include "ai/ntuple.h"
 #include "core/board.h"
 #include "core/game.h"
 #include "core/game_state.h"
@@ -24,6 +26,9 @@
 using test_support::expect;
 
 namespace {
+
+/// @brief n-tuple 测试权重；放在测试的当前工作目录（构建目录）下。
+constexpr const char* kNtuplePath = "test_ai_search_ntuple.bin";
 
 core::GameState base_state(core::Side current, int dice) {
     core::GameState state;
@@ -293,6 +298,46 @@ int main() {
                    "终局记录的胜者与规则判定一致");
         }
         expect(made_moves >= 5, "整局至少走了若干步");
+    }
+
+    // 12. n-tuple：权重文件往返、推理确定性，以及 MctsNtuple 的固定种子复现。
+    {
+        std::remove(kNtuplePath);
+        ai::detail::NtupleWeights weights;
+        weights.save(kNtuplePath);
+
+        core::GameState ntuple_state = base_state(core::Side::Red, 1);
+        put(ntuple_state, {0, 0}, core::Side::Red, 1);
+        put(ntuple_state, {2, 2}, core::Side::Red, 2);
+        put(ntuple_state, {4, 4}, core::Side::Blue, 1);
+
+        const ai::detail::NtupleWeights loaded = ai::detail::NtupleWeights::load(kNtuplePath);
+        expect(loaded.tuples().size() == ai::detail::kNtupleTupleCount, "n-tuple 布局数量往返一致");
+        expect(loaded.weights().size() == ai::detail::kNtupleWeightCount,
+               "n-tuple 权重数量往返一致");
+        expect(std::abs(loaded.value(ntuple_state, core::Side::Red) - 0.5) < 1e-9,
+               "零权重 n-tuple 的估值是 0.5");
+
+        // 改一个确实命中当前局面的权重，估值必须偏离 0.5。
+        ai::detail::NtupleWeights nonzero = loaded;
+        const std::size_t active = loaded.active_indices(ntuple_state).front();
+        nonzero.weights()[active] = 1.0f;
+        expect(std::abs(nonzero.value(ntuple_state, core::Side::Red) - 0.5) > 1e-6,
+               "非零权重会改变 n-tuple 估值");
+
+        ai::NtupleConfig config;
+        config.weights_path = kNtuplePath;
+        config.mcts.playouts = 200;
+        config.mcts.leaf_search_depth = 1;
+        ai::set_random_seed(2026);
+        const core::Move first = ai::decide_move(ntuple_state, config);
+        ai::set_random_seed(2026);
+        const core::Move second = ai::decide_move(ntuple_state, config);
+        expect(first == second, "n-tuple 档固定种子与配置复现同一着法");
+        expect(core::rules::check_move(ntuple_state, first.from, first.to).empty(),
+               "n-tuple 档着法合法");
+
+        std::remove(kNtuplePath);
     }
 
     return test_support::finish();

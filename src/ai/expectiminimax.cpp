@@ -18,6 +18,7 @@
 #include "core/game_state.h"
 #include "core/rules.h"
 #include "core/types.h"
+#include "ntuple.h"
 #include "race_eval.h"
 
 namespace ai::detail {
@@ -29,6 +30,13 @@ constexpr double kTerminalEpsilon = 1.0e-6;
 
 // 竞速评估只返回胜率，必胜/必败时大量着法同分；用一个极小量判断是否同分。
 constexpr double kTieEpsilon = 1.0e-9;
+
+double leaf_value(const core::GameState& state, core::Side root, const NtupleWeights* ntuple) {
+    if (ntuple != nullptr) {
+        return ntuple->value(state, root);
+    }
+    return evaluate(state, root);
+}
 
 double terminal_value(core::Side winner, core::Side root, int depth) {
     if (winner == core::Side::None) {
@@ -43,9 +51,10 @@ double terminal_value(core::Side winner, core::Side root, int depth) {
 
 }  // namespace
 
-double search_move_node(const core::GameState& state, int depth, core::Side root) {
+double search_move_node(const core::GameState& state, int depth, core::Side root,
+                        const NtupleWeights* ntuple) {
     if (depth <= 0) {
-        return evaluate(state, root);
+        return leaf_value(state, root, ntuple);
     }
     if (state.winner != core::Side::None) {
         return terminal_value(state.winner, root, depth);
@@ -54,7 +63,7 @@ double search_move_node(const core::GameState& state, int depth, core::Side root
     const std::vector<core::Move> moves = core::rules::generate_legal_moves(state);
     if (moves.empty()) {
         // 正常对局不会出现；搜索到异常局面时退化为静态评估，而不是抛异常中断整次搜索。
-        return evaluate(state, root);
+        return leaf_value(state, root, ntuple);
     }
 
     const bool maximizing = (state.current_side == root);
@@ -66,7 +75,7 @@ double search_move_node(const core::GameState& state, int depth, core::Side root
         if (child.winner != core::Side::None) {
             value = terminal_value(child.winner, root, depth);
         } else {
-            value = search_chance_node(child, depth - 1, root);
+            value = search_chance_node(child, depth - 1, root, ntuple);
         }
         if (maximizing) {
             best = std::max(best, value);
@@ -77,9 +86,10 @@ double search_move_node(const core::GameState& state, int depth, core::Side root
     return best;
 }
 
-double search_chance_node(const core::GameState& state, int depth, core::Side root) {
+double search_chance_node(const core::GameState& state, int depth, core::Side root,
+                          const NtupleWeights* ntuple) {
     if (depth <= 0) {
-        return evaluate(state, root);
+        return leaf_value(state, root, ntuple);
     }
     if (state.winner != core::Side::None) {
         return terminal_value(state.winner, root, depth);
@@ -91,12 +101,13 @@ double search_chance_node(const core::GameState& state, int depth, core::Side ro
     double sum = 0.0;
     for (int dice = 1; dice <= core::Board::kChessCount; ++dice) {
         with_dice.current_dice = dice;
-        sum += search_move_node(with_dice, depth, root);
+        sum += search_move_node(with_dice, depth, root, ntuple);
     }
     return sum / static_cast<double>(core::Board::kChessCount);
 }
 
-core::Move choose_expectiminimax(const core::GameState& state, int max_depth) {
+core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
+                                 const NtupleWeights* ntuple) {
     const std::vector<core::Move> moves = core::rules::generate_legal_moves(state);
     if (moves.empty()) {
         throw std::invalid_argument("局面没有合法着法可走");
@@ -117,7 +128,7 @@ core::Move choose_expectiminimax(const core::GameState& state, int max_depth) {
         if (child.winner != core::Side::None) {
             value = terminal_value(child.winner, root, depth);
         } else {
-            value = search_chance_node(child, depth - 1, root);
+            value = search_chance_node(child, depth - 1, root, ntuple);
         }
 
         if (best_moves.empty() || value > best + kTieEpsilon) {

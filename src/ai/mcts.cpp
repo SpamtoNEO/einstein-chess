@@ -22,6 +22,7 @@
 #include "core/rules.h"
 #include "core/types.h"
 #include "expectiminimax.h"
+#include "ntuple.h"
 #include "race_eval.h"
 
 namespace ai::detail {
@@ -75,8 +76,13 @@ core::Phase thinking_phase_for(const core::GameState& state) {
                                                     : core::Phase::Player2Thinking;
 }
 
-// 走子节点展开：一次性生成全部合法着法，并按竞速表给每个着法一个先验。
-void expand_decision(MctsTree& tree, int index, core::Side root) {
+// 根方视角的静态价值：有 n-tuple 权重时用学习型评估，否则退回竞速表。
+double position_value(const core::GameState& state, core::Side root, const NtupleWeights* ntuple) {
+    return ntuple != nullptr ? ntuple->value(state, root) : evaluate(state, root);
+}
+
+// 走子节点展开：一次性生成全部合法着法，并按静态评估给每个着法一个先验。
+void expand_decision(MctsTree& tree, int index, core::Side root, const NtupleWeights* ntuple) {
     MctsNode& node = tree.nodes[static_cast<std::size_t>(index)];
     if (node.expanded) {
         return;
@@ -97,7 +103,7 @@ void expand_decision(MctsTree& tree, int index, core::Side root) {
     for (const core::Move& move : moves) {
         children.push_back(core::apply_move_and_settle(parent, move.from, move.to));
         // evaluate() 返回根方视角；PUCT 的先验要按“当前选子方”的胜率归一化。
-        double prior = std::clamp(evaluate(children.back(), root), 0.0, 1.0);
+        double prior = std::clamp(position_value(children.back(), root, ntuple), 0.0, 1.0);
         if (node.state.current_side != root) {
             prior = 1.0 - prior;
         }
@@ -204,22 +210,24 @@ int select_decision_child(const MctsTree& tree, int index, core::Side root, doub
 }
 
 // 叶节点修正：用固定深度 Expectiminimax 代替纯启发式模拟，减少骰序噪声。
-double evaluate_leaf(const core::GameState& state, core::Side root, int depth) {
+double evaluate_leaf(const core::GameState& state, core::Side root, int depth,
+                     const NtupleWeights* ntuple) {
     if (state.winner != core::Side::None) {
         return state.winner == root ? 1.0 : 0.0;
     }
     if (depth <= 0) {
-        return evaluate(state, root);
+        return position_value(state, root, ntuple);
     }
     if (state.current_dice.has_value()) {
-        return search_move_node(state, depth, root);
+        return search_move_node(state, depth, root, ntuple);
     }
-    return search_chance_node(state, depth, root);
+    return search_chance_node(state, depth, root, ntuple);
 }
 
 }  // namespace
 
-core::Move choose_mcts(const core::GameState& state, const MctsConfig& config) {
+core::Move choose_mcts(const core::GameState& state, const MctsConfig& config,
+                       const NtupleWeights* ntuple) {
     const std::vector<core::Move> moves = core::rules::generate_legal_moves(state);
     if (moves.empty()) {
         throw std::invalid_argument("局面没有合法着法可走");
@@ -255,7 +263,7 @@ core::Move choose_mcts(const core::GameState& state, const MctsConfig& config) {
             }
             if (node.kind == MctsNodeKind::Decision) {
                 if (!node.expanded) {
-                    expand_decision(tree, index, root);
+                    expand_decision(tree, index, root, ntuple);
                 }
                 const int child = select_decision_child(tree, index, root, exploration, rng);
                 if (child < 0) {
@@ -272,7 +280,7 @@ core::Move choose_mcts(const core::GameState& state, const MctsConfig& config) {
         }
 
         const core::GameState& leaf = tree.nodes[static_cast<std::size_t>(index)].state;
-        const double value = evaluate_leaf(leaf, root, leaf_depth);
+        const double value = evaluate_leaf(leaf, root, leaf_depth, ntuple);
         for (int i = index; i >= 0; i = tree.nodes[static_cast<std::size_t>(i)].parent) {
             MctsNode& node = tree.nodes[static_cast<std::size_t>(i)];
             ++node.visits;

@@ -5,6 +5,7 @@ add_library(einstein_ai STATIC
     ai.cpp
     expectiminimax.cpp
     mcts.cpp
+    ntuple.cpp
     race_eval.cpp
 )
 target_include_directories(einstein_ai PUBLIC ..)

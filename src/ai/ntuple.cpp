@@ -1,0 +1,329 @@
+/// @file src/ai/ntuple.cpp
+/// @brief n-tuple 权重文件的读写、局面编码与价值推理。
+
+#include "ntuple.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "core/board.h"
+#include "core/game_state.h"
+#include "core/types.h"
+
+namespace ai::detail {
+
+namespace {
+
+constexpr std::array<char, 8> kMagic = {'E', 'N', 'T', 'U', 'P', 'L', 'E', '1'};
+constexpr std::uint32_t kVersion = 1;
+
+// 8 个 tuple 的布局。坐标统一用 x * 5 + y；覆盖全部 25 格，并优先覆盖目标角、
+// 中心、起点与两条对角线。布局一旦写进权重文件就固定，不能在不升版本时改。
+constexpr std::array<NtupleTuple, kNtupleTupleCount> kTuples{{
+    NtupleTuple{{static_cast<std::uint8_t>(4 * 5 + 4), static_cast<std::uint8_t>(4 * 5 + 3),
+                 static_cast<std::uint8_t>(3 * 5 + 4), static_cast<std::uint8_t>(3 * 5 + 3)}},
+    NtupleTuple{{static_cast<std::uint8_t>(2 * 5 + 2), static_cast<std::uint8_t>(2 * 5 + 3),
+                 static_cast<std::uint8_t>(3 * 5 + 2), static_cast<std::uint8_t>(3 * 5 + 3)}},
+    NtupleTuple{{static_cast<std::uint8_t>(0 * 5 + 0), static_cast<std::uint8_t>(0 * 5 + 1),
+                 static_cast<std::uint8_t>(1 * 5 + 0), static_cast<std::uint8_t>(1 * 5 + 1)}},
+    NtupleTuple{{static_cast<std::uint8_t>(0 * 5 + 4), static_cast<std::uint8_t>(1 * 5 + 3),
+                 static_cast<std::uint8_t>(2 * 5 + 2), static_cast<std::uint8_t>(3 * 5 + 1)}},
+    NtupleTuple{{static_cast<std::uint8_t>(0 * 5 + 0), static_cast<std::uint8_t>(1 * 5 + 1),
+                 static_cast<std::uint8_t>(2 * 5 + 2), static_cast<std::uint8_t>(3 * 5 + 3)}},
+    NtupleTuple{{static_cast<std::uint8_t>(4 * 5 + 4), static_cast<std::uint8_t>(4 * 5 + 2),
+                 static_cast<std::uint8_t>(2 * 5 + 4), static_cast<std::uint8_t>(2 * 5 + 2)}},
+    NtupleTuple{{static_cast<std::uint8_t>(0 * 5 + 2), static_cast<std::uint8_t>(1 * 5 + 2),
+                 static_cast<std::uint8_t>(2 * 5 + 1), static_cast<std::uint8_t>(2 * 5 + 0)}},
+    NtupleTuple{{static_cast<std::uint8_t>(0 * 5 + 3), static_cast<std::uint8_t>(1 * 5 + 4),
+                 static_cast<std::uint8_t>(3 * 5 + 0), static_cast<std::uint8_t>(4 * 5 + 1)}},
+}};
+
+std::uint64_t checksum(const std::vector<std::uint8_t>& bytes) {
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (const std::uint8_t byte : bytes) {
+        hash ^= static_cast<std::uint64_t>(byte);
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
+void append_u32(std::vector<std::uint8_t>& bytes, std::uint32_t value) {
+    for (int shift = 0; shift < 32; shift += 8) {
+        bytes.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFU));
+    }
+}
+
+void append_u64(std::vector<std::uint8_t>& bytes, std::uint64_t value) {
+    for (int shift = 0; shift < 64; shift += 8) {
+        bytes.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFU));
+    }
+}
+
+void append_float(std::vector<std::uint8_t>& bytes, float value) {
+    std::uint32_t bits = 0;
+    static_assert(sizeof(bits) == sizeof(value), "float 必须是 32 位");
+    std::memcpy(&bits, &value, sizeof(bits));
+    append_u32(bytes, bits);
+}
+
+std::uint32_t read_u32(const std::vector<std::uint8_t>& bytes, std::size_t& offset) {
+    if (offset + 4U > bytes.size()) {
+        throw std::runtime_error("n-tuple 权重文件不完整");
+    }
+    std::uint32_t value = 0;
+    for (int shift = 0; shift < 32; shift += 8) {
+        value |= static_cast<std::uint32_t>(bytes[offset]) << shift;
+        ++offset;
+    }
+    return value;
+}
+
+std::uint64_t read_u64(const std::vector<std::uint8_t>& bytes, std::size_t& offset) {
+    if (offset + 8U > bytes.size()) {
+        throw std::runtime_error("n-tuple 权重文件不完整");
+    }
+    std::uint64_t value = 0;
+    for (int shift = 0; shift < 64; shift += 8) {
+        value |= static_cast<std::uint64_t>(bytes[offset]) << shift;
+        ++offset;
+    }
+    return value;
+}
+
+float read_float(const std::vector<std::uint8_t>& bytes, std::size_t& offset) {
+    const std::uint32_t bits = read_u32(bytes, offset);
+    float value = 0.0F;
+    std::memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+std::vector<std::uint8_t> read_file(const std::string& path) {
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    if (!input) {
+        throw std::runtime_error("无法打开 n-tuple 权重文件: " + path);
+    }
+    const std::streamsize size = input.tellg();
+    if (size <= 0) {
+        throw std::runtime_error("n-tuple 权重文件为空: " + path);
+    }
+    input.seekg(0, std::ios::beg);
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+    if (!input.read(reinterpret_cast<char*>(bytes.data()), size)) {
+        throw std::runtime_error("读取 n-tuple 权重文件失败: " + path);
+    }
+    return bytes;
+}
+
+// 把局面转成“行棋方视角”的 25 格编码：行棋方为红、目标在右下角。
+// 行棋方是蓝时旋转 180° 并交换红蓝，这样红蓝两个视角共享同一组权重。
+std::array<int, core::Board::kSize * core::Board::kSize> canonical_cells(
+    const core::GameState& state) {
+    std::array<int, core::Board::kSize * core::Board::kSize> cells{};
+    const core::Side mover = state.current_side;
+    if (mover == core::Side::None) {
+        return cells;
+    }
+    const bool rotate = (mover == core::Side::Blue);
+    for (std::size_t x = 0; x < core::Board::kSize; ++x) {
+        for (std::size_t y = 0; y < core::Board::kSize; ++y) {
+            const std::size_t source_x = rotate ? core::Board::kSize - 1U - x : x;
+            const std::size_t source_y = rotate ? core::Board::kSize - 1U - y : y;
+            const core::Piece& piece = state.board.at({source_x, source_y});
+            int code = 0;
+            if (piece.side != core::Side::None) {
+                // 行棋方自己的棋子是 1~6，对方是 7~12；编号本身保持 1~6。
+                code = piece.id + (piece.side == mover ? 0 : 6);
+            }
+            cells[x * core::Board::kSize + y] = code;
+        }
+    }
+    return cells;
+}
+
+std::size_t tuple_index(const NtupleTuple& tuple,
+                        const std::array<int, core::Board::kSize * core::Board::kSize>& cells) {
+    std::size_t index = 0;
+    for (const std::uint8_t cell : tuple.cells) {
+        index = index * static_cast<std::size_t>(kNtupleStateCount) +
+                static_cast<std::size_t>(cells[cell]);
+    }
+    return index;
+}
+
+double sigmoid(double value) {
+    const double clamped = std::clamp(value, -30.0, 30.0);
+    return 1.0 / (1.0 + std::exp(-clamped));
+}
+
+}  // namespace
+
+NtupleWeights::NtupleWeights() : tuples_(kTuples), weights_(kNtupleWeightCount, 0.0F) {
+}
+
+NtupleWeights NtupleWeights::load(const std::string& path) {
+    const std::vector<std::uint8_t> bytes = read_file(path);
+    if (bytes.size() < kMagic.size() + 6U * sizeof(std::uint32_t) + sizeof(std::uint64_t)) {
+        throw std::runtime_error("n-tuple 权重文件过短: " + path);
+    }
+
+    std::size_t offset = 0;
+    for (const char expected : kMagic) {
+        if (bytes[offset] != static_cast<std::uint8_t>(expected)) {
+            throw std::runtime_error("n-tuple 权重文件 magic 不符: " + path);
+        }
+        ++offset;
+    }
+    const std::uint32_t version = read_u32(bytes, offset);
+    const std::uint32_t tuple_count = read_u32(bytes, offset);
+    const std::uint32_t tuple_size = read_u32(bytes, offset);
+    const std::uint32_t state_count = read_u32(bytes, offset);
+    const std::uint32_t board_size = read_u32(bytes, offset);
+    if (version != kVersion || tuple_count != static_cast<std::uint32_t>(kNtupleTupleCount) ||
+        tuple_size != static_cast<std::uint32_t>(kNtupleTupleSize) ||
+        state_count != static_cast<std::uint32_t>(kNtupleStateCount) ||
+        board_size != static_cast<std::uint32_t>(core::Board::kSize)) {
+        throw std::runtime_error("n-tuple 权重文件版本或布局不匹配: " + path);
+    }
+
+    NtupleWeights result;
+    for (NtupleTuple& tuple : result.tuples_) {
+        for (std::uint8_t& cell : tuple.cells) {
+            if (offset >= bytes.size()) {
+                throw std::runtime_error("n-tuple 权重文件不完整: " + path);
+            }
+            cell = bytes[offset];
+            ++offset;
+            if (static_cast<std::size_t>(cell) >= core::Board::kSize * core::Board::kSize) {
+                throw std::runtime_error("n-tuple 权重文件的 tuple 格子越界: " + path);
+            }
+        }
+    }
+
+    const std::size_t weight_bytes = kNtupleWeightCount * sizeof(float);
+    if (offset + weight_bytes + sizeof(std::uint64_t) != bytes.size()) {
+        throw std::runtime_error("n-tuple 权重文件长度不符: " + path);
+    }
+    std::size_t checksum_offset = bytes.size() - sizeof(std::uint64_t);
+    const std::uint64_t expected_checksum = read_u64(bytes, checksum_offset);
+    const std::size_t payload_size = bytes.size() - sizeof(std::uint64_t);
+    std::vector<std::uint8_t> payload(bytes.begin(),
+                                      bytes.begin() + static_cast<std::ptrdiff_t>(payload_size));
+    if (checksum(payload) != expected_checksum) {
+        throw std::runtime_error("n-tuple 权重文件 checksum 不符: " + path);
+    }
+
+    for (float& weight : result.weights_) {
+        weight = read_float(bytes, offset);
+    }
+    return result;
+}
+
+void NtupleWeights::save(const std::string& path) const {
+    if (weights_.size() != kNtupleWeightCount) {
+        throw std::runtime_error("n-tuple 权重数量不对，无法保存");
+    }
+
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve(kMagic.size() + 5U * sizeof(std::uint32_t) +
+                  kNtupleTupleCount * kNtupleTupleSize + kNtupleWeightCount * sizeof(float) +
+                  sizeof(std::uint64_t));
+    for (const char byte : kMagic) {
+        bytes.push_back(static_cast<std::uint8_t>(byte));
+    }
+    append_u32(bytes, kVersion);
+    append_u32(bytes, static_cast<std::uint32_t>(kNtupleTupleCount));
+    append_u32(bytes, static_cast<std::uint32_t>(kNtupleTupleSize));
+    append_u32(bytes, static_cast<std::uint32_t>(kNtupleStateCount));
+    append_u32(bytes, static_cast<std::uint32_t>(core::Board::kSize));
+    for (const NtupleTuple& tuple : tuples_) {
+        for (const std::uint8_t cell : tuple.cells) {
+            bytes.push_back(cell);
+        }
+    }
+    for (const float weight : weights_) {
+        append_float(bytes, weight);
+    }
+    append_u64(bytes, checksum(bytes));
+
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    if (!output) {
+        throw std::runtime_error("无法写入 n-tuple 权重文件: " + path);
+    }
+    output.write(reinterpret_cast<const char*>(bytes.data()),
+                 static_cast<std::streamsize>(bytes.size()));
+    if (!output) {
+        throw std::runtime_error("写入 n-tuple 权重文件失败: " + path);
+    }
+}
+
+const std::array<NtupleTuple, kNtupleTupleCount>& NtupleWeights::tuples() const noexcept {
+    return tuples_;
+}
+
+const std::vector<float>& NtupleWeights::weights() const noexcept {
+    return weights_;
+}
+
+std::vector<float>& NtupleWeights::weights() noexcept {
+    return weights_;
+}
+
+std::array<std::size_t, kNtupleTupleCount> NtupleWeights::active_indices(
+    const core::GameState& state) const {
+    const auto cells = canonical_cells(state);
+    std::array<std::size_t, kNtupleTupleCount> indices{};
+    for (std::size_t i = 0; i < tuples_.size(); ++i) {
+        indices[i] = tuple_index(tuples_[i], cells);
+    }
+    return indices;
+}
+
+double NtupleWeights::value(const core::GameState& state, core::Side perspective) const {
+    if (state.winner != core::Side::None) {
+        return state.winner == perspective ? 1.0 : 0.0;
+    }
+    const core::Side mover = state.current_side;
+    if (mover == core::Side::None || perspective == core::Side::None) {
+        return 0.5;
+    }
+
+    const auto indices = active_indices(state);
+    double sum = 0.0;
+    for (std::size_t i = 0; i < indices.size(); ++i) {
+        sum += static_cast<double>(
+            weights_[static_cast<std::size_t>(i) * static_cast<std::size_t>(kNtupleTableSize) +
+                     indices[i]]);
+    }
+    const double mover_value = sigmoid(sum);
+    return perspective == mover ? mover_value : 1.0 - mover_value;
+}
+
+std::string default_ntuple_weights_path() {
+    if (const char* env = std::getenv("EINSTEIN_NTUPLE_WEIGHTS");
+        env != nullptr && env[0] != '\0') {
+        return env;
+    }
+
+    const std::array<std::string, 4> candidates = {
+        "data/ntuple_einstein_v1.bin",
+        "../data/ntuple_einstein_v1.bin",
+        "../../data/ntuple_einstein_v1.bin",
+        "../../../data/ntuple_einstein_v1.bin",
+    };
+    for (const std::string& candidate : candidates) {
+        std::ifstream input(candidate, std::ios::binary);
+        if (input) {
+            return candidate;
+        }
+    }
+    return candidates.front();
+}
+
+}  // namespace ai::detail

@@ -63,6 +63,9 @@ struct Options {
     if (lower == "mcts" || lower == "2") {
         return ai::Level::Mcts;
     }
+    if (lower == "ntuple" || lower == "3") {
+        return ai::Level::MctsNtuple;
+    }
     return std::nullopt;
 }
 
@@ -109,8 +112,10 @@ void print_usage(std::ostream& out) {
     const Options defaults;
     out << "用法: einstein_match [选项]\n"
         << "\n"
-        << "  --a <random|search|mcts>   A 方档位（默认 " << ai::level_name(defaults.a) << "）\n"
-        << "  --b <random|search|mcts>   B 方档位（默认 " << ai::level_name(defaults.b) << "）\n"
+        << "  --a <random|search|mcts|ntuple>   A 方档位（默认 " << ai::level_name(defaults.a)
+        << "）\n"
+        << "  --b <random|search|mcts|ntuple>   B 方档位（默认 " << ai::level_name(defaults.b)
+        << "）\n"
         << "  --games <偶数>        总对局数（默认 " << defaults.games << "）\n"
         << "  --seed <整数>         骰子与 AI 的基准种子，支持 0x 前缀（默认 " << defaults.seed
         << "）\n"
@@ -140,8 +145,9 @@ void print_usage(std::ostream& out) {
             const auto level = parse_level(argv[++i]);
             if (!level.has_value()) {
                 error = std::string(arg) + " 只接受 random（" + ai::level_name(ai::Level::Random) +
-                        "）、search（" + ai::level_name(ai::Level::Search) + "）或 mcts（" +
-                        ai::level_name(ai::Level::Mcts) + "）";
+                        "）、search（" + ai::level_name(ai::Level::Search) + "）、mcts（" +
+                        ai::level_name(ai::Level::Mcts) + "）或 ntuple（" +
+                        ai::level_name(ai::Level::MctsNtuple) + "）";
                 return std::nullopt;
             }
             if (arg == "--a") {

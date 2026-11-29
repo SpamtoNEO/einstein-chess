@@ -145,6 +145,7 @@ int main() {
         manager.save_game("random", state, ai::Level::Random, kRng);
         manager.save_game("search", state, ai::Level::Search, kRng);
         manager.save_game("mcts", state, ai::Level::Mcts, kRng);
+        manager.save_game("ntuple", state, ai::Level::MctsNtuple, kRng);
 
         // 1. 档位必须随存档往返，且两种档位各自独立。
         const auto random_saved = manager.load_game("random");
@@ -157,6 +158,10 @@ int main() {
 
         const auto mcts_saved = manager.load_game("mcts");
         expect(mcts_saved && mcts_saved->ai_level == ai::Level::Mcts, "MCTS 档存档恢复 MCTS 档");
+
+        const auto ntuple_saved = manager.load_game("ntuple");
+        expect(ntuple_saved && ntuple_saved->ai_level == ai::Level::MctsNtuple,
+               "n-tuple 档存档恢复 n-tuple 档");
 
         // 2. 随机流必须随存档往返：种子与已掷次数都原样恢复。
         expect(random_saved && random_saved->rng.seed == kRng.seed, "随机种子随存档往返");

@@ -6,7 +6,9 @@
 /// - `Level::Search` 是固定深度的 Expectiminimax：己方/对方为 MAX/MIN 节点，
 ///   掷骰为 CHANCE 节点（1~6 等概率），叶节点用竞速分布表估算胜率；
 /// - `Level::Mcts` 是带机会节点的蒙特卡洛树搜索：走子节点按 PUCT 选择，
-///   掷骰节点按 1~6 等概率采样，叶节点用竞速表与固定深度 Expectiminimax 估值。
+///   掷骰节点按 1~6 等概率采样，叶节点用竞速表与固定深度 Expectiminimax 估值；
+/// - `Level::MctsNtuple` 沿用同一套 PUCT，只在叶节点使用离线训练的 n-tuple
+///   价值网络，用于对比“学习型评估”这一变量。
 ///
 /// 规则、合法着法枚举与结算全部复用 core，AI 不维护第二套规则。
 ///
@@ -29,9 +31,10 @@ namespace ai {
 ///       `decide_move()` 分发，并把新值补进 `kAllLevels`。
 ///       `kDefaultLevel` 取当前匹配赛实测最强的一档；新档位要验证后再决定是否切换。
 enum class Level {
-    Random = 0,  ///< 布阵与走子都均匀随机，只保证决策合法。
-    Search = 1,  ///< 固定深度的 Expectiminimax（期望搜索）+ 竞速胜率评估。
-    Mcts = 2,    ///< 带机会节点的蒙特卡洛树搜索 + 竞速先验。
+    Random = 0,      ///< 布阵与走子都均匀随机，只保证决策合法。
+    Search = 1,      ///< 固定深度的 Expectiminimax（期望搜索）+ 竞速胜率评估。
+    Mcts = 2,        ///< 带机会节点的蒙特卡洛树搜索 + 竞速先验。
+    MctsNtuple = 3,  ///< 同一套 MCTS/PUCT，叶节点改用 n-tuple 学习价值。
 };
 
 /// @brief 未显式指定档位时使用的 AI。
@@ -42,7 +45,8 @@ inline constexpr Level kDefaultLevel = Level::Search;
 /// @note 这里的顺序不表示实测强度；`Mcts` 与 `Search` 是不同算法，
 ///       当前相对胜率见 docs/MATCH.md。
 /// @note 长度由初始化器推导，新增档位只需改这一行与 `Level` 的枚举定义。
-inline constexpr std::array kAllLevels = {Level::Random, Level::Search, Level::Mcts};
+inline constexpr std::array kAllLevels = {Level::Random, Level::Search, Level::Mcts,
+                                          Level::MctsNtuple};
 
 /// @brief 判断枚举值是否是已定义的 AI 档位。
 /// @param level 待检查的档位
@@ -69,7 +73,7 @@ struct SearchConfig {
     int max_depth = 4;
 };
 
-/// @brief 蒙特卡洛树搜索配置，仅 Mcts 档使用。
+/// @brief 蒙特卡洛树搜索配置，Mcts 与 MctsNtuple 档共用。
 ///
 /// 预算按固定模拟次数计算，不读墙钟：同一局面在同一种子下必须给出同一决策。
 struct MctsConfig {
@@ -79,6 +83,14 @@ struct MctsConfig {
     int leaf_search_depth = 3;
     /// PUCT 的探索系数，越大越偏向未访问的着法。
     double exploration = 1.5;
+};
+
+/// @brief n-tuple 档的配置：搜索参数 + 权重文件。
+struct NtupleConfig {
+    /// 权重文件路径；为空时按默认搜索路径找 `data/ntuple_einstein_v1.bin`。
+    std::string weights_path;
+    /// MCTS 搜索参数，默认与 `Mcts` 档一致。
+    MctsConfig mcts{};
 };
 
 /// 随机生成 1~6 的一个排列，作为某一方的布阵方案。
@@ -95,7 +107,7 @@ void set_random_seed(unsigned int seed);
 
 /// @brief 估算当前行棋方的胜率，范围 [0, 1]。
 /// 通过单方竞速分布表合成，不设"材料价值"项；终局直接返回 0/1。
-/// @note 这是 Search 与 Mcts 共用的竞速评估接口；随机档没有局面评估模型，
+/// @note 这是 Search、Mcts 与 MctsNtuple 共用的竞速评估接口；随机档没有局面评估模型，
 ///       因此本接口不接受 `Level`，始终按竞速表的口径计算。
 /// @note 供诊断与测试使用；decide_move 的叶节点评估与此一致。
 [[nodiscard]] double estimate_win_rate(const core::GameState& state);
@@ -127,5 +139,15 @@ void set_random_seed(unsigned int seed);
 /// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）
 /// @note 本重载隐含 `Level::Mcts`。
 [[nodiscard]] core::Move decide_move(const core::GameState& state, const MctsConfig& config);
+
+/// @brief 使用 MCTS + n-tuple 叶节点评估选择一步走法。
+/// @param state 当前对局状态，只读
+/// @param config 权重文件路径与 MCTS 参数
+/// @return 一步合法走法
+/// @throws std::invalid_argument phase 不是 `Player1Thinking` / `Player2Thinking`
+/// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）
+/// @throws std::runtime_error 权重文件缺失、格式不符或校验失败
+/// @note 本重载隐含 `Level::MctsNtuple`；权重每步重新加载，不保留跨决策状态。
+[[nodiscard]] core::Move decide_move(const core::GameState& state, const NtupleConfig& config);
 
 }  // namespace ai

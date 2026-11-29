@@ -23,6 +23,7 @@
 #include "core/types.h"
 #include "expectiminimax.h"
 #include "mcts.h"
+#include "ntuple.h"
 #include "race_eval.h"
 
 namespace ai {
@@ -99,6 +100,8 @@ std::string level_name(Level level) {
             return "期望搜索";
         case Level::Mcts:
             return "蒙特卡洛树搜索";
+        case Level::MctsNtuple:
+            return "蒙特卡洛树搜索 + n-tuple";
         default:
             // 兜住通过 static_cast 传入的越界值，避免界面显示空串。
             return "未知";
@@ -136,6 +139,11 @@ core::Move decide_move(const core::GameState& state, Level level) {
             return detail::choose_expectiminimax(state, SearchConfig{}.max_depth);
         case Level::Mcts:
             return detail::choose_mcts(state, MctsConfig{});
+        case Level::MctsNtuple: {
+            const detail::NtupleWeights weights =
+                detail::NtupleWeights::load(detail::default_ntuple_weights_path());
+            return detail::choose_mcts(state, MctsConfig{}, &weights);
+        }
         default:
             // 枚举值由调用方 static_cast 伪造时显式报错，而不是静默降级到某个档位。
             throw std::invalid_argument("未知的 AI 档位");
@@ -150,6 +158,14 @@ core::Move decide_move(const core::GameState& state, const SearchConfig& config)
 core::Move decide_move(const core::GameState& state, const MctsConfig& config) {
     require_thinking_phase(state);
     return detail::choose_mcts(state, config);
+}
+
+core::Move decide_move(const core::GameState& state, const NtupleConfig& config) {
+    require_thinking_phase(state);
+    const std::string path =
+        config.weights_path.empty() ? detail::default_ntuple_weights_path() : config.weights_path;
+    const detail::NtupleWeights weights = detail::NtupleWeights::load(path);
+    return detail::choose_mcts(state, config.mcts, &weights);
 }
 
 }  // namespace ai

@@ -1,0 +1,376 @@
+/// @file tools/ntuple_train.cpp
+/// @brief 离线训练 n-tuple 价值网络：用期望搜索自对弈生成样本，回归最终胜负。
+///
+/// 训练器不属于运行时库，也不启动 Qt。权重写成带版本与 checksum 的二进制文件，
+/// 由 `MctsNtuple` 在决策时加载。训练数据按局号切分训练/验证集，避免同一局
+/// 的局面同时出现在两边。
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <optional>
+#include <random>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <vector>
+
+#include "ai/ai.h"
+#include "ai/ntuple.h"
+#include "core/board.h"
+#include "core/game.h"
+#include "core/game_state.h"
+#include "core/rules.h"
+#include "core/types.h"
+
+namespace {
+
+struct Options {
+    int games = 5000;
+    std::uint32_t seed = 2026;
+    int depth = 4;
+    double epsilon = 0.1;
+    int epochs = 3;
+    double learning_rate = 0.05;
+    double l2 = 1.0e-5;
+    int max_plies = 160;
+    int validation_every = 10;
+    bool augment = true;
+    std::string output = "data/ntuple_einstein_v1.bin";
+};
+
+struct Sample {
+    core::GameState state;
+    double target = 0.5;
+};
+
+bool parse_int(std::string_view text, int& value) {
+    const char* first = text.data();
+    const char* last = first + text.size();
+    const auto result = std::from_chars(first, last, value);
+    return result.ec == std::errc{} && result.ptr == last;
+}
+
+bool parse_uint32(std::string_view text, std::uint32_t& value) {
+    if (text.empty()) {
+        return false;
+    }
+    int base = 10;
+    if (text.size() > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X')) {
+        base = 16;
+        text.remove_prefix(2);
+        if (text.empty()) {
+            return false;
+        }
+    }
+    std::uint64_t parsed = 0;
+    const char* first = text.data();
+    const char* last = first + text.size();
+    const auto result = std::from_chars(first, last, parsed, base);
+    if (result.ec != std::errc{} || result.ptr != last || parsed > 0xFFFFFFFFULL) {
+        return false;
+    }
+    value = static_cast<std::uint32_t>(parsed);
+    return true;
+}
+
+bool parse_double(std::string_view text, double& value) {
+    const char* first = text.data();
+    const char* last = first + text.size();
+    const auto result = std::from_chars(first, last, value);
+    return result.ec == std::errc{} && result.ptr == last;
+}
+
+void print_usage() {
+    std::cout << "用法: einstein_train_ntuple [选项]\n\n"
+              << "  --games <局数>          自对弈局数（默认 5000）\n"
+              << "  --seed <整数>           骰子与 AI 的基准种子，支持 0x（默认 2026）\n"
+              << "  --depth <1-8>           生成样本用的期望搜索深度（默认 4）\n"
+              << "  --epsilon <0-1>         自对弈随机着法比例（默认 0.1）\n"
+              << "  --epochs <轮数>         训练轮数（默认 3）\n"
+              << "  --lr <实数>             学习率（默认 0.05）\n"
+              << "  --l2 <实数>             L2 正则系数（默认 1e-5）\n"
+              << "  --max-plies <手数>      单局手数上限（默认 160）\n"
+              << "  --validation-every <N>  每 N 局留一局做验证（默认 10）\n"
+              << "  --no-augment            不做转置增广\n"
+              << "  --output <路径>         权重输出路径（默认 data/ntuple_einstein_v1.bin）\n"
+              << "  --help                  显示本说明\n";
+}
+
+std::optional<Options> parse_options(int argc, char** argv) {
+    Options options;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view argument = argv[i];
+        if (argument == "--help") {
+            print_usage();
+            return std::nullopt;
+        }
+        if (argument == "--no-augment") {
+            options.augment = false;
+            continue;
+        }
+        if (i + 1 >= argc) {
+            std::cerr << "参数错误: " << argument << " 需要一个值\n";
+            return std::nullopt;
+        }
+        const std::string_view value = argv[++i];
+        if (argument == "--games") {
+            if (!parse_int(value, options.games) || options.games <= 0) {
+                std::cerr << "参数错误: --games 必须是正整数\n";
+                return std::nullopt;
+            }
+        } else if (argument == "--seed") {
+            if (!parse_uint32(value, options.seed)) {
+                std::cerr << "参数错误: --seed 必须是 0~4294967295 的整数\n";
+                return std::nullopt;
+            }
+        } else if (argument == "--depth") {
+            if (!parse_int(value, options.depth) || options.depth < 1 || options.depth > 8) {
+                std::cerr << "参数错误: --depth 必须在 1~8 之间\n";
+                return std::nullopt;
+            }
+        } else if (argument == "--epsilon") {
+            if (!parse_double(value, options.epsilon) || options.epsilon < 0.0 ||
+                options.epsilon > 1.0) {
+                std::cerr << "参数错误: --epsilon 必须在 0~1 之间\n";
+                return std::nullopt;
+            }
+        } else if (argument == "--epochs") {
+            if (!parse_int(value, options.epochs) || options.epochs <= 0) {
+                std::cerr << "参数错误: --epochs 必须是正整数\n";
+                return std::nullopt;
+            }
+        } else if (argument == "--lr") {
+            if (!parse_double(value, options.learning_rate) || options.learning_rate <= 0.0) {
+                std::cerr << "参数错误: --lr 必须是正数\n";
+                return std::nullopt;
+            }
+        } else if (argument == "--l2") {
+            if (!parse_double(value, options.l2) || options.l2 < 0.0) {
+                std::cerr << "参数错误: --l2 必须是非负数\n";
+                return std::nullopt;
+            }
+        } else if (argument == "--max-plies") {
+            if (!parse_int(value, options.max_plies) || options.max_plies <= 0) {
+                std::cerr << "参数错误: --max-plies 必须是正整数\n";
+                return std::nullopt;
+            }
+        } else if (argument == "--validation-every") {
+            if (!parse_int(value, options.validation_every) || options.validation_every <= 0) {
+                std::cerr << "参数错误: --validation-every 必须是正整数\n";
+                return std::nullopt;
+            }
+        } else if (argument == "--output") {
+            options.output = std::string(value);
+            if (options.output.empty()) {
+                std::cerr << "参数错误: --output 不能为空\n";
+                return std::nullopt;
+            }
+        } else {
+            std::cerr << "参数错误: 未知选项 " << argument << "\n";
+            return std::nullopt;
+        }
+    }
+    return options;
+}
+
+std::array<int, core::Board::kChessCount> random_layout(std::mt19937& rng) {
+    std::array<int, core::Board::kChessCount> layout{1, 2, 3, 4, 5, 6};
+    std::shuffle(layout.begin(), layout.end(), rng);
+    return layout;
+}
+
+core::GameState transpose_state(const core::GameState& state) {
+    core::GameState transposed = state;
+    for (std::size_t x = 0; x < core::Board::kSize; ++x) {
+        for (std::size_t y = 0; y < core::Board::kSize; ++y) {
+            transposed.board.at({y, x}) = state.board.at({x, y});
+        }
+    }
+    return transposed;
+}
+
+double sigmoid(double value) {
+    const double clamped = std::clamp(value, -30.0, 30.0);
+    return 1.0 / (1.0 + std::exp(-clamped));
+}
+
+double evaluate_logit(const ai::detail::NtupleWeights& weights, const core::GameState& state) {
+    if (state.current_side == core::Side::None) {
+        return 0.0;
+    }
+    const auto indices = weights.active_indices(state);
+    double sum = 0.0;
+    for (std::size_t i = 0; i < indices.size(); ++i) {
+        sum += static_cast<double>(
+            weights.weights()[static_cast<std::size_t>(i) * ai::detail::kNtupleTableSize +
+                              indices[i]]);
+    }
+    return sum;
+}
+
+void train_epoch(ai::detail::NtupleWeights& weights, const std::vector<Sample>& samples,
+                 std::mt19937& rng, double learning_rate, double l2) {
+    std::vector<std::size_t> order(samples.size());
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        order[i] = i;
+    }
+    std::shuffle(order.begin(), order.end(), rng);
+
+    for (const std::size_t index : order) {
+        const Sample& sample = samples[index];
+        if (sample.state.current_side == core::Side::None) {
+            continue;
+        }
+        const auto indices = weights.active_indices(sample.state);
+        const double prediction = sigmoid(evaluate_logit(weights, sample.state));
+        const double gradient = prediction - sample.target;
+        for (std::size_t i = 0; i < indices.size(); ++i) {
+            float& weight =
+                weights.weights()[static_cast<std::size_t>(i) * ai::detail::kNtupleTableSize +
+                                  indices[i]];
+            weight -= static_cast<float>(learning_rate * (gradient + l2 * weight));
+        }
+    }
+}
+
+struct ValidationResult {
+    double loss = 0.0;
+    double accuracy = 0.0;
+};
+
+ValidationResult validate(const ai::detail::NtupleWeights& weights,
+                          const std::vector<Sample>& samples) {
+    if (samples.empty()) {
+        return {};
+    }
+    double loss = 0.0;
+    std::size_t correct = 0;
+    for (const Sample& sample : samples) {
+        const double prediction =
+            std::clamp(sigmoid(evaluate_logit(weights, sample.state)), 1.0e-6, 1.0 - 1.0e-6);
+        loss -= sample.target * std::log(prediction) +
+                (1.0 - sample.target) * std::log(1.0 - prediction);
+        if ((prediction >= 0.5) == (sample.target >= 0.5)) {
+            ++correct;
+        }
+    }
+    return {loss / static_cast<double>(samples.size()),
+            static_cast<double>(correct) / static_cast<double>(samples.size())};
+}
+
+void generate_samples(const Options& options, std::vector<Sample>& train,
+                      std::vector<Sample>& validation) {
+    std::mt19937 rng(options.seed);
+    std::uniform_real_distribution<double> chance(0.0, 1.0);
+    const auto start = std::chrono::steady_clock::now();
+
+    for (int game_index = 0; game_index < options.games; ++game_index) {
+        const std::uint32_t game_seed = options.seed + static_cast<std::uint32_t>(game_index);
+        core::Game game(game_seed);
+        game.prepare_new_game(core::Side::Red);
+        game.submit_layout(core::Side::Red, random_layout(rng));
+        game.submit_layout(core::Side::Blue, random_layout(rng));
+        ai::set_random_seed(game_seed);
+
+        std::vector<Sample> game_samples;
+        int plies = 0;
+        while (game.get_state().winner == core::Side::None && plies < options.max_plies) {
+            game.roll_dice();
+            const core::GameState state = game.get_state();
+            game_samples.push_back({state, 0.5});
+
+            const auto moves = core::rules::generate_legal_moves(state);
+            if (moves.empty()) {
+                break;
+            }
+            core::Move move = moves.front();
+            if (chance(rng) < options.epsilon) {
+                std::uniform_int_distribution<std::size_t> pick(0, moves.size() - 1);
+                move = moves[pick(rng)];
+            } else {
+                move = ai::decide_move(state, ai::Level::Search);
+            }
+            game.make_move(move.from, move.to);
+            ++plies;
+        }
+
+        const core::Side winner = game.get_state().winner;
+        for (Sample& sample : game_samples) {
+            if (winner == core::Side::None) {
+                sample.target = 0.5;
+            } else {
+                sample.target = (winner == sample.state.current_side) ? 1.0 : 0.0;
+            }
+        }
+
+        const bool is_validation = (game_index % options.validation_every) == 0;
+        auto& destination = is_validation ? validation : train;
+        for (const Sample& sample : game_samples) {
+            destination.push_back(sample);
+            if (options.augment && !is_validation) {
+                Sample transposed = sample;
+                transposed.state = transpose_state(sample.state);
+                destination.push_back(transposed);
+            }
+        }
+
+        if ((game_index + 1) % 500 == 0 || game_index + 1 == options.games) {
+            const auto now = std::chrono::steady_clock::now();
+            const double seconds = std::chrono::duration<double>(now - start).count();
+            std::cout << "生成 " << (game_index + 1) << "/" << options.games << " 局，训练样本 "
+                      << train.size() << "，验证样本 " << validation.size() << "，已用 " << seconds
+                      << " 秒\n";
+        }
+    }
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    const std::optional<Options> parsed = parse_options(argc, argv);
+    if (!parsed) {
+        return 1;
+    }
+    if (argc <= 1) {
+        print_usage();
+        return 1;
+    }
+    const Options& options = *parsed;
+
+    try {
+        std::vector<Sample> train;
+        std::vector<Sample> validation;
+        generate_samples(options, train, validation);
+
+        std::cout << "训练样本 " << train.size() << "，验证样本 " << validation.size() << "\n";
+        ai::detail::NtupleWeights weights;
+        std::mt19937 rng(options.seed ^ 0x9E3779B9U);
+        for (int epoch = 0; epoch < options.epochs; ++epoch) {
+            const double learning_rate =
+                options.learning_rate * (1.0 - 0.5 * static_cast<double>(epoch) / options.epochs);
+            train_epoch(weights, train, rng, learning_rate, options.l2);
+            const ValidationResult result = validate(weights, validation);
+            std::cout << "第 " << (epoch + 1) << " 轮：学习率 " << learning_rate << "，验证损失 "
+                      << result.loss << "，验证准确率 " << result.accuracy << "\n";
+        }
+
+        const std::filesystem::path output(options.output);
+        if (output.has_parent_path()) {
+            std::filesystem::create_directories(output.parent_path());
+        }
+        weights.save(options.output);
+        std::cout << "权重已写入 " << options.output << "\n";
+    } catch (const std::exception& error) {
+        std::cerr << "训练失败: " << error.what() << "\n";
+        return 1;
+    }
+    return 0;
+}
