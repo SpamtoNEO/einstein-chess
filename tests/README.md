@@ -45,7 +45,8 @@ Catch2 或 GTest。`game_fixture.h` 提供局面构造与比较，用例按需�
 | `gui_game_widget` | 点击走子、吃子、进角获胜、历史 | 用户可见状态 | 无直接锚点 | 保留 |
 | `toast_fade` | 提示显示/隐藏、重复提示 | 可见性 | [`#gui-toast-fade`](../docs/HISTORY.md#gui-toast-fade) | 保留 |
 | `dice_widget` | 合法/非法点数的绘制结果 | 有/无错误标记 | 无 | 保留；唯一无锚点的 GUI 视觉用例 |
-| `gui_dialogs` | 布阵/存档/暂停对话框、异常边界 | 控件状态 | [`#gui-dialog-outside-try`](../docs/HISTORY.md#gui-dialog-outside-try) | 保留；`#gui-new-game-exception` 仍缺稳定注入入口 |
+| `gui_dialogs` | 布阵/存档/暂停对话框 | 控件状态 | [`#gui-dialog-outside-try`](../docs/HISTORY.md#gui-dialog-outside-try) | 保留 |
+| `gui_start_guard` | 开局异常边界：标准异常/未知异常不穿出回调 | 注入抛异常动作 | [`#gui-new-game-exception`](../docs/HISTORY.md#gui-new-game-exception) | 保留（补缺口） |
 | `gui_style` | QSS 字体点字号、下拉弹层警告 | 字体属性 + 警告捕获 | [`#gui-combo-font-warning`](../docs/HISTORY.md#gui-combo-font-warning) | 保留 |
 | `cli_lifecycle` | 启动后 EOF、主菜单主动退出、`--db` | 退出码、EOF/告别文案与数据库落盘 | [`#cli-eof-loop`](../docs/HISTORY.md#cli-eof-loop) | 保留（合并原 `cli_eof` 与 `cli_exit`） |
 | `cli_session` | 主菜单到开局、错误输入重试、中途 EOF | 交互脚本 | [`#cli-empty-dice`](../docs/HISTORY.md#cli-empty-dice) | 保留 |
@@ -58,8 +59,8 @@ Catch2 或 GTest。`game_fixture.h` 提供局面构造与比较，用例按需�
 
 ## 已确认的缺口
 
-- [`#gui-new-game-exception`](../docs/HISTORY.md#gui-new-game-exception)：开局异常穿出菜单回调。
-  当前没有稳定自动化入口；需要先在 `MainWindow` 抽出可注入的开局边界，再在 `gui_dialogs` 覆盖。
+- 无已知未覆盖的 HISTORY 锚点。`#gui-new-game-exception` 的开局异常边界由
+  `gui_start_guard` 注入异常覆盖；模态对话框与实际落盘失败不在自动化范围内。
 - `#cli-eof-after-ai` 已由 `cli_eof_after_ai` 覆盖。
 
 ## 维护规则

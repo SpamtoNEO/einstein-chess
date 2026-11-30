@@ -47,15 +47,16 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
             const auto player_layout = dialog.get_layout();
             // start_new_game 内部会同时提交人类与 AI 的布阵，返回时阶段已在 ThrowingDice。
             // 档位与布阵一起传入：对话框默认选 kDefaultLevel，整局沿用。
-            try {
-                game_widget_->start_new_game(human_side, player_layout,
-                                             dialog.get_selected_level());
-                stacked_widget_->setCurrentWidget(game_widget_);
-            } catch (const std::exception& e) {
-                // 布阵或开局状态不合法时留在菜单页，避免界面停在一个半初始化的对局上。
-                QMessageBox::critical(this, QStringLiteral("开局失败"),
-                                      QString::fromUtf8(e.what()));
-            }
+            run_guarded_start(
+                [&]() {
+                    game_widget_->start_new_game(human_side, player_layout,
+                                                 dialog.get_selected_level());
+                    stacked_widget_->setCurrentWidget(game_widget_);
+                },
+                [&](const QString& message) {
+                    // 布阵或开局状态不合法时留在菜单页，避免界面停在一个半初始化的对局上。
+                    QMessageBox::critical(this, QStringLiteral("开局失败"), message);
+                });
         }
     });
 

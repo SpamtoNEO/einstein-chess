@@ -151,6 +151,14 @@ if(EINSTEIN_BUILD_GUI)
                       ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
                       RESOURCE_LOCK qt_gui)
 
+    # 开局异常边界不依赖对话框事件循环；注入抛异常的动作即可回归。
+    add_executable(test_gui_start_guard gui_start_guard_test.cpp)
+    target_link_libraries(test_gui_start_guard PRIVATE einstein_gui_lib einstein_warnings)
+    einstein_add_test(gui_start_guard test_gui_start_guard
+                      TIMEOUT 30 LABEL gui
+                      ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+                      RESOURCE_LOCK qt_gui)
+
     add_executable(test_toast_fade toast_fade_test.cpp)
     target_link_libraries(test_toast_fade PRIVATE einstein_gui_lib einstein_warnings)
     einstein_add_test(toast_fade test_toast_fade
