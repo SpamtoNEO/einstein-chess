@@ -1,7 +1,7 @@
 /// @file src/ai/mcts.h
 /// @brief 带机会节点的蒙特卡洛树搜索接口。
 ///
-/// 树在走子节点与机会节点之间交替：走子节点按 PUCT 选择，机会节点按 1~6 等概率
+/// 树在走子节点与机会节点之间交替：走子节点按 PUCT 选择，机会节点按 1..kDiceFaceCount 等概率
 /// 采样骰点；叶节点用固定深度 Expectiminimax 估值。
 
 #pragma once

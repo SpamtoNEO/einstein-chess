@@ -19,7 +19,7 @@ class NtupleWeights;
 [[nodiscard]] double search_move_node(const core::GameState& state, int depth, core::Side root,
                                       const NtupleWeights* ntuple = nullptr);
 
-/// @brief 掷骰节点的期望值，对 1~6 点等概率求平均。
+/// @brief 掷骰节点的期望值，对 1..kDiceFaceCount 点等概率求平均。
 /// @param state 当前对局状态
 /// @param depth 剩余搜索层数，按 ply 计
 /// @param root 评估视角的一方

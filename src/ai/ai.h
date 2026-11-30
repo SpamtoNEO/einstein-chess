@@ -4,9 +4,9 @@
 /// 各档位共用同一套布阵策略与随机源，只在走子决策上不同：
 /// - `Level::Random` 在全部合法着法中均匀随机，适合最低难度或作为对照基线；
 /// - `Level::Search` 是固定深度的 Expectiminimax：己方/对方为 MAX/MIN 节点，
-///   掷骰为 CHANCE 节点（1~6 等概率），叶节点用竞速分布表估算胜率；
+///   掷骰为 CHANCE 节点（1..kDiceFaceCount 等概率），叶节点用竞速分布表估算胜率；
 /// - `Level::Mcts` 是带机会节点的蒙特卡洛树搜索：走子节点按 PUCT 选择，
-///   掷骰节点按 1~6 等概率采样，叶节点用竞速表与固定深度 Expectiminimax 估值。
+///   掷骰节点按 1..kDiceFaceCount 等概率采样，叶节点用竞速表与固定深度 Expectiminimax 估值。
 /// 评估函数不是用户档位：n-tuple 作为 `EvalKind::Ntuple` 配置，与搜索算法组合使用。
 ///
 /// 规则、合法着法枚举与结算全部复用 core，AI 不维护第二套规则。

@@ -1,7 +1,7 @@
 /// @file src/ai/expectiminimax.cpp
 /// @brief 固定深度的 Expectiminimax 搜索实现。
 ///
-/// 己方/对方是 MAX/MIN 节点，掷骰是 CHANCE 节点（1~6 等概率），叶节点用竞速
+/// 己方/对方是 MAX/MIN 节点，掷骰是 CHANCE 节点（1..kDiceFaceCount 等概率），叶节点用竞速
 /// 胜率评估。搜索只读传入局面，CHANCE 节点只改自己的副本。
 
 #include "expectiminimax.h"

@@ -1,7 +1,7 @@
 /// @file src/ai/graph.cpp
 /// @brief 有界可达状态图上的反向归纳。
 ///
-/// 节点是“棋盘 + 行棋方 + 当前骰点”的决策局面；走一步后对 1~6 点分别生成子节点，
+/// 节点是“棋盘 + 行棋方 + 当前骰点”的决策局面；走一步后对 1..kDiceFaceCount 点分别生成子节点，
 /// 节点值定义为“当前行棋方的胜率”。图按走子顺序展开，达到节点预算后用竞速表或
 /// n-tuple 估值截断，再从叶子向根回传。预算按节点数而不是墙钟，保证可复现。
 
@@ -33,8 +33,7 @@ namespace ai::detail {
 
 namespace {
 
-constexpr int kDiceFaces = core::Board::kChessCount;
-static_assert(kDiceFaces == 6, "骰面数必须与 core::Board::kChessCount 一致");
+constexpr int kDiceFaces = core::kDiceFaceCount;
 
 constexpr double kTieEpsilon = 1.0e-9;
 
@@ -43,7 +42,7 @@ using CellCode = std::uint8_t;
 
 /// @brief 决策局面的紧凑键；不包含 player1_side，因为它不影响走子与估值。
 struct StateKey {
-    std::array<CellCode, core::Board::kSize * core::Board::kSize> cells{};
+    std::array<CellCode, core::Board::kCellCount> cells{};
     CellCode side = 0;
     CellCode dice = 0;
 

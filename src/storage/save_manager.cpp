@@ -30,7 +30,7 @@ namespace storage {
 
 namespace {
 
-/// @brief “当前无骰子”的占位值；-1 与合法点数 1~6 不重叠。
+/// @brief “当前无骰子”的占位值；-1 与合法点数 1..kDiceFaceCount 不重叠。
 constexpr int kNoDice = -1;
 
 /// @brief 整数 token 的解析结果；区分“不是整数”与“溢出 32 位”两种拒绝原因。

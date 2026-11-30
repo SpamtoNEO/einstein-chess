@@ -24,7 +24,7 @@ struct StateIssue {
 /// - LayOut 没有 current_side，且不能双方都已就绪；
 /// - ThrowingDice 必须有可实际行棋的 current_side；
 /// - Player1Thinking 要求 current_side == player1_side，Player2Thinking 要求相反；
-/// - 骰子只在思考阶段存在，且必须是 1~6；
+/// - 骰子只在思考阶段存在，且必须是 1..kDiceFaceCount；
 /// - 每方棋子数不超过 6，同方编号不重复；
 /// - GameOver 的 winner 必须与棋盘一致，非 GameOver 阶段棋盘不能已满足胜利条件。
 ///

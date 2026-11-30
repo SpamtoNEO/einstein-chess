@@ -29,8 +29,7 @@ namespace ai::detail {
 
 namespace {
 
-constexpr int kDiceFaces = core::Board::kChessCount;
-static_assert(kDiceFaces == 6, "骰面数必须与 core::Board::kChessCount 一致");
+constexpr int kDiceFaces = core::kDiceFaceCount;
 constexpr int kMaxSelectionDepth = 128;
 
 /// @brief 树节点类型：走子节点按 PUCT 选子，机会节点按骰点采样。

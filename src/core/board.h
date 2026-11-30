@@ -17,8 +17,9 @@ namespace core {
 /// @brief 5x5 棋盘：按 [x][y] 存放棋子，行列下标即 Pos.x / Pos.y，不做转置。
 class Board {
 public:
-    static constexpr int kChessCount{6};    ///< 每方棋子数，也是骰子点数上限
-    static constexpr std::size_t kSize{5};  ///< 棋盘边长（5x5）
+    static constexpr int kChessCount{6};                     ///< 每方棋子数
+    static constexpr std::size_t kSize{5};                   ///< 棋盘边长（5x5）
+    static constexpr std::size_t kCellCount{kSize * kSize};  ///< 棋盘格数（25）
 
     /// @brief 红方初始区坐标，按布阵落位顺序排列：layout[i] 落在第 i 个格子。
     inline static constexpr std::array<Pos, kChessCount> kRedStartPositions{

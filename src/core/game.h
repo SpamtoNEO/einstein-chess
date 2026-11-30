@@ -61,7 +61,7 @@ public:
 
     /// @brief 掷骰子并进入对应方的走子阶段。
     /// @throws std::logic_error 当前不在 ThrowingDice 阶段，或 current_side 无效
-    /// @note 点数在 1~6 均匀分布；进入 Player1Thinking 还是 Player2Thinking 取决于
+    /// @note 点数在 1..kDiceFaceCount 均匀分布；进入 Player1Thinking 还是 Player2Thinking 取决于
     ///       current_side 是否等于 player1_side，与红蓝无关
     void roll_dice();
 

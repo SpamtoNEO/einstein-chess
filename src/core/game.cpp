@@ -82,8 +82,8 @@ void Game::roll_dice() {
     if (game_state_.current_side != Side::Red && game_state_.current_side != Side::Blue) {
         throw std::logic_error("current_side 不是红方或蓝方，无法掷骰");
     }
-    // std::uniform_int_distribution 的区间两端都包含，正好覆盖 1~6。
-    game_state_.current_dice = std::uniform_int_distribution<int>(1, 6)(gen_);
+    // std::uniform_int_distribution 的区间两端都包含，正好覆盖 1..kDiceFaceCount。
+    game_state_.current_dice = std::uniform_int_distribution<int>(1, kDiceFaceCount)(gen_);
     ++roll_count_;
     if (game_state_.current_side == game_state_.player1_side) {
         game_state_.phase = Phase::Player1Thinking;

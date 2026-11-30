@@ -136,11 +136,11 @@ std::vector<StateIssue> validate_state(const GameState& state) {
             break;
     }
 
-    // 3. 骰子：只有思考阶段允许有值，且必须是 1~6。
+    // 3. 骰子：只有思考阶段允许有值，且必须是 1..kDiceFaceCount。
     if (state.current_dice.has_value()) {
         const int dice = *state.current_dice;
-        if (dice < 1 || dice > Board::kChessCount) {
-            add_issue(issues, "current_dice", "骰子点数必须在 1~6 之间");
+        if (dice < 1 || dice > kDiceFaceCount) {
+            add_issue(issues, "current_dice", "骰子点数超出合法范围");
         }
         if (!thinking) {
             add_issue(issues, "current_dice", "只有思考阶段可以携带骰子点数");

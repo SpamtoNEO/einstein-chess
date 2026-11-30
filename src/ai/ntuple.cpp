@@ -24,25 +24,23 @@ namespace {
 constexpr std::array<char, 8> kMagic = {'E', 'N', 'T', 'U', 'P', 'L', 'E', '1'};
 constexpr std::uint32_t kVersion = 1;
 
-// 8 个 tuple 的布局。坐标统一用 x * 5 + y；覆盖全部 25 格，并优先覆盖目标角、
-// 中心、起点与两条对角线。布局一旦写进权重文件就固定，不能在不升版本时改。
+// 把二维坐标转成棋盘线性下标；布局只依赖 Board::kSize。
+constexpr std::uint8_t cell_index(int x, int y) {
+    return static_cast<std::uint8_t>(static_cast<std::size_t>(x) * core::Board::kSize +
+                                     static_cast<std::size_t>(y));
+}
+
+// 8 个 tuple 的布局。覆盖全部 kCellCount 格，并优先覆盖目标角、中心、起点与两条对角线。
+// 布局一旦写进权重文件就固定，不能在不升版本时改。
 constexpr std::array<NtupleTuple, kNtupleTupleCount> kTuples{{
-    NtupleTuple{{static_cast<std::uint8_t>(4 * 5 + 4), static_cast<std::uint8_t>(4 * 5 + 3),
-                 static_cast<std::uint8_t>(3 * 5 + 4), static_cast<std::uint8_t>(3 * 5 + 3)}},
-    NtupleTuple{{static_cast<std::uint8_t>(2 * 5 + 2), static_cast<std::uint8_t>(2 * 5 + 3),
-                 static_cast<std::uint8_t>(3 * 5 + 2), static_cast<std::uint8_t>(3 * 5 + 3)}},
-    NtupleTuple{{static_cast<std::uint8_t>(0 * 5 + 0), static_cast<std::uint8_t>(0 * 5 + 1),
-                 static_cast<std::uint8_t>(1 * 5 + 0), static_cast<std::uint8_t>(1 * 5 + 1)}},
-    NtupleTuple{{static_cast<std::uint8_t>(0 * 5 + 4), static_cast<std::uint8_t>(1 * 5 + 3),
-                 static_cast<std::uint8_t>(2 * 5 + 2), static_cast<std::uint8_t>(3 * 5 + 1)}},
-    NtupleTuple{{static_cast<std::uint8_t>(0 * 5 + 0), static_cast<std::uint8_t>(1 * 5 + 1),
-                 static_cast<std::uint8_t>(2 * 5 + 2), static_cast<std::uint8_t>(3 * 5 + 3)}},
-    NtupleTuple{{static_cast<std::uint8_t>(4 * 5 + 4), static_cast<std::uint8_t>(4 * 5 + 2),
-                 static_cast<std::uint8_t>(2 * 5 + 4), static_cast<std::uint8_t>(2 * 5 + 2)}},
-    NtupleTuple{{static_cast<std::uint8_t>(0 * 5 + 2), static_cast<std::uint8_t>(1 * 5 + 2),
-                 static_cast<std::uint8_t>(2 * 5 + 1), static_cast<std::uint8_t>(2 * 5 + 0)}},
-    NtupleTuple{{static_cast<std::uint8_t>(0 * 5 + 3), static_cast<std::uint8_t>(1 * 5 + 4),
-                 static_cast<std::uint8_t>(3 * 5 + 0), static_cast<std::uint8_t>(4 * 5 + 1)}},
+    NtupleTuple{{cell_index(4, 4), cell_index(4, 3), cell_index(3, 4), cell_index(3, 3)}},
+    NtupleTuple{{cell_index(2, 2), cell_index(2, 3), cell_index(3, 2), cell_index(3, 3)}},
+    NtupleTuple{{cell_index(0, 0), cell_index(0, 1), cell_index(1, 0), cell_index(1, 1)}},
+    NtupleTuple{{cell_index(0, 4), cell_index(1, 3), cell_index(2, 2), cell_index(3, 1)}},
+    NtupleTuple{{cell_index(0, 0), cell_index(1, 1), cell_index(2, 2), cell_index(3, 3)}},
+    NtupleTuple{{cell_index(4, 4), cell_index(4, 2), cell_index(2, 4), cell_index(2, 2)}},
+    NtupleTuple{{cell_index(0, 2), cell_index(1, 2), cell_index(2, 1), cell_index(2, 0)}},
+    NtupleTuple{{cell_index(0, 3), cell_index(1, 4), cell_index(3, 0), cell_index(4, 1)}},
 }};
 
 std::uint64_t checksum(const std::vector<std::uint8_t>& bytes) {
@@ -121,11 +119,10 @@ std::vector<std::uint8_t> read_file(const std::string& path) {
     return bytes;
 }
 
-// 把局面转成“行棋方视角”的 25 格编码：行棋方为红、目标在右下角。
+// 把局面转成“行棋方视角”的 kCellCount 格编码：行棋方为红、目标在右下角。
 // 行棋方是蓝时旋转 180° 并交换红蓝，这样红蓝两个视角共享同一组权重。
-std::array<int, core::Board::kSize * core::Board::kSize> canonical_cells(
-    const core::GameState& state) {
-    std::array<int, core::Board::kSize * core::Board::kSize> cells{};
+std::array<int, core::Board::kCellCount> canonical_cells(const core::GameState& state) {
+    std::array<int, core::Board::kCellCount> cells{};
     const core::Side mover = state.current_side;
     if (mover == core::Side::None) {
         return cells;
@@ -138,8 +135,8 @@ std::array<int, core::Board::kSize * core::Board::kSize> canonical_cells(
             const core::Piece& piece = state.board.at({source_x, source_y});
             int code = 0;
             if (piece.side != core::Side::None) {
-                // 行棋方自己的棋子是 1~6，对方是 7~12；编号本身保持 1~6。
-                code = piece.id + (piece.side == mover ? 0 : 6);
+                // 行棋方自己的棋子是 1..kChessCount，对方加同一偏移；编号本身保持 1..kChessCount。
+                code = piece.id + (piece.side == mover ? 0 : core::Board::kChessCount);
             }
             cells[x * core::Board::kSize + y] = code;
         }
@@ -148,7 +145,7 @@ std::array<int, core::Board::kSize * core::Board::kSize> canonical_cells(
 }
 
 std::size_t tuple_index(const NtupleTuple& tuple,
-                        const std::array<int, core::Board::kSize * core::Board::kSize>& cells) {
+                        const std::array<int, core::Board::kCellCount>& cells) {
     std::size_t index = 0;
     for (const std::uint8_t cell : tuple.cells) {
         index = index * static_cast<std::size_t>(kNtupleStateCount) +

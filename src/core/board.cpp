@@ -35,7 +35,7 @@ Piece& Board::at(const Pos& p) {
     return const_cast<Piece&>(static_cast<const Board*>(this)->at(p));
 }
 
-// 查询按全盘扫描：棋盘只有 25 格，不值得维护额外索引。
+// 查询按全盘扫描：棋盘只有 kCellCount 格，不值得维护额外索引。
 // 空格子的 id 恒为 0，因此红/蓝方按 id 0 查找不会命中。
 bool Board::has_piece(Side side, int id) const {
     for (std::size_t i = 0; i < kSize; ++i) {

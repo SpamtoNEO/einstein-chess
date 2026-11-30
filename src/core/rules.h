@@ -16,16 +16,26 @@
 
 namespace core::rules {
 
+/// @brief 每个棋子可以尝试的走子方向数（下/右/右下或上/左/左上）。
+inline constexpr int kDirectionsPerPiece = 3;
+
+/// @brief 一个回合最多可选的棋子数：小于骰点的最大编号 + 大于骰点的最小编号。
+inline constexpr int kMaxSelectablePieces = 2;
+
+/// @brief 一回合最多生成的合法着法数。
+inline constexpr int kMaxLegalMoves = kDirectionsPerPiece * kMaxSelectablePieces;
+
 /// @brief 按降级选择规则，从“编号是否存活”中选出本回合可动的编号。
-/// @param dice 骰子点数 1~6；越界时返回 {-1, -1}
-/// @param is_alive 接收编号 1~6，返回该编号是否还在场
+/// @param dice 骰子点数 1..kDiceFaceCount；越界时返回 {-1, -1}
+/// @param is_alive 接收编号 1..kChessCount，返回该编号是否还在场
 /// @return 最多两个编号，-1 表示空位；同号在场时只返回该编号。
 ///         顺序与 get_selectable_ids 一致：先“小于点数的最大编号”，再“大于点数的最小编号”。
 /// @note 这是选子规则的单一口径：get_selectable_ids 与 AI 的竞速分布表都调用它。
 template <typename IsAlive>
-[[nodiscard]] std::array<int, 2> selectable_ids_for(int dice, IsAlive&& is_alive) noexcept {
-    std::array<int, 2> result{-1, -1};
-    if (dice < 1 || dice > 6) {
+[[nodiscard]] std::array<int, kMaxSelectablePieces> selectable_ids_for(
+    int dice, IsAlive&& is_alive) noexcept {
+    std::array<int, kMaxSelectablePieces> result{-1, -1};
+    if (dice < 1 || dice > kDiceFaceCount) {
         return result;
     }
     if (is_alive(dice)) {
@@ -38,7 +48,7 @@ template <typename IsAlive>
             break;
         }
     }
-    for (int i = dice + 1; i <= 6; ++i) {
+    for (int i = dice + 1; i <= kDiceFaceCount; ++i) {
         if (is_alive(i)) {
             result[1] = i;
             break;

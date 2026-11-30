@@ -15,10 +15,11 @@ namespace core::rules {
 namespace {
 
 // 双方的三个合法方向；check_move 与 generate_legal_moves 共用，避免规则重复。
-constexpr std::array<std::pair<int, int>, 3> kRedSteps{{{1, 0}, {0, 1}, {1, 1}}};
-constexpr std::array<std::pair<int, int>, 3> kBlueSteps{{{-1, 0}, {0, -1}, {-1, -1}}};
+constexpr std::array<std::pair<int, int>, kDirectionsPerPiece> kRedSteps{{{1, 0}, {0, 1}, {1, 1}}};
+constexpr std::array<std::pair<int, int>, kDirectionsPerPiece> kBlueSteps{
+    {{-1, 0}, {0, -1}, {-1, -1}}};
 
-const std::array<std::pair<int, int>, 3>* steps_for(Side side) noexcept {
+const std::array<std::pair<int, int>, kDirectionsPerPiece>* steps_for(Side side) noexcept {
     if (side == Side::Red) {
         return &kRedSteps;
     }
@@ -105,6 +106,7 @@ std::string check_move(const GameState& state, Pos from, Pos to) {
 
 std::vector<Move> generate_legal_moves(const GameState& state) {
     std::vector<Move> moves;
+    moves.reserve(kMaxLegalMoves);
     const auto* steps = steps_for(state.current_side);
     if (steps == nullptr || !state.current_dice) {
         return moves;

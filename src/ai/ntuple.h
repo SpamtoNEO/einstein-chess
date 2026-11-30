@@ -24,11 +24,17 @@ inline constexpr int kNtupleTupleSize = 4;
 /// @brief tuple 数量。
 inline constexpr int kNtupleTupleCount = 8;
 
-/// @brief 单格状态数：0 空，1~6 己方 1~6，7~12 对方 1~6。
-inline constexpr int kNtupleStateCount = 13;
+/// @brief 单格状态数：0 空，己方 1..kChessCount，对方 1..kChessCount 加偏移。
+inline constexpr int kNtupleStateCount = 1 + 2 * core::Board::kChessCount;
 
-/// @brief 单个 tuple 的查找表大小（13^4）。
-inline constexpr int kNtupleTableSize = 28561;
+/// @brief 单个 tuple 的查找表大小（kNtupleStateCount ^ kNtupleTupleSize）。
+inline constexpr int kNtupleTableSize = [] {
+    int size = 1;
+    for (int i = 0; i < kNtupleTupleSize; ++i) {
+        size *= kNtupleStateCount;
+    }
+    return size;
+}();
 
 /// @brief 8 个 tuple 的权重总数。
 inline constexpr std::size_t kNtupleWeightCount =
