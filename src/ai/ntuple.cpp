@@ -16,13 +16,14 @@
 #include "core/board.h"
 #include "core/game_state.h"
 #include "core/types.h"
+#include "fnv1a.h"
 
 namespace ai::detail {
 
 namespace {
 
-constexpr std::array<char, 8> kMagic = {'E', 'N', 'T', 'U', 'P', 'L', 'E', '1'};
-constexpr std::uint32_t kVersion = 1;
+constexpr std::array<char, 8> kMagic = {'E', 'N', 'T', 'U', 'P', 'L', 'E', '2'};
+constexpr std::uint32_t kVersion = 2;
 
 // 把二维坐标转成棋盘线性下标；布局只依赖 Board::kSize。
 constexpr std::uint8_t cell_index(int x, int y) {
@@ -44,12 +45,7 @@ constexpr std::array<NtupleTuple, kNtupleTupleCount> kTuples{{
 }};
 
 std::uint64_t checksum(const std::vector<std::uint8_t>& bytes) {
-    std::uint64_t hash = 1469598103934665603ULL;
-    for (const std::uint8_t byte : bytes) {
-        hash ^= static_cast<std::uint64_t>(byte);
-        hash *= 1099511628211ULL;
-    }
-    return hash;
+    return fnv1a64(bytes.data(), bytes.size());
 }
 
 void append_u32(std::vector<std::uint8_t>& bytes, std::uint32_t value) {
@@ -317,10 +313,10 @@ std::string default_ntuple_weights_path() {
     }
 
     const std::array<std::string, 4> candidates = {
-        "data/ntuple_einstein_v1.bin",
-        "../data/ntuple_einstein_v1.bin",
-        "../../data/ntuple_einstein_v1.bin",
-        "../../../data/ntuple_einstein_v1.bin",
+        "data/ntuple_einstein_v2.bin",
+        "../data/ntuple_einstein_v2.bin",
+        "../../data/ntuple_einstein_v2.bin",
+        "../../../data/ntuple_einstein_v2.bin",
     };
     for (const std::string& candidate : candidates) {
         std::ifstream input(candidate, std::ios::binary);

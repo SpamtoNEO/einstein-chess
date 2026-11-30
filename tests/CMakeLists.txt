@@ -73,6 +73,11 @@ add_executable(test_ai_search ai_search_test.cpp)
 target_link_libraries(test_ai_search PRIVATE einstein_ai einstein_warnings)
 einstein_add_test(ai_search test_ai_search TIMEOUT 120 LABEL ai)
 
+add_executable(test_fnv1a fnv1a_test.cpp)
+target_include_directories(test_fnv1a PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(test_fnv1a PRIVATE einstein_warnings)
+einstein_add_test(fnv1a test_fnv1a TIMEOUT 30 LABEL core)
+
 add_executable(test_ai_level ai_level_test.cpp)
 target_link_libraries(test_ai_level PRIVATE einstein_ai einstein_warnings)
 einstein_add_test(ai_level test_ai_level TIMEOUT 30 LABEL ai)

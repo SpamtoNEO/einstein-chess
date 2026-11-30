@@ -25,6 +25,7 @@
 #include "core/rules.h"
 #include "core/types.h"
 #include "expectiminimax.h"
+#include "fnv1a.h"
 #include "graph.h"
 #include "mcts.h"
 #include "ntuple.h"
@@ -39,24 +40,21 @@ namespace {
 // 用原子量保存种子，保证 `set_random_seed()` 与并发的只读决策之间没有数据竞争。
 std::atomic<std::uint32_t> g_seed{std::random_device{}()};
 
-// FNV-1a：把决定走法的局面字段混成一个 64 位值，作为引擎种子的一部分。
+// 标准 FNV-1a 64；编码顺序固定为“行棋方、阶段、骰点、每方格子的方与编号”。
+// 没有骰点时写 0；骰点 1~6 直接写值，避免依赖 optional 的内存表示。
 std::uint64_t hash_state(const core::GameState& state) {
-    std::uint64_t hash = 1469598103934665603ULL;
-    const auto mix = [&hash](std::uint64_t value) {
-        hash ^= value;
-        hash *= 1099511628211ULL;
-    };
-    mix(static_cast<std::uint64_t>(state.current_side));
-    mix(static_cast<std::uint64_t>(state.phase));
-    mix(static_cast<std::uint64_t>(state.current_dice.value_or(-1)));
+    detail::Fnv1a64 hasher;
+    hasher.update(static_cast<std::uint8_t>(state.current_side));
+    hasher.update(static_cast<std::uint8_t>(state.phase));
+    hasher.update(static_cast<std::uint8_t>(state.current_dice.value_or(0)));
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
         for (std::size_t y = 0; y < core::Board::kSize; ++y) {
             const core::Piece& piece = state.board.at({x, y});
-            mix(static_cast<std::uint64_t>(piece.side));
-            mix(static_cast<std::uint64_t>(piece.id));
+            hasher.update(static_cast<std::uint8_t>(piece.side));
+            hasher.update(static_cast<std::uint8_t>(piece.id));
         }
     }
-    return hash;
+    return hasher.value();
 }
 
 }  // namespace

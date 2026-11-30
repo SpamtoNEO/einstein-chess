@@ -29,6 +29,7 @@ Catch2 或 GTest。`game_fixture.h` 提供局面构造与比较，用例按需�
 | --- | --- | --- | --- | --- |
 | `board_geometry` | 棋盘边缘格、窗口缩放、点击坐标、越界点击 | 几何表 | [`#board-remainder-click`](../docs/HISTORY.md#board-remainder-click) | 保留 |
 | `core_rules` | 合法着法、选子顺序、吃子、终局、结算 | `reference_rules.h/.cpp` 手写 oracle | 无直接锚点 | 保留 |
+| `fnv1a` | 标准 FNV-1a 64 已知向量与流式调用 | 公开测试向量 | 无 | 保留 |
 | `state_validation` | 状态字段组合合法性、非法快照拒绝 | 字段组合表 | [`#save-unchecked-state`](../docs/HISTORY.md#save-unchecked-state) | 保留 |
 | `game_state_guard` | `Game`/`Board` 误用、阶段错乱、异常 | 调用序列表 | [`#core-invariant-gaps`](../docs/HISTORY.md#core-invariant-gaps) | 保留 |
 | `game_seed` | 种子、掷骰计数、读档续局 | 固定种子序列 | [`#seed-not-affecting-dice`](../docs/HISTORY.md#seed-not-affecting-dice) | 保留 |

@@ -28,6 +28,7 @@
 #include "core/game_state.h"
 #include "core/rules.h"
 #include "core/types.h"
+#include "fnv1a.h"
 #include "ntuple.h"
 #include "race_eval.h"
 
@@ -56,17 +57,11 @@ struct StateKey {
 /// @brief 枚举与棋盘结构的哈希；混合所有格子和行棋信息。
 struct StateKeyHash {
     std::size_t operator()(const StateKey& key) const noexcept {
-        std::size_t hash = 1469598103934665603ULL;
-        const auto mix = [&hash](std::uint64_t value) {
-            hash ^= static_cast<std::size_t>(value);
-            hash *= 1099511628211ULL;
-        };
-        for (const CellCode code : key.cells) {
-            mix(code);
-        }
-        mix(key.side);
-        mix(key.dice);
-        return hash;
+        detail::Fnv1a64 hasher;
+        hasher.update(key.cells.data(), key.cells.size());
+        hasher.update(key.side);
+        hasher.update(key.dice);
+        return static_cast<std::size_t>(hasher.value());
     }
 };
 

@@ -44,7 +44,7 @@ struct Options {
     int validation_every = 10;
     bool augment = true;
     bool help = false;
-    std::string output = "data/ntuple_einstein_v1.bin";
+    std::string output = "data/ntuple_einstein_v2.bin";
 };
 
 struct Sample {
@@ -103,7 +103,7 @@ void print_usage() {
               << "  --max-plies <手数>      单局手数上限（默认 160）\n"
               << "  --validation-every <N>  每 N 局留一局做验证（默认 10）\n"
               << "  --no-augment            不做转置增广\n"
-              << "  --output <路径>         权重输出路径（默认 data/ntuple_einstein_v1.bin）\n"
+              << "  --output <路径>         权重输出路径（默认 data/ntuple_einstein_v2.bin）\n"
               << "  --help                  显示本说明\n";
 }
 

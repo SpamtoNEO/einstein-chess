@@ -65,7 +65,7 @@ Using N-Tuple Networks*, IEEE 8356933），该数字不能直接换算成本项�
 
 ```bash
 cmake --build build --target einstein_train_ntuple --parallel 8
-./build/bin/einstein_train_ntuple --games 2000 --epochs 3 --output data/ntuple_einstein_v1.bin
+./build/bin/einstein_train_ntuple --games 2000 --epochs 3 --output data/ntuple_einstein_v2.bin
 ```
 
 训练流程：
@@ -90,7 +90,7 @@ cmake --build build --target einstein_train_ntuple --parallel 8
 | `--max-plies` | 160 | 单局手数上限 |
 | `--validation-every` | 10 | 每隔多少局留一局验证 |
 | `--no-augment` | 关闭 | 关闭训练集增广 |
-| `--output` | `data/ntuple_einstein_v1.bin` | 权重输出路径 |
+| `--output` | `data/ntuple_einstein_v2.bin` | 权重输出路径 |
 
 ## 6. 权重文件
 
@@ -98,26 +98,26 @@ cmake --build build --target einstein_train_ntuple --parallel 8
 
 | 字段 | 长度 | 说明 |
 | ---- | ---: | ---- |
-| magic | 8 字节 | `ENTUPLE1` |
-| version | 4 字节 | 当前为 1 |
+| magic | 8 字节 | `ENTUPLE2` |
+| version | 4 字节 | 当前为 2 |
 | tuple_count | 4 字节 | 8 |
 | tuple_size | 4 字节 | 4 |
 | state_count | 4 字节 | 13 |
 | board_size | 4 字节 | 5 |
 | tuple 布局 | 32 字节 | 8 个 tuple，每个 4 个格子下标 |
 | 权重 | 228488 × 4 字节 | `float32`，行主序 |
-| checksum | 8 字节 | 前面对全部字节的自定义 64 位哈希（偏移基 `1469598103934665603`、质数 `1099511628211`） |
+| checksum | 8 字节 | 前面对全部字节的标准 FNV-1a 64 位哈希（偏移基 `14695981039346656037`、质数 `1099511628211`） |
 
 加载时校验 magic、版本、布局、长度与 checksum；任何一项不符都抛 `std::runtime_error`，不会静默
-使用零权重。
+使用零权重。`ENTUPLE1` 与 `ENTUPLE2` 不兼容；本次标准化只重写了 magic、版本和校验和，权重数值未变。
 
 默认路径由 `ai::detail::default_ntuple_weights_path()` 决定：先看环境变量
 `EINSTEIN_NTUPLE_WEIGHTS`，否则按当前工作目录依次尝试 `data/`、`../data/`、`../../data/`、
-`../../../data/` 下的 `ntuple_einstein_v1.bin`。GUI 启动时会把工作目录切到可执行文件目录，CLI
+`../../../data/` 下的 `ntuple_einstein_v2.bin`。GUI 启动时会把工作目录切到可执行文件目录，CLI
 与 `einstein_match` 则沿用调用者的工作目录；需要换权重时设置环境变量或在
 `ai::PlayerConfig::weights_path` 里指定路径。
 
-仓库随附 `data/ntuple_einstein_v1.bin`（约 0.9 MB）；Botzone 上需要把同一文件上传到“管理存储空间”，
+仓库随附 `data/ntuple_einstein_v2.bin`（约 0.9 MB）；Botzone 上需要把同一文件上传到“管理存储空间”，
 程序从 `data` 路径读取。缺失时选择 n-tuple 评估会抛异常，不会自动降级，避免在平台上静默选择其他算法。
 
 ## 7. 配置与测量
@@ -140,4 +140,4 @@ n-tuple 不是档位，没有独立的展示名与存档取值；它在 `ai_matc
 - 4-tuple 容量有限，手工布局不一定覆盖关键组合；扩大 tuple 会线性增加权重文件与训练时间。
 - 训练目标是最终胜负，噪声较大；小样本训练出的权重可能只记得开局/残局的粗略倾向。
 - 评估只改变叶节点，不改变搜索宽度与模拟次数；对搜索本身没有加速。
-- 权重文件与代码版本绑定；改变编码、tuple 布局或文件格式必须提升版本并重新训练。
+- 权重文件与代码版本绑定；改变编码、tuple 布局或权重含义必须提升版本并重新训练。仅统一校验和算法为标准 FNV-1a 时，可以只重写 magic、版本和校验和，权重数值不变。
