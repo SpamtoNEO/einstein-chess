@@ -9,6 +9,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #include "types.h"
 
@@ -32,7 +33,7 @@ const Piece& Board::at(const Pos& p) const {
 
 // 复用 const 版本的边界检查，避免两处逻辑漂移；对象本身非 const，转换安全。
 Piece& Board::at(const Pos& p) {
-    return const_cast<Piece&>(static_cast<const Board*>(this)->at(p));
+    return const_cast<Piece&>(std::as_const(*this).at(p));
 }
 
 // 查询按全盘扫描：棋盘只有 kCellCount 格，不值得维护额外索引。
