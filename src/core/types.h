@@ -46,6 +46,7 @@ inline bool operator!=(const Move& a, const Move& b) {
 /// @brief 棋子阵营。
 /// @note None 同时承担“空格”与“未指定”两种含义：棋盘上用 {Side::None, 0} 表示空格，
 ///       GameState 尚未开始时也用它表示“还没定”，代码里不区分这两者。
+/// 数值按声明顺序写入存档；只追加，不重排或删除已有值。
 enum class Side { None, Red, Blue };
 
 /// @brief 棋盘上单个格子的内容。

@@ -17,6 +17,7 @@ namespace core {
 ///
 /// Player1/Player2 指“轮到哪一方”，与红蓝无关：Player1 是 player1_side 那一方
 /// （CLI/GUI 中即人类），Player2 是另一方。先手固定为红方，由 Game::check_both_ready 决定。
+/// 数值按声明顺序写入存档；只追加，不重排或删除已有值。
 enum class Phase { LayOut, ThrowingDice, Player1Thinking, Player2Thinking, GameOver };
 
 /// @brief 一局对局的完整快照，也是存档模块序列化的单位。

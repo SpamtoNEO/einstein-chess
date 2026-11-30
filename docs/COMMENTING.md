@@ -321,3 +321,28 @@ CMake 目标名与测试名（`core_rules`、`cli_eof`）、第三方库原文
 15. `auto`：能从初始化器直接看出类型、且不隐藏关键信息时用 `auto`（迭代器、`static_cast` 的结果、容器元素、结构化绑定）；公开接口、需要区分 `std::size_t` 与 `int` 的边界处写全类型。
 16. 自增/自减一律前置（`++i`）；确实需要后置值时拆成两行，先保存旧值再自增。
 17. 不用 C 风格转换，按用途选 `static_cast` / `reinterpret_cast`；只在包装 C API 的最小范围内例外，当前只有 `sqlite_wrapper.cpp` 对 `sqlite3*` / `sqlite3_stmt*` 的转换。
+### 9.1 命名
+
+命名按实体种类决定，不按“大小写风格”自由选择：
+
+| 实体                     | 规则                                      | 例子                          |
+| ------------------------ | ----------------------------------------- | ----------------------------- |
+| 类、结构体、枚举、别名   | `PascalCase`                              | `PlayerConfig`、`SearchKind`  |
+| 枚举值                   | `PascalCase`，不加 `k`                    | `SearchKind::Mcts`            |
+| 编译期常量               | `k` + `PascalCase`                        | `kDefaultLevel`、`kLevelPresets` |
+| 函数、方法               | `snake_case`                              | `decide_move`                 |
+| 局部变量、参数           | `snake_case`                              | `max_depth`                   |
+| 私有数据成员             | `snake_case_`                             | `weights_`                    |
+| 公开聚合字段             | `snake_case`，不加后缀                    | `GameState::current_side`     |
+| 命名空间                 | 小写 `snake_case`                         | `ai`、`test_support`          |
+| 文件                     | `snake_case`                              | `mcts.cpp`                    |
+| 全局可变变量             | `g_` + `snake_case`，优先放匿名命名空间   | `g_seed`                      |
+| 宏                       | 避免；必须用时用 `SCREAMING_SNAKE_CASE`   | —                             |
+| Qt 重写、信号、槽        | 跟随 Qt 的 `camelCase`                    | `paintEvent`                  |
+
+缩写按单词处理：`Mcts`、`Ntuple`、`Botzone`，不写 `MCTS`、`NTuple`、`BotZone`；外部 API 原名除外。
+
+### 9.2 枚举值
+
+`enum class` 默认不写显式值；只有位标志、外部协议或非连续编号才写。写入存档的枚举按声明顺序转
+`int`，新增值只能追加，不能重排、删除或复用已有编号；首次发布前冻结格式。

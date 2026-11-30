@@ -33,10 +33,11 @@ namespace ai {
 /// @note 新增档位时：追加枚举值，并在 `kLevelPresets` 中登记 token、展示名与组合。
 ///       搜索/评估分发由 `PlayerConfig` 统一完成，档位本身不写第二套 switch。
 ///       `kDefaultLevel` 取当前匹配赛实测最强的一档；新档位要验证后再决定是否切换。
+/// 数值按声明顺序写入存档；只追加，不重排或删除已有值。
 enum class Level {
-    Random = 0,  ///< 布阵与走子都均匀随机，只保证决策合法。
-    Search = 1,  ///< 固定深度的 Expectiminimax（期望搜索）+ 竞速胜率评估。
-    Mcts = 2,    ///< 带机会节点的蒙特卡洛树搜索 + 竞速先验。
+    Random,  ///< 布阵与走子都均匀随机，只保证决策合法。
+    Search,  ///< 固定深度的 Expectiminimax（期望搜索）+ 竞速胜率评估。
+    Mcts,    ///< 带机会节点的蒙特卡洛树搜索 + 竞速先验。
 };
 
 /// @brief 一个档位预设：枚举值、命令行/CSV 标记、展示名与对应的组合配置。

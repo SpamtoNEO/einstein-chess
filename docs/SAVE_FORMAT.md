@@ -54,6 +54,9 @@
 |    9 | `seed`          | 0~4294967295 | 当局骰子随机源的种子；与 CLI 打印、`--seed` 是同一个值   |
 |   10 | `rolls`         | 0~`core::kMaxRollCount` | 本局已掷骰次数；读档后从这一位置继续骰序        |
 
+`player1_side`、`current_side`、`phase`、`winner` 与 `ai_level` 的整数来自枚举声明顺序；
+新增枚举值只能追加，不能重排、删除或复用已有编号。
+
 `rolls` 的上限是 `core::kMaxRollCount`：读档要按次数重放随机流（`mt19937::discard`），
 没有上限时手改的超大值会让读档长时间占用 CPU。
 

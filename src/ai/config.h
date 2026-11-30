@@ -17,15 +17,15 @@ namespace ai {
 
 /// @brief 走子搜索算法族。
 enum class SearchKind {
-    Random = 0,          ///< 均匀随机，作为基线。
-    Expectiminimax = 1,  ///< 固定深度 Expectiminimax。
-    Mcts = 2,            ///< 带机会节点的蒙特卡洛树搜索。
+    Random,          ///< 均匀随机，作为基线。
+    Expectiminimax,  ///< 固定深度 Expectiminimax。
+    Mcts,            ///< 带机会节点的蒙特卡洛树搜索。
 };
 
 /// @brief 叶节点估值来源。
 enum class EvalKind {
-    Race = 0,    ///< 手写竞速分布表。
-    Ntuple = 1,  ///< 离线训练的 n-tuple 价值网络。
+    Race,    ///< 手写竞速分布表。
+    Ntuple,  ///< 离线训练的 n-tuple 价值网络。
 };
 
 /// @brief 全部搜索算法，供命令行与测试遍历。
