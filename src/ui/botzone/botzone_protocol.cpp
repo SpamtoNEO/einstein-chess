@@ -229,7 +229,7 @@ json handle_request(const json& input) {
     }
 
     // 输出四个坐标：x 为行、y 为列，与 core::Pos 的约定一致。
-    const core::Move move = ai::decide_move(state);
+    const core::Move move = ai::decide_move(state, ai::kBotzoneConfig);
     output["response"]["x0"] = static_cast<int>(move.from.x);
     output["response"]["y0"] = static_cast<int>(move.from.y);
     output["response"]["x1"] = static_cast<int>(move.to.x);

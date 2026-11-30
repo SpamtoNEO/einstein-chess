@@ -6,7 +6,8 @@
 /// - `Level::Search` 是固定深度的 Expectiminimax：己方/对方为 MAX/MIN 节点，
 ///   掷骰为 CHANCE 节点（1..kDiceFaceCount 等概率），叶节点用竞速分布表估算胜率；
 /// - `Level::Mcts` 是带机会节点的蒙特卡洛树搜索：走子节点按 PUCT 选择，
-///   掷骰节点按 1..kDiceFaceCount 等概率采样，叶节点用竞速表与固定深度 Expectiminimax 估值。
+///   掷骰节点按 1..kDiceFaceCount 等概率采样，叶节点用竞速表与固定深度 Expectiminimax 估值；
+/// - `Level::Graph` 在有界可达状态图上做反向归纳，边界用竞速表或 n-tuple 估值。
 /// 评估函数不是用户档位：n-tuple 作为 `EvalKind::Ntuple` 配置，与搜索算法组合使用。
 ///
 /// 规则、合法着法枚举与结算全部复用 core，AI 不维护第二套规则。
@@ -38,6 +39,7 @@ enum class Level {
     Random,  ///< 布阵与走子都均匀随机，只保证决策合法。
     Search,  ///< 固定深度的 Expectiminimax（期望搜索）+ 竞速胜率评估。
     Mcts,    ///< 带机会节点的蒙特卡洛树搜索 + 竞速先验。
+    Graph,   ///< 有界可达状态图上的反向归纳 + 竞速边界估值。
 };
 
 /// @brief 一个档位预设：枚举值、命令行/CSV 标记、展示名与对应的组合配置。
@@ -50,15 +52,25 @@ struct LevelPreset {
 
 /// @brief 档位预设表；新增档位只改这里与 `Level` 的枚举定义。
 /// @note token 必须唯一且非空；`kAllLevels` 由这张表派生，避免两份档位列表漂移。
-/// @note 这里的顺序是算法谱系与界面菜单顺序，不表示实测强度。
+/// @note 这里的顺序是界面菜单与算法谱系顺序，不表示实测强度；Graph 与 Mcts
+///       对 Search 的胜率在统计误差内接近，二者顺序不代表强弱。
 inline constexpr std::array kLevelPresets = {
-    LevelPreset{Level::Random, "random", "随机",
-                PlayerConfig{SearchKind::Random, EvalKind::Race, {}, {}, {}}},
-    LevelPreset{Level::Search, "search", "期望搜索",
-                PlayerConfig{SearchKind::Expectiminimax, EvalKind::Race, {}, {}, {}}},
+    LevelPreset{
+        Level::Search, "search", "期望搜索",
+        PlayerConfig{SearchKind::Expectiminimax, EvalKind::Race, SearchConfig{5}, {}, {}, {}}},
+    LevelPreset{Level::Graph, "graph", "有界图搜索",
+                PlayerConfig{SearchKind::Graph, EvalKind::Race, {}, {}, {}, GraphConfig{50000}}},
     LevelPreset{Level::Mcts, "mcts", "蒙特卡洛树搜索",
                 PlayerConfig{SearchKind::Mcts, EvalKind::Race, {}, {}, {}}},
+    LevelPreset{Level::Random, "random", "随机",
+                PlayerConfig{SearchKind::Random, EvalKind::Race, {}, {}, {}}},
 };
+
+/// @brief Botzone 等无人值守调用使用的强默认配置。
+/// @note 档位预设服务 GUI，延迟更保守；这里取 1 秒内实测可完成的最大配置。
+///       Search depth 5 在桌面端约 0.4 s，depth 6 约 9 s，不能直接拉满。
+inline constexpr PlayerConfig kBotzoneConfig{
+    SearchKind::Expectiminimax, EvalKind::Race, SearchConfig{5}, MctsConfig{}, {}, GraphConfig{}};
 
 /// @brief 未显式指定档位时使用的 AI。
 /// @note 默认档取当前匹配赛最强的一档；切换需附 200 局以上配对结果，不能按算法新旧决定。

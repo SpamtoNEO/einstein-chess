@@ -160,6 +160,7 @@ LatencyStats measure_latency(const core::GameState& state, std::string_view name
 benchmark::MatchResult run_self_play() {
     benchmark::MatchConfig config;
     config.a = ai::PlayerConfig{ai::SearchKind::Expectiminimax, ai::EvalKind::Race, {}, {}, {}};
+    config.a.expectiminimax.max_depth = kSearchDepth;
     config.b = ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Race, {}, {}, {}};
     config.games = kGameCount;
     config.ai_seed = kRandomSeed;

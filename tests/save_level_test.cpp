@@ -172,8 +172,13 @@ int main() {
         {
             storage::Database db(kDbPath);
             const std::string data = read_data(db, slots.front());
-            const std::string invalid_level =
-                std::to_string(static_cast<int>(ai::kAllLevels.back()) + 1);
+            int max_level = 0;
+            for (const ai::Level level : ai::kAllLevels) {
+                if (static_cast<int>(level) > max_level) {
+                    max_level = static_cast<int>(level);
+                }
+            }
+            const std::string invalid_level = std::to_string(max_level + 1);
 
             write_data(db, "missing-level", erase_header_token(data, kLevelIndex));
             write_data(db, "missing-seed", erase_header_token(data, kSeedIndex));
