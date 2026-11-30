@@ -83,7 +83,8 @@ struct GraphConfig {
 /// @brief 一次决策的完整配置：搜索算法、评估函数与各自参数。
 ///
 /// `weights_path` 为空时使用 `default_ntuple_weights_path()`；只有 `eval == Ntuple`
-/// 时才会读取权重。`Random` 只能与 `Race` 组合。
+/// 时才会读取权重。`weights_path` 不拥有内存，调用方保证它在 `decide_move` 返回前有效；
+/// 预设表不得填写指向临时字符串的路径。`Random` 只能与 `Race` 组合。
 struct PlayerConfig {
     SearchKind search = SearchKind::Expectiminimax;
     EvalKind eval = EvalKind::Race;

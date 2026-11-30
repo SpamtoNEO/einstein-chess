@@ -210,6 +210,10 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, ai::Level a
                 }
                 // roll_dice 成功返回后 current_dice 必定有值，可以安全解引用。
                 std::cout << "你掷出了: " << *game.get_state().current_dice << "\n";
+            } else if (game.get_state().current_dice.has_value()) {
+                // 读档可能停在人类思考阶段，此时不会走上面的掷骰分支；补印骰点，
+                // 否则玩家只能从可选编号反推。
+                std::cout << "你掷出了: " << *game.get_state().current_dice << "\n";
             }
             // 输入走法。合法性（边界、方向、归属、骰子限制）全部交给
             // Game::make_move → rules，失败只打印原因，不改状态也不换手。

@@ -16,7 +16,10 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     // 切到 exe 目录：从 IDE 或快捷方式启动时 CWD 都不确定，不切的话相对路径的
     // kDefaultDbPath 会落到别处。代价是以启动目录为基准的相对路径全部失效。
-    QDir::setCurrent(QCoreApplication::applicationDirPath());
+    if (!QDir::setCurrent(QCoreApplication::applicationDirPath())) {
+        // 切目录失败不阻断启动；相对路径会落在启动目录，后续存档路径可能因此变化。
+        qWarning() << "切换工作目录失败:" << QCoreApplication::applicationDirPath();
+    }
 
     // ":/style.qss" 是 qrc 里的资源路径，文件内容在编译期被打进二进制。
     QFile styleFile(":/style.qss");

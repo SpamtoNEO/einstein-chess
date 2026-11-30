@@ -38,8 +38,6 @@ namespace {
 
 constexpr int kDiceFaces = core::kDiceFaceCount;
 
-constexpr double kTieEpsilon = 1.0e-9;
-
 /// @brief 单格编码：0 空，1~6 红方 1~6，7~12 蓝方 1~6。
 using CellCode = std::uint8_t;
 
@@ -109,15 +107,6 @@ StateKey make_key(const core::GameState& state) {
 }
 
 // Player1/Player2 的归属由 player1_side 决定，不能假设红方一定是 Player1。
-// 这段映射与 core::Game::roll_dice 保持一致；改 core 的阶段规则时必须同步。
-core::Phase thinking_phase_for(const core::GameState& state) {
-    if (state.current_side == core::Side::None) {
-        return state.phase;
-    }
-    return state.current_side == state.player1_side ? core::Phase::Player1Thinking
-                                                    : core::Phase::Player2Thinking;
-}
-
 /// @brief 边界局面的当前行棋方胜率。
 double static_value(const core::GameState& state, const NtupleWeights* ntuple) {
     if (state.current_side == core::Side::None) {
@@ -152,8 +141,11 @@ void build_graph(const core::GameState& root, std::size_t budget, const NtupleWe
                  std::unordered_map<StateKey, int, StateKeyHash>& index) {
     nodes.clear();
     index.clear();
-    nodes.reserve(budget);
-    index.reserve(budget);
+    // 预算可配置到 200 万；按预算一次性 reserve 会提前吃掉大块内存。
+    // 先给常用规模的上限，超出时交给 vector 自己增长。
+    const std::size_t reserve_hint = std::min<std::size_t>(budget, 100'000);
+    nodes.reserve(reserve_hint);
+    index.reserve(reserve_hint);
 
     const int root_index = add_node(root, budget, nodes, index);
     if (root_index < 0) {
@@ -192,7 +184,8 @@ void build_graph(const core::GameState& root, std::size_t budget, const NtupleWe
             for (int dice = 1; dice <= kDiceFaces; ++dice) {
                 core::GameState with_dice = child;
                 with_dice.current_dice = dice;
-                with_dice.phase = thinking_phase_for(with_dice);
+                with_dice.phase =
+                    core::thinking_phase_for(with_dice.current_side, with_dice.player1_side);
                 const int child_index = add_node(with_dice, budget, nodes, index);
                 const std::size_t slot = static_cast<std::size_t>(dice - 1);
                 edge.children[slot] = child_index;
@@ -244,8 +237,8 @@ double compute_value(int index, std::vector<GraphNode>& nodes, std::vector<doubl
 }
 
 /// @brief 根着法的胜率：对六个骰点的“当前方胜率”取平均。
-double move_value(const GraphNode& node, const MoveEdge& edge, std::vector<GraphNode>& nodes,
-                  std::vector<double>& values, const NtupleWeights* ntuple) {
+double move_value(const MoveEdge& edge, std::vector<GraphNode>& nodes, std::vector<double>& values,
+                  const NtupleWeights* ntuple) {
     double sum = 0.0;
     for (int dice = 0; dice < kDiceFaces; ++dice) {
         const std::size_t dice_slot = static_cast<std::size_t>(dice);
@@ -255,7 +248,6 @@ double move_value(const GraphNode& node, const MoveEdge& edge, std::vector<Graph
                                         : static_cast<double>(edge.boundary[dice_slot]);
         sum += 1.0 - opponent_win;
     }
-    static_cast<void>(node);
     return sum / static_cast<double>(kDiceFaces);
 }
 
@@ -290,38 +282,18 @@ core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
     double best = -std::numeric_limits<double>::infinity();
     std::vector<core::Move> best_moves;
     for (const MoveEdge& edge : root.edges) {
-        const double value = move_value(root, edge, nodes, values, ntuple);
-        if (best_moves.empty() || value > best + kTieEpsilon) {
+        const double value = move_value(edge, nodes, values, ntuple);
+        if (best_moves.empty() || value > best + kMoveTieEpsilon) {
             best = value;
             best_moves.clear();
             best_moves.push_back(edge.move);
-        } else if (value > best - kTieEpsilon) {
+        } else if (value > best - kMoveTieEpsilon) {
             best_moves.push_back(edge.move);
         }
     }
 
-    // 与 Expectiminimax 保持同一套同分处理：先推进，再斜向，最后才随机。
-    int best_distance = std::numeric_limits<int>::max();
-    for (const core::Move& move : best_moves) {
-        best_distance = std::min(best_distance, distance_to_goal(move.to, state.current_side));
-    }
-    std::vector<core::Move> closest;
-    for (const core::Move& move : best_moves) {
-        if (distance_to_goal(move.to, state.current_side) == best_distance) {
-            closest.push_back(move);
-        }
-    }
-    std::vector<core::Move> diagonal;
-    for (const core::Move& move : closest) {
-        if (move.from.x != move.to.x && move.from.y != move.to.y) {
-            diagonal.push_back(move);
-        }
-    }
-    const std::vector<core::Move>& candidates = diagonal.empty() ? closest : diagonal;
-
-    std::mt19937 gen = make_engine(state);
-    std::uniform_int_distribution<std::size_t> dist(0, candidates.size() - 1);
-    return candidates[dist(gen)];
+    // 与 Expectiminimax 共用同一套同分处理，避免两处偏好漂移。
+    return pick_tied_move(state, best_moves, state.current_side);
 }
 
 }  // namespace ai::detail

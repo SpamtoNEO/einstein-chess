@@ -12,6 +12,7 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <random>
 #include <stdexcept>
@@ -65,6 +66,33 @@ namespace detail {
 std::mt19937 make_engine(const core::GameState& state) {
     const std::uint64_t mixed = hash_state(state) ^ g_seed.load(std::memory_order_relaxed);
     return std::mt19937(static_cast<std::uint32_t>(mixed ^ (mixed >> 32)));
+}
+
+core::Move pick_tied_move(const core::GameState& state, const std::vector<core::Move>& moves,
+                          core::Side root) {
+    int best_distance = std::numeric_limits<int>::max();
+    for (const core::Move& move : moves) {
+        best_distance = std::min(best_distance, distance_to_goal(move.to, root));
+    }
+
+    std::vector<core::Move> closest;
+    for (const core::Move& move : moves) {
+        if (distance_to_goal(move.to, root) == best_distance) {
+            closest.push_back(move);
+        }
+    }
+
+    std::vector<core::Move> diagonal;
+    for (const core::Move& move : closest) {
+        if (move.from.x != move.to.x && move.from.y != move.to.y) {
+            diagonal.push_back(move);
+        }
+    }
+
+    const std::vector<core::Move>& candidates = diagonal.empty() ? closest : diagonal;
+    std::mt19937 gen = make_engine(state);
+    std::uniform_int_distribution<std::size_t> dist(0, candidates.size() - 1);
+    return candidates[dist(gen)];
 }
 
 }  // namespace detail

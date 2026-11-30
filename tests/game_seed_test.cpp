@@ -80,6 +80,19 @@ int main() {
         expect(counted.roll_count() == 2, "再掷一次后计数为 2");
     }
 
+    // 新局必须从种子起点重放，不能沿用上一局已经消耗的随机流。
+    counted.prepare_new_game(core::Side::Blue);
+    expect(counted.roll_count() == 0, "开始新局后已掷次数回到 0");
+    expect(counted.rng_state().rolls == 0, "开始新局后随机状态从种子起点开始");
+    counted.submit_layout(core::Side::Red, {1, 2, 3, 4, 5, 6});
+    counted.submit_layout(core::Side::Blue, {1, 2, 3, 4, 5, 6});
+    counted.roll_dice();
+    const int after_reset = *counted.get_state().current_dice;
+    core::Game reference = make_ready_game(7);
+    reference.roll_dice();
+    expect(after_reset == *reference.get_state().current_dice,
+           "开始新局后的第一掷与同种子新局一致");
+
     // 读档等价：先掷三次记下随机流，再在另一局里还原，下一掷必须与原来相同。
     core::Game original = make_ready_game(2026);
     for (int i = 0; i < 3; ++i) {

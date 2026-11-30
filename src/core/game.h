@@ -104,6 +104,13 @@ private:
     std::uint64_t roll_count_{};  ///< 已掷次数，读档时用于推进到同一骰序位置
 };
 
+/// @brief 当前行棋方对应的思考阶段。
+/// @param current 当前行棋方；调用方应保证是红方或蓝方
+/// @param player1_side 玩家 1 的阵营
+/// @return 当前行棋方是玩家 1 时返回 Player1Thinking，否则返回 Player2Thinking
+/// @note 这是“行棋方 → 阶段”的唯一映射；Game 与搜索模拟共用，避免三份拷贝。
+[[nodiscard]] Phase thinking_phase_for(Side current, Side player1_side) noexcept;
+
 /// @brief 在 state 的副本上走子并完成结算，返回新状态。
 /// @throws std::invalid_argument 走法非法（原因来自 rules::check_move）
 /// @note 带校验的公共入口；“走子 → 判胜 → 未分胜负则换手并回到 ThrowingDice → 清骰”

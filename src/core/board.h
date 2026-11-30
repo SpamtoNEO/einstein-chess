@@ -43,7 +43,7 @@ public:
     [[nodiscard]] Piece& at(const Pos& p);
 
     /// @brief 指定阵营的某个编号棋子是否还在场上。
-    /// @note 全盘扫描 25 格；id 传 0 永远返回 false（空格编号恒为 0）。
+    /// @note 全盘扫描 25 格；空格编号为 0，因此 id=0 只在 side 为 None 时可能匹配。
     [[nodiscard]] bool has_piece(Side side, int id) const;
 
     /// @brief 定位指定阵营、指定编号棋子的坐标。

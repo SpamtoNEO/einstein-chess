@@ -72,15 +72,6 @@ struct MctsTree {
 };
 
 // Player1/Player2 的归属由 player1_side 决定，不能假设红方一定是 Player1。
-// 这段映射与 core::Game::roll_dice 保持一致；改 core 的阶段规则时必须同步。
-core::Phase thinking_phase_for(const core::GameState& state) {
-    if (state.current_side == core::Side::None) {
-        return state.phase;
-    }
-    return state.current_side == state.player1_side ? core::Phase::Player1Thinking
-                                                    : core::Phase::Player2Thinking;
-}
-
 // 根方视角的静态价值：有 n-tuple 权重时用学习型评估，否则退回竞速表。
 double position_value(const core::GameState& state, core::Side root, const NtupleWeights* ntuple) {
     return ntuple != nullptr ? ntuple->value(state, root) : evaluate(state, root);
@@ -153,7 +144,8 @@ int select_chance_child(MctsTree& tree, int index, std::mt19937& rng) {
         const int dice = missing[static_cast<std::size_t>(pick(rng))];
         core::GameState child_state = parent;
         child_state.current_dice = dice;
-        child_state.phase = thinking_phase_for(child_state);
+        child_state.phase =
+            core::thinking_phase_for(child_state.current_side, child_state.player1_side);
         const int child = tree.add(child_state, MctsNodeKind::Decision, index, {}, dice, 0.0);
         tree.nodes[static_cast<std::size_t>(index)].children.push_back(child);
         return child;
@@ -265,11 +257,14 @@ core::Move choose_mcts(const core::GameState& state, const MctsConfig& config,
         int index = root_index;
         for (int depth = 0; depth < kMaxSelectionDepth; ++depth) {
             const MctsNode& node = tree.nodes[static_cast<std::size_t>(index)];
-            if (node.state.winner != core::Side::None) {
+            const core::Side winner = node.state.winner;
+            const MctsNodeKind kind = node.kind;
+            const bool expanded = node.expanded;
+            if (winner != core::Side::None) {
                 break;
             }
-            if (node.kind == MctsNodeKind::Decision) {
-                if (!node.expanded) {
+            if (kind == MctsNodeKind::Decision) {
+                if (!expanded) {
                     expand_decision(tree, index, root, ntuple);
                 }
                 const int child = select_decision_child(tree, index, root, exploration, rng);

@@ -194,6 +194,8 @@ json handle_request(const json& input) {
     state.player1_side = core::Side::Red;
     state.current_side = is_red ? core::Side::Red : core::Side::Blue;
     state.phase = is_red ? core::Phase::Player1Thinking : core::Phase::Player2Thinking;
+    state.player1_ready = true;
+    state.player2_ready = true;
 
     // 骰子必须显式给出且为 1~6 的整数；缺失、非整数、越界都按协议错误处理。
     if (!latest_req.contains("dice")) {

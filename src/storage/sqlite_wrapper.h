@@ -42,6 +42,8 @@ private:
 };
 
 /// @brief 预编译语句，持有 sqlite3_stmt 的所有权，析构自动 finalize。
+/// @note 生产代码只绑定/读取文本；int、double、null 绑定与 reset 由存储测试使用，
+///       保留是为了让测试能独立验证 SQLite 行为，不参与存档格式。
 class Statement {
 public:
     /// 用连接 db 预编译 sql。

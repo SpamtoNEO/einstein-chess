@@ -62,6 +62,8 @@ core::GameState base_state(core::Side current, int dice) {
     state.phase =
         (current == core::Side::Red) ? core::Phase::Player1Thinking : core::Phase::Player2Thinking;
     state.current_dice = dice;
+    state.player1_ready = true;
+    state.player2_ready = true;
     return state;
 }
 

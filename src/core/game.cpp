@@ -42,6 +42,10 @@ GameState settle_after_move(GameState next) {
 
 }  // namespace
 
+Phase thinking_phase_for(Side current, Side player1_side) noexcept {
+    return current == player1_side ? Phase::Player1Thinking : Phase::Player2Thinking;
+}
+
 Game::Game() : Game(std::random_device{}()) {
 }
 
@@ -58,6 +62,9 @@ void Game::prepare_new_game(Side player1_side) {
     game_state_ = GameState{};
     game_state_.player1_side = player1_side;
     game_state_.phase = Phase::LayOut;
+    // 新局从种子起点重放；否则沿用上一局掷骰次数，rng_state() 与实际 gen_ 不一致。
+    roll_count_ = 0;
+    gen_.seed(seed_);
 }
 
 void Game::submit_layout(Side side, const std::array<int, Board::kChessCount>& layout) {
@@ -115,11 +122,7 @@ void Game::roll_dice() {
     // std::uniform_int_distribution 的区间两端都包含，正好覆盖 1..kDiceFaceCount。
     game_state_.current_dice = draw_dice();
     ++roll_count_;
-    if (game_state_.current_side == game_state_.player1_side) {
-        game_state_.phase = Phase::Player1Thinking;
-    } else {
-        game_state_.phase = Phase::Player2Thinking;
-    }
+    game_state_.phase = thinking_phase_for(game_state_.current_side, game_state_.player1_side);
 }
 
 GameState apply_move_and_settle(const GameState& state, Pos from, Pos to) {

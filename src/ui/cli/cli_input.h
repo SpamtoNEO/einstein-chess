@@ -7,10 +7,10 @@
 #pragma once
 
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <cstddef>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -50,15 +50,29 @@ namespace cli {
 ///       `operator>>` 循环那样静默忽略；负数可以解析，范围由 `core::rules` 决定。
 template <std::size_t N>
 [[nodiscard]] std::optional<std::array<int, N>> parse_int_array(std::string_view text) {
-    std::istringstream stream{std::string{text}};
     std::array<int, N> values{};
+    std::size_t pos = 0;
     for (int& value : values) {
-        if (!(stream >> value)) {
+        while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos]))) {
+            ++pos;
+        }
+        if (pos >= text.size()) {
             return std::nullopt;
         }
+
+        const char* const first = text.data() + pos;
+        const char* const last = text.data() + text.size();
+        const auto result = std::from_chars(first, last, value);
+        if (result.ec != std::errc{} || result.ptr == first) {
+            return std::nullopt;
+        }
+        pos = static_cast<std::size_t>(result.ptr - text.data());
     }
-    stream >> std::ws;
-    if (!stream.eof()) {
+
+    while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos]))) {
+        ++pos;
+    }
+    if (pos != text.size()) {
         return std::nullopt;
     }
     return values;

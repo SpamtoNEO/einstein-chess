@@ -160,3 +160,46 @@ jobs:
           name: ctest-log-nogui
           path: build/Testing/Temporary/LastTest.log
           if-no-files-found: ignore
+
+  # Release 会定义 NDEBUG，assert 分支不参与编译；再跑一套 Debug 才能覆盖调试断言。
+  windows-ucrt64-debug:
+    name: Windows UCRT64 Debug (no GUI)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DEINSTEIN_BUILD_TESTS=ON \
+            -DEINSTEIN_BUILD_GUI=OFF
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 2
+
+      - name: Upload CTest log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctest-log-debug
+          path: build/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore

@@ -136,6 +136,11 @@ std::vector<StateIssue> validate_state(const GameState& state) {
             break;
     }
 
+    // 2b. 布阵完成后双方必须都标记就绪；否则对局永远停在布阵界面。
+    if (state.phase != Phase::LayOut && (!state.player1_ready || !state.player2_ready)) {
+        add_issue(issues, "ready", "非布阵阶段双方都必须已就绪");
+    }
+
     // 3. 骰子：只有思考阶段允许有值，且必须是 1..kDiceFaceCount。
     if (state.current_dice.has_value()) {
         const int dice = *state.current_dice;
@@ -164,8 +169,8 @@ std::vector<StateIssue> validate_state(const GameState& state) {
     const int red_count = state.board.count_pieces(Side::Red);
     const int blue_count = state.board.count_pieces(Side::Blue);
 
-    // 6. 棋盘与阶段/胜负的一致性。LayOut 允许空棋盘；check_winner 对“双方都 0 子”
-    // 会误判，因此只对 GameOver 与进行中的阶段做交叉校验。
+    // 6. 棋盘与阶段/胜负的一致性。LayOut 允许空棋盘；终局双方都 0 子会单独报错，
+    // 进行中的阶段则要求双方都至少有一枚棋子。
     if (state.phase == Phase::GameOver) {
         if (red_count == 0 && blue_count == 0) {
             add_issue(issues, "board", "终局不能双方都没有棋子");

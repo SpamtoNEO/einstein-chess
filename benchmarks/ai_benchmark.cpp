@@ -27,7 +27,7 @@
 
 namespace {
 
-/// 单步延迟测量使用的搜索深度，与默认档相同。
+/// 单步延迟与对随机基线使用的固定搜索深度；刻意不跟随默认档（默认 5）。
 constexpr int kSearchDepth = 4;
 /// 每种局面的重复次数；p95 在 20 个样本里只等于次大值，仅作粗略参考。
 constexpr int kLatencyRepeats = 20;
@@ -194,10 +194,13 @@ int main() {
         std::cout << "\n自我对弈: 期望搜索对随机, games=" << kGameCount
                   << ", max_plies=" << kMaxPlies << "\n";
         const benchmark::MatchResult stats = run_self_play();
-        const double win_rate =
-            100.0 * static_cast<double>(stats.a_wins) / static_cast<double>(kGameCount);
+        const int finished = stats.a_wins + stats.b_wins + stats.draws;
+        const double win_rate = finished == 0 ? 0.0
+                                              : 100.0 * static_cast<double>(stats.a_wins) /
+                                                    static_cast<double>(finished);
         const double average_plies =
-            static_cast<double>(stats.total_plies) / static_cast<double>(kGameCount);
+            finished == 0 ? 0.0
+                          : static_cast<double>(stats.total_plies) / static_cast<double>(finished);
         std::cout << std::fixed << std::setprecision(2) << "search_wins=" << stats.a_wins
                   << " random_wins=" << stats.b_wins << " draws=" << stats.draws
                   << " errors=" << stats.errors << " win_rate=" << win_rate

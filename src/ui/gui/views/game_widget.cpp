@@ -159,6 +159,10 @@ void GameWidget::snapshot_scene() noexcept {
     if (scene_db_path_.empty()) {
         return;
     }
+    // 布阵阶段没有可恢复的对局快照；显式跳过，避免把“预期拒绝”用掉唯一一次告警。
+    if (game_.get_state().phase == core::Phase::LayOut) {
+        return;
+    }
     try {
         if (!scene_save_) {
             scene_save_.emplace(scene_db_path_);

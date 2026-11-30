@@ -30,9 +30,6 @@ namespace {
 // 终局值略高于/低于任何 [0,1] 的胜率，并让"更早获胜/更晚失败"更优。
 constexpr double kTerminalEpsilon = 1.0e-6;
 
-// 竞速评估只返回胜率，必胜/必败时大量着法同分；用一个极小量判断是否同分。
-constexpr double kTieEpsilon = 1.0e-9;
-
 double leaf_value(const core::GameState& state, core::Side root, const NtupleWeights* ntuple) {
     if (ntuple != nullptr) {
         return ntuple->value(state, root);
@@ -133,38 +130,17 @@ core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
             value = search_chance_node(child, depth - 1, root, ntuple);
         }
 
-        if (best_moves.empty() || value > best + kTieEpsilon) {
+        if (best_moves.empty() || value > best + kMoveTieEpsilon) {
             best = value;
             best_moves.clear();
             best_moves.push_back(move);
-        } else if (value > best - kTieEpsilon) {
+        } else if (value > best - kMoveTieEpsilon) {
             best_moves.push_back(move);
         }
     }
 
-    // 竞速评估只返回胜率，必胜/必败时大量着法同分。同分先选走完后离终点更近的，
-    // 再优先斜向，避免随机走进原地打转的轴向着法。
-    int best_distance = std::numeric_limits<int>::max();
-    for (const core::Move& move : best_moves) {
-        best_distance = std::min(best_distance, distance_to_goal(move.to, root));
-    }
-    std::vector<core::Move> closest;
-    for (const core::Move& move : best_moves) {
-        if (distance_to_goal(move.to, root) == best_distance) {
-            closest.push_back(move);
-        }
-    }
-    std::vector<core::Move> diagonal;
-    for (const core::Move& move : closest) {
-        if (move.from.x != move.to.x && move.from.y != move.to.y) {
-            diagonal.push_back(move);
-        }
-    }
-    const std::vector<core::Move>& candidates = diagonal.empty() ? closest : diagonal;
-
-    std::mt19937 gen = make_engine(state);
-    std::uniform_int_distribution<std::size_t> dist(0, candidates.size() - 1);
-    return candidates[dist(gen)];
+    // 竞速评估只返回胜率，必胜/必败时大量着法同分；统一按同一套同分偏好选一个。
+    return pick_tied_move(state, best_moves, root);
 }
 
 }  // namespace ai::detail
