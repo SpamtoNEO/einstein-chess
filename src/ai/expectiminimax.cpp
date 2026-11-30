@@ -14,10 +14,11 @@
 
 #include "ai_internal.h"
 #include "core/board.h"
+#include "core/dice.h"
 #include "core/game.h"
+#include "core/game_detail.h"
 #include "core/game_state.h"
 #include "core/rules.h"
-#include "core/rules_detail.h"
 #include "core/types.h"
 #include "ntuple.h"
 #include "race_eval.h"
@@ -61,7 +62,7 @@ double search_move_node(const core::GameState& state, int depth, core::Side root
         return terminal_value(state.winner, root, depth);
     }
 
-    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state);
+    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
     if (moves.empty()) {
         // 正常对局不会出现；搜索到异常局面时退化为静态评估，而不是抛异常中断整次搜索。
         return leaf_value(state, root, ntuple);
@@ -71,7 +72,7 @@ double search_move_node(const core::GameState& state, int depth, core::Side root
     double best = maximizing ? -std::numeric_limits<double>::infinity()
                              : std::numeric_limits<double>::infinity();
     for (const core::Move& move : moves) {
-        const core::GameState child = core::rules::detail::apply_legal_move_and_settle(state, move);
+        const core::GameState child = core::detail::apply_legal_move_and_settle(state, move);
         double value = 0.0;
         if (child.winner != core::Side::None) {
             value = terminal_value(child.winner, root, depth);
@@ -109,7 +110,7 @@ double search_chance_node(const core::GameState& state, int depth, core::Side ro
 
 core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
                                  const NtupleWeights* ntuple) {
-    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state);
+    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
     if (moves.empty()) {
         throw std::invalid_argument("局面没有合法着法可走");
     }
@@ -124,7 +125,7 @@ core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
     std::vector<core::Move> best_moves;
 
     for (const core::Move& move : moves) {
-        const core::GameState child = core::rules::detail::apply_legal_move_and_settle(state, move);
+        const core::GameState child = core::detail::apply_legal_move_and_settle(state, move);
         double value = 0.0;
         if (child.winner != core::Side::None) {
             value = terminal_value(child.winner, root, depth);

@@ -102,8 +102,8 @@ private:
 
 /// @brief 在 state 的副本上走子并完成结算，返回新状态。
 /// @throws std::invalid_argument 走法非法（原因来自 rules::check_move）
-/// @note 这是“走子 → 判胜 → 未分胜负则换手并回到 ThrowingDice → 清骰”的唯一实现；
-///       Game::make_move 与 AI 搜索共用，避免两边结算顺序漂移。
+/// @note 带校验的公共入口；“走子 → 判胜 → 未分胜负则换手并回到 ThrowingDice → 清骰”
+///       的唯一实现是 game.cpp 的 settle_after_move，AI 热路径走 core::detail 入口。
 [[nodiscard]] GameState apply_move_and_settle(const GameState& state, Pos from, Pos to);
 
 }  // namespace core

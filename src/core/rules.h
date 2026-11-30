@@ -1,8 +1,9 @@
 /// @file src/core/rules.h
-/// @brief 走法生成与胜负判定。
+/// @brief 单步规则：选子、走法校验、走法枚举与胜负判定。
 ///
-/// 规则的完整说明见 docs/RULES.md。这里只保留三条调用方容易误解的口径：
-/// 骰点不在场时按“小于点数的最大编号、大于点数的最小编号”降级选子；
+/// 规则只读取棋盘、行棋方与骰点，不读取阶段、胜者或布阵就绪标志；换手、清骰与
+/// 阶段流转属于 core::Game。规则的完整说明见 docs/RULES.md。这里只保留三条调用方
+/// 容易误解的口径：骰点不在场时按“小于点数的最大编号、大于点数的最小编号”降级选子；
 /// 落点只要在棋盘内即可，吃己方棋子合法；胜负按全灭或占角判定。
 
 #pragma once
@@ -12,7 +13,9 @@
 #include <string>
 #include <vector>
 
-#include "game_state.h"
+#include "board.h"
+#include "dice.h"
+#include "rules_view.h"
 #include "types.h"
 
 namespace core::rules {
@@ -59,17 +62,17 @@ template <typename IsAlive>
 }
 
 /// @brief 算出本回合可被选中移动的棋子编号集合。
-/// @param state 只读取 current_dice 与 current_side，不修改
-/// @return 合法编号集合；current_dice 为空（还没掷骰）时返回空集合
-[[nodiscard]] std::vector<int> get_selectable_ids(const GameState& state);
+/// @param view 只读；view.dice 为空时返回空集合
+/// @return 合法编号集合
+[[nodiscard]] std::vector<int> get_selectable_ids(const RulesView& view);
 
 /// @brief 校验一步走法是否合法。
-/// @param state 当前对局状态，只读
+/// @param view 只读局面视图
 /// @param from 起点；必须是当前方棋子且属于本回合可选编号
 /// @param to 终点；只校验在棋盘内，不校验占位（允许吃己方棋子）
 /// @return 合法返回空字符串；非法返回面向用户的中文原因，可直接展示
-/// @note 不校验 phase：调用前应确保处于思考阶段（current_dice 已掷出）
-[[nodiscard]] std::string check_move(const GameState& state, Pos from, Pos to);
+/// @note 不校验阶段：调用前应确保 view.dice 已设置
+[[nodiscard]] std::string check_move(const RulesView& view, Pos from, Pos to);
 
 /// @brief 一回合的全部合法着法；固定容量，避免枚举时分配堆内存。
 ///
@@ -102,7 +105,7 @@ public:
     }
 
 private:
-    friend LegalMoveList collect_legal_moves(const GameState& state);
+    friend LegalMoveList collect_legal_moves(const RulesView& view);
 
     /// @brief 追加一个已确认合法的着法；调用方保证 count_ < kMaxLegalMoves。
     void push(const Move& move) noexcept;
@@ -112,19 +115,22 @@ private:
 };
 
 /// @brief 枚举当前回合方的全部合法着法。
-/// @param state 只读
-/// @return 固定容量列表；未掷骰或当前方没有棋子时为空
-/// @note 不校验 phase；顺序契约见 LegalMoveList。走子后由 detail::apply_legal_move 执行。
-[[nodiscard]] LegalMoveList collect_legal_moves(const GameState& state);
+/// @param view 只读局面视图
+/// @return 固定容量列表；未掷骰、行棋方无效或当前方没有棋子时为空
+/// @note 不校验阶段；顺序契约见 LegalMoveList。
+[[nodiscard]] LegalMoveList collect_legal_moves(const RulesView& view);
 
 /// @brief 执行一步已经校验过的走子：落点被覆盖（即吃子），起点清空。
+/// @param board 要被修改的棋盘
+/// @param view 当前回合视图；`view.board` 必须引用同一个 `board`
+/// @param move 待执行的着法
 /// @throws std::invalid_argument check_move 判定非法时抛出，what() 为中文原因
 /// @note 只改棋盘；换手、判胜、清骰由 core::apply_move_and_settle 负责。
-void apply_move(GameState& state, Pos from, Pos to);
+void apply_move(Board& board, const RulesView& view, const Move& move);
 
-/// @brief 判定当前局面是否已分出胜负。
+/// @brief 判定棋盘是否已分出胜负。
 /// @return 胜方；未分胜负返回 Side::None
 /// @note 先判全灭，再判占角；两个条件不会指向不同胜者，判定顺序不影响结果。
-[[nodiscard]] Side check_winner(const GameState& state);
+[[nodiscard]] Side check_winner(const Board& board);
 
 }  // namespace core::rules

@@ -41,7 +41,7 @@ core::GameState make_state() {
 }
 
 bool is_legal(const core::GameState& state, const core::Move& move) {
-    return core::rules::check_move(state, move.from, move.to).empty();
+    return core::rules::check_move(state.rules_view(), move.from, move.to).empty();
 }
 
 /// @brief 按档位决策；档位预设不包含需要权重文件的评估实验。

@@ -87,7 +87,8 @@ int main() {
         const core::Move move = choose(state, 2);
         const core::Move expected{{3, 3}, {4, 4}};
         expect(move == expected, "立即获胜的着法被选中");
-        expect(core::rules::check_move(state, move.from, move.to).empty(), "获胜着法合法");
+        expect(core::rules::check_move(state.rules_view(), move.from, move.to).empty(),
+               "获胜着法合法");
     }
 
     // 2. 吃光对方：红方吃掉蓝方最后一枚棋子。
@@ -180,7 +181,8 @@ int main() {
         const core::Move move = choose(state, 2);
         const int id = state.board.at(move.from).id;
         expect(id == 1 || id == 6, "只动降级选子范围内的棋子");
-        expect(core::rules::check_move(state, move.from, move.to).empty(), "降级选子的着法合法");
+        expect(core::rules::check_move(state.rules_view(), move.from, move.to).empty(),
+               "降级选子的着法合法");
     }
 
     // 7. Botzone 会把 player1_side 固定为红方；AI 必须按 current_side 行棋。
@@ -193,7 +195,7 @@ int main() {
         const core::Move move = choose(state, 2);
         const core::Pos blue_piece{4, 4};
         expect(move.from == blue_piece, "按 current_side 而非 player1_side 行棋");
-        expect(core::rules::check_move(state, move.from, move.to).empty(),
+        expect(core::rules::check_move(state.rules_view(), move.from, move.to).empty(),
                "蓝方着法在 current_side 下合法");
     }
 
@@ -229,7 +231,8 @@ int main() {
         const core::Move second = ai::decide_move(state, config);
         expect(first == second, "MCTS 固定种子与配置复现同一着法");
         expect(first == core::Move{{0, 0}, {1, 1}}, "MCTS 吃掉对方进角威胁");
-        expect(core::rules::check_move(state, first.from, first.to).empty(), "MCTS 着法合法");
+        expect(core::rules::check_move(state.rules_view(), first.from, first.to).empty(),
+               "MCTS 着法合法");
     }
 
     // 9. 只有一个合法着法时直接返回（红方在 (4,3) 只能进 (4,4)）。
@@ -298,7 +301,7 @@ int main() {
 
             try {
                 const core::Move move = ai::decide_move(state, config);
-                if (!core::rules::check_move(state, move.from, move.to).empty()) {
+                if (!core::rules::check_move(state.rules_view(), move.from, move.to).empty()) {
                     okay = false;
                     break;
                 }
@@ -320,7 +323,7 @@ int main() {
         expect(final_state.phase == core::Phase::GameOver,
                "两边都用期望搜索档时会在 200 手内分出胜负");
         if (final_state.phase == core::Phase::GameOver) {
-            expect(final_state.winner == core::rules::check_winner(final_state),
+            expect(final_state.winner == core::rules::check_winner(final_state.board),
                    "终局记录的胜者与规则判定一致");
         }
         expect(made_moves >= 5, "整局至少走了若干步");
@@ -362,7 +365,7 @@ int main() {
         ai::set_random_seed(2026);
         const core::Move second = ai::decide_move(ntuple_state, config);
         expect(first == second, "n-tuple 档固定种子与配置复现同一着法");
-        expect(core::rules::check_move(ntuple_state, first.from, first.to).empty(),
+        expect(core::rules::check_move(ntuple_state.rules_view(), first.from, first.to).empty(),
                "n-tuple 档着法合法");
 
         ai::PlayerConfig search_ntuple;
@@ -374,8 +377,10 @@ int main() {
         ai::set_random_seed(2026);
         const core::Move search_second = ai::decide_move(ntuple_state, search_ntuple);
         expect(search_first == search_second, "期望搜索 + n-tuple 固定种子复现同一着法");
-        expect(core::rules::check_move(ntuple_state, search_first.from, search_first.to).empty(),
-               "期望搜索 + n-tuple 着法合法");
+        expect(
+            core::rules::check_move(ntuple_state.rules_view(), search_first.from, search_first.to)
+                .empty(),
+            "期望搜索 + n-tuple 着法合法");
 
         // 损坏/缺失的权重文件必须抛出可诊断异常，而不是返回半初始化权重。
         const std::vector<std::uint8_t> valid_bytes = read_bytes(kNtuplePath);
@@ -415,7 +420,8 @@ int main() {
         const core::Move second = ai::decide_move(state, config);
         expect(first == second, "有界图搜索固定种子与配置复现同一着法");
         expect(first == core::Move{{3, 3}, {4, 4}}, "有界图搜索找到立即获胜");
-        expect(core::rules::check_move(state, first.from, first.to).empty(), "有界图搜索着法合法");
+        expect(core::rules::check_move(state.rules_view(), first.from, first.to).empty(),
+               "有界图搜索着法合法");
     }
 
     return test_support::finish();

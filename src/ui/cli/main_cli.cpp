@@ -144,7 +144,7 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, ai::Level a
             }
             // 输入走法。合法性（边界、方向、归属、骰子限制）全部交给
             // Game::make_move → rules，失败只打印原因，不改状态也不换手。
-            auto selectable = core::rules::get_selectable_ids(game.get_state());
+            auto selectable = core::rules::get_selectable_ids(game.get_state().rules_view());
             while (true) {
                 std::cout << "可选棋子编号: ";
                 for (int id : selectable) {

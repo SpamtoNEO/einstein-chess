@@ -36,7 +36,8 @@ namespace {
         }
         game.roll_dice();
         dice.push_back(*game.get_state().current_dice);
-        const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(game.get_state());
+        const core::rules::LegalMoveList moves =
+            core::rules::collect_legal_moves(game.get_state().rules_view());
         if (moves.empty()) {
             break;
         }
@@ -71,7 +72,8 @@ int main() {
     core::Game counted = make_ready_game(7);
     counted.roll_dice();
     expect(counted.roll_count() == 1, "掷一次后计数为 1");
-    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(counted.get_state());
+    const core::rules::LegalMoveList moves =
+        core::rules::collect_legal_moves(counted.get_state().rules_view());
     if (!moves.empty()) {
         counted.make_move(moves[0].from, moves[0].to);
         counted.roll_dice();
@@ -83,7 +85,7 @@ int main() {
     for (int i = 0; i < 3; ++i) {
         original.roll_dice();
         const core::rules::LegalMoveList played =
-            core::rules::collect_legal_moves(original.get_state());
+            core::rules::collect_legal_moves(original.get_state().rules_view());
         if (played.empty()) {
             break;
         }

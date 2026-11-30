@@ -302,7 +302,7 @@ void GameWidget::on_cell_clicked(core::Pos pos) {
             // 走子被拒：若目标格是己方可动棋子，视为改选；否则清空选择并提示 e.what()。
             auto piece = state.board.at(pos);
             if (piece.side == state.player1_side) {
-                auto selectable = core::rules::get_selectable_ids(state);
+                auto selectable = core::rules::get_selectable_ids(state.rules_view());
                 bool is_valid_to_select = false;
                 for (int id : selectable) {
                     if (id == piece.id) {
@@ -327,7 +327,7 @@ void GameWidget::on_cell_clicked(core::Pos pos) {
         auto piece = state.board.at(pos);
         if (piece.side == state.player1_side) {
             // 骰子决定可选编号（含降级），查表确认这枚棋子本回合能否动。
-            auto selectable = core::rules::get_selectable_ids(state);
+            auto selectable = core::rules::get_selectable_ids(state.rules_view());
             bool is_valid_to_select = false;
             for (int id : selectable) {
                 if (id == piece.id) {
@@ -553,7 +553,7 @@ std::vector<core::Pos> GameWidget::get_selectable_positions() const {
     }
 
     // 规则给编号、界面要坐标，逐枚反查；查不到说明已被吃或不属于人类，跳过即可。
-    auto selectable_ids = core::rules::get_selectable_ids(state);
+    auto selectable_ids = core::rules::get_selectable_ids(state.rules_view());
     for (int id : selectable_ids) {
         auto pos = state.board.find_piece(state.player1_side, id);
         if (pos) {
@@ -572,7 +572,7 @@ std::vector<core::Pos> GameWidget::get_reachable_positions(core::Pos from) const
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
         for (std::size_t y = 0; y < core::Board::kSize; ++y) {
             core::Pos to{x, y};
-            if (core::rules::check_move(state, from, to).empty()) {
+            if (core::rules::check_move(state.rules_view(), from, to).empty()) {
                 positions.push_back(to);
             }
         }

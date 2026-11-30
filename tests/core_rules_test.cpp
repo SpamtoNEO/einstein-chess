@@ -19,6 +19,7 @@
 
 #include "core/board.h"
 #include "core/game.h"
+#include "core/game_detail.h"
 #include "core/game_state.h"
 #include "core/rules.h"
 #include "core/types.h"
@@ -181,7 +182,8 @@ void put(core::GameState& state, core::Pos pos, core::Side side, int id) {
 }
 
 void expect_movegen_matches(const core::GameState& state, std::string_view what) {
-    const core::rules::LegalMoveList generated_list = core::rules::collect_legal_moves(state);
+    const core::rules::LegalMoveList generated_list =
+        core::rules::collect_legal_moves(state.rules_view());
     std::vector<core::Move> generated(generated_list.begin(), generated_list.end());
     std::vector<core::Move> brute = brute_force_moves(state);
     sort_moves(generated);
@@ -190,7 +192,8 @@ void expect_movegen_matches(const core::GameState& state, std::string_view what)
 }
 
 void expect_movegen_order(const core::GameState& state, std::string_view what) {
-    const core::rules::LegalMoveList generated = core::rules::collect_legal_moves(state);
+    const core::rules::LegalMoveList generated =
+        core::rules::collect_legal_moves(state.rules_view());
     const std::vector<core::Move> expected = reference_ordered_moves(state);
     expect(generated.size() == expected.size(), what);
     expect(std::equal(generated.begin(), generated.end(), expected.begin(), expected.end()), what);
@@ -273,11 +276,37 @@ int main() {
         core::GameState no_dice = base_state(core::Side::Red, 1);
         no_dice.current_dice = std::nullopt;
         put(no_dice, {0, 0}, core::Side::Red, 1);
-        expect(core::rules::collect_legal_moves(no_dice).empty(), "无骰子时没有合法着法");
+        expect(core::rules::collect_legal_moves(no_dice.rules_view()).empty(),
+               "无骰子时没有合法着法");
 
         core::GameState no_side = base_state(core::Side::None, 1);
         put(no_side, {0, 0}, core::Side::Red, 1);
-        expect(core::rules::collect_legal_moves(no_side).empty(), "行棋方为 None 时没有合法着法");
+        expect(core::rules::collect_legal_moves(no_side.rules_view()).empty(),
+               "行棋方为 None 时没有合法着法");
+    }
+
+    // 2b. 规则只依赖棋盘、行棋方与骰点，不依赖阶段/胜者/布阵标志。
+    {
+        core::GameState state = base_state(core::Side::Red, 1);
+        put(state, {0, 0}, core::Side::Red, 1);
+        put(state, {4, 4}, core::Side::Blue, 1);
+        const core::rules::LegalMoveList expected =
+            core::rules::collect_legal_moves(state.rules_view());
+        expect(!expected.empty(), "规则基线局面有合法着法");
+
+        state.phase = core::Phase::GameOver;
+        state.winner = core::Side::Blue;
+        state.player1_ready = true;
+        state.player2_ready = true;
+        const core::rules::LegalMoveList actual =
+            core::rules::collect_legal_moves(state.rules_view());
+        expect(actual.size() == expected.size() &&
+                   std::equal(actual.begin(), actual.end(), expected.begin(), expected.end()),
+               "阶段/胜者/布阵标志不影响着法枚举");
+        expect(core::rules::check_move(state.rules_view(), {0, 0}, {1, 0}).empty(),
+               "阶段/胜者/布阵标志不影响单步校验");
+        expect(core::rules::get_selectable_ids(state.rules_view()) == std::vector<int>{1},
+               "阶段/胜者/布阵标志不影响选子");
     }
 
     // 3. 降级选子：掷 3，红方场上只有 1、6 号，两个编号都可动。
@@ -287,7 +316,7 @@ int main() {
         put(state, {0, 1}, core::Side::Red, 6);
         put(state, {4, 4}, core::Side::Blue, 1);
         put(state, {0, 4}, core::Side::Blue, 2);
-        const auto ids = core::rules::get_selectable_ids(state);
+        const auto ids = core::rules::get_selectable_ids(state.rules_view());
         expect(ids.size() == 2 && ids[0] == 1 && ids[1] == 6, "降级选子取骰点上下最近的编号");
         expect_movegen_matches(state, "降级选子的着法枚举与暴力扫描一致");
     }
@@ -299,8 +328,10 @@ int main() {
         put(state, {1, 1}, core::Side::Red, 2);
         put(state, {4, 4}, core::Side::Blue, 1);
         put(state, {0, 4}, core::Side::Blue, 2);
-        expect(core::rules::check_move(state, {0, 0}, {1, 1}).empty(), "吃己方棋子合法");
-        core::rules::apply_move(state, {0, 0}, {1, 1});
+        expect(core::rules::check_move(state.rules_view(), {0, 0}, {1, 1}).empty(),
+               "吃己方棋子合法");
+        const core::rules::RulesView view = state.rules_view();
+        core::rules::apply_move(state.board, view, {{0, 0}, {1, 1}});
         expect(state.board.count_pieces(core::Side::Red) == 1, "吃己方棋子后目标子消失");
     }
 
@@ -312,12 +343,15 @@ int main() {
         put(state, {4, 4}, core::Side::Blue, 1);
         put(state, {0, 4}, core::Side::Blue, 2);
 
-        const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state);
+        const core::rules::LegalMoveList moves =
+            core::rules::collect_legal_moves(state.rules_view());
         expect(!moves.empty(), "结算用例存在合法着法");
         for (const core::Move& move : moves) {
             const core::GameState expected = expected_settle(state, move);
             expect(same_state(expected, core::apply_move_and_settle(state, move.from, move.to)),
                    "apply_move_and_settle 与手写结算一致");
+            expect(same_state(expected, core::detail::apply_legal_move_and_settle(state, move)),
+                   "detail 热路径与手写结算一致");
 
             core::Game game;
             game.load_game(state);
@@ -391,7 +425,7 @@ int main() {
         core::GameState exact = base_state(core::Side::Red, 3);
         put(exact, {0, 0}, core::Side::Red, 3);
         put(exact, {0, 1}, core::Side::Red, 1);
-        expect(core::rules::get_selectable_ids(exact) == std::vector<int>{3},
+        expect(core::rules::get_selectable_ids(exact.rules_view()) == std::vector<int>{3},
                "get_selectable_ids 只保留同号棋子");
     }
 
@@ -400,24 +434,27 @@ int main() {
         core::GameState state = base_state(core::Side::Red, 1);
         put(state, {2, 2}, core::Side::Red, 1);
         put(state, {4, 4}, core::Side::Blue, 1);
-        expect(core::rules::check_move(state, {5, 0}, {4, 0}) == "坐标超出棋盘范围",
+        expect(core::rules::check_move(state.rules_view(), {5, 0}, {4, 0}) == "坐标超出棋盘范围",
                "check_move 拒绝越界起点");
-        expect(core::rules::check_move(state, {2, 2}, {5, 0}) == "坐标超出棋盘范围",
+        expect(core::rules::check_move(state.rules_view(), {2, 2}, {5, 0}) == "坐标超出棋盘范围",
                "check_move 拒绝越界终点");
-        expect(core::rules::check_move(state, {4, 4}, {3, 3}) == "起点不是己方棋子",
+        expect(core::rules::check_move(state.rules_view(), {4, 4}, {3, 3}) == "起点不是己方棋子",
                "check_move 拒绝非己方起点");
-        expect(core::rules::check_move(state, {2, 2}, {3, 2}).empty(), "红方前进合法");
-        expect(core::rules::check_move(state, {2, 2}, {1, 2}) == "红方只能向下、向右、向右下移动",
+        expect(core::rules::check_move(state.rules_view(), {2, 2}, {3, 2}).empty(), "红方前进合法");
+        expect(core::rules::check_move(state.rules_view(), {2, 2}, {1, 2}) ==
+                   "红方只能向下、向右、向右下移动",
                "红方不能后退");
-        expect(core::rules::check_move(state, {2, 2}, {2, 2}) == "红方只能向下、向右、向右下移动",
+        expect(core::rules::check_move(state.rules_view(), {2, 2}, {2, 2}) ==
+                   "红方只能向下、向右、向右下移动",
                "红方不能原地不动");
     }
     {
         core::GameState state = base_state(core::Side::Blue, 1);
         put(state, {2, 2}, core::Side::Blue, 1);
         put(state, {0, 0}, core::Side::Red, 1);
-        expect(core::rules::check_move(state, {2, 2}, {1, 2}).empty(), "蓝方前进合法");
-        expect(core::rules::check_move(state, {2, 2}, {3, 2}) == "蓝方只能向上、向左、向左上移动",
+        expect(core::rules::check_move(state.rules_view(), {2, 2}, {1, 2}).empty(), "蓝方前进合法");
+        expect(core::rules::check_move(state.rules_view(), {2, 2}, {3, 2}) ==
+                   "蓝方只能向上、向左、向左上移动",
                "蓝方不能后退");
     }
     {
@@ -426,9 +463,9 @@ int main() {
         put(state, {0, 0}, core::Side::Red, 1);
         put(state, {0, 1}, core::Side::Red, 2);
         put(state, {4, 4}, core::Side::Blue, 1);
-        expect(core::rules::check_move(state, {0, 0}, {1, 0}) == "该棋子不可被移动",
+        expect(core::rules::check_move(state.rules_view(), {0, 0}, {1, 0}) == "该棋子不可被移动",
                "check_move 拒绝降级选子之外的棋子");
-        expect(core::rules::check_move(state, {0, 1}, {1, 1}).empty(),
+        expect(core::rules::check_move(state.rules_view(), {0, 1}, {1, 1}).empty(),
                "check_move 接受降级选中的棋子");
     }
 
@@ -437,21 +474,22 @@ int main() {
         core::GameState state = base_state(core::Side::Red, 1);
         put(state, {0, 0}, core::Side::Red, 1);
         put(state, {4, 4}, core::Side::Blue, 1);
-        expect(core::rules::check_winner(state) == core::Side::None, "棋子不在目标角不算胜");
+        expect(core::rules::check_winner(state.board) == core::Side::None, "棋子不在目标角不算胜");
         put(state, {4, 4}, core::Side::Red, 1);
         put(state, {0, 4}, core::Side::Blue, 2);
-        expect(core::rules::check_winner(state) == core::Side::Red, "红方占据 (4,4) 判胜");
+        expect(core::rules::check_winner(state.board) == core::Side::Red, "红方占据 (4,4) 判胜");
     }
     {
         // 双方都被吃光只可能来自手工构造；这种局面没有胜者。
         core::GameState state = base_state(core::Side::Red, 1);
-        expect(core::rules::check_winner(state) == core::Side::None, "双方都没有棋子时无胜者");
+        expect(core::rules::check_winner(state.board) == core::Side::None,
+               "双方都没有棋子时无胜者");
     }
     {
         core::GameState state = base_state(core::Side::Blue, 1);
         put(state, {0, 0}, core::Side::Blue, 1);
         put(state, {0, 4}, core::Side::Red, 1);
-        expect(core::rules::check_winner(state) == core::Side::Blue, "蓝方占据 (0,0) 判胜");
+        expect(core::rules::check_winner(state.board) == core::Side::Blue, "蓝方占据 (0,0) 判胜");
     }
 
     // 12. 未分胜负的结算：换手、回到掷骰、清空本回合骰子。

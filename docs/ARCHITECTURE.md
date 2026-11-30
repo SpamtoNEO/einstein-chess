@@ -98,15 +98,15 @@ AI 回合：
 
 ## 5. 着法生成与结算各只有一份实现
 
-`core::rules::collect_legal_moves(const GameState&)` 按固定顺序生成当前回合的全部合法着法，
-返回固定容量的 `LegalMoveList`。顺序是调用契约：先按 `selectable_ids_for` 的编号顺序，再按
-`find_piece` 的位置，最后按红/蓝方向表。AI 的固定种子复现依赖它，见
-[规则与约束](RULES.md)。
+`core::rules::collect_legal_moves(const rules::RulesView&)` 按固定顺序生成当前回合的全部合法着法，
+返回固定容量的 `LegalMoveList`。`RulesView` 只含棋盘、行棋方与骰点，不包含阶段、胜者或布阵
+标志；顺序是调用契约：先按 `selectable_ids_for` 的编号顺序，再按 `find_piece` 的位置，最后按
+红/蓝方向表。AI 的固定种子复现依赖它，见 [规则与约束](RULES.md)。
 
 “落子 → 判胜 → 换手 → 清骰”的结算过程只在 `src/core/game.cpp` 的匿名
 `settle_after_move()` 中维护一份。公共入口 `core::apply_move_and_settle(const GameState&, Pos, Pos)`
 先调用校验版 `rules::apply_move`；AI 热路径在已经由 `collect_legal_moves` 生成着法后调用
-`rules::detail::apply_legal_move_and_settle`，跳过重复校验，但结算仍走同一函数。这样
+`core::detail::apply_legal_move_and_settle`，跳过重复校验，但结算仍走同一函数。这样
 GUI、CLI、Botzone 与搜索不会各自维护一套“走完子之后怎么变”的逻辑。胜负条件与优先级见
 [棋盘规则](RULES.md) 第 6 节。
 

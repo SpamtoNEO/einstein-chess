@@ -287,7 +287,8 @@ void generate_samples(const Options& options, std::vector<Sample>& train,
             const core::GameState state = game.get_state();
             game_samples.push_back({state, 0.5});
 
-            const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state);
+            const core::rules::LegalMoveList moves =
+                core::rules::collect_legal_moves(state.rules_view());
             if (moves.empty()) {
                 break;
             }

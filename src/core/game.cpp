@@ -10,6 +10,8 @@
 #include <utility>
 
 #include "board.h"
+#include "dice.h"
+#include "game_detail.h"
 #include "game_state.h"
 #include "rules.h"
 #include "rules_detail.h"
@@ -23,7 +25,7 @@ namespace {
 /// @brief 在已经落子的副本上完成判胜、换手与清骰。
 /// @note 结算顺序只在这里维护一份；校验版与 AI 热路径都调用它。
 GameState settle_after_move(GameState next) {
-    next.winner = rules::check_winner(next);
+    next.winner = rules::check_winner(next.board);
     if (next.winner == Side::None) {
         if (next.current_side == Side::Red) {
             next.current_side = Side::Blue;
@@ -119,13 +121,15 @@ void Game::roll_dice() {
 GameState apply_move_and_settle(const GameState& state, Pos from, Pos to) {
     // 非法走法在这里抛出，state 不受影响（apply_move 先校验后修改）。
     GameState next = state;
-    rules::apply_move(next, from, to);
+    const rules::RulesView view{next.board, state.current_side, state.current_dice};
+    rules::apply_move(next.board, view, {from, to});
     return settle_after_move(std::move(next));
 }
 
-GameState rules::detail::apply_legal_move_and_settle(const GameState& state, const Move& move) {
+GameState detail::apply_legal_move_and_settle(const GameState& state, const Move& move) {
     GameState next = state;
-    rules::detail::apply_legal_move(next, move);
+    const rules::RulesView view{next.board, state.current_side, state.current_dice};
+    rules::detail::apply_legal_move(next.board, view, move);
     return settle_after_move(std::move(next));
 }
 

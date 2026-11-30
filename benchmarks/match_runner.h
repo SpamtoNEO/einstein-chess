@@ -210,7 +210,7 @@ struct MatchResult {
 
             core::rules::LegalMoveList moves;
             try {
-                moves = core::rules::collect_legal_moves(game.get_state());
+                moves = core::rules::collect_legal_moves(game.get_state().rules_view());
             } catch (const std::exception& exception) {
                 aborted = true;
                 error = std::string("枚举合法着法失败: ") + exception.what();

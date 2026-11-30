@@ -170,7 +170,7 @@ std::vector<StateIssue> validate_state(const GameState& state) {
         if (red_count == 0 && blue_count == 0) {
             add_issue(issues, "board", "终局不能双方都没有棋子");
         }
-        const Side actual = rules::check_winner(state);
+        const Side actual = rules::check_winner(state.board);
         if (is_playable_side(state.winner) && actual != state.winner) {
             add_issue(issues, "winner", "记录的胜者与棋盘上的胜负条件不一致");
         }
@@ -178,7 +178,7 @@ std::vector<StateIssue> validate_state(const GameState& state) {
         if (red_count == 0 || blue_count == 0) {
             add_issue(issues, "board", "非终局阶段双方都必须至少有一枚棋子");
         }
-        const Side actual = rules::check_winner(state);
+        const Side actual = rules::check_winner(state.board);
         if (actual != Side::None) {
             add_issue(issues, "winner", "棋盘已经满足胜利条件，但阶段不是 GameOver");
         }

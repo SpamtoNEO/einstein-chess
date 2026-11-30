@@ -49,16 +49,16 @@ bool is_forward_step(Side side, int dx, int dy) noexcept {
 
 }  // namespace
 
-std::vector<int> get_selectable_ids(const GameState& state) {
+std::vector<int> get_selectable_ids(const RulesView& view) {
     // 还没掷骰就没有可动棋子；返回空集合即可，调用方无需特判。
-    if (!state.current_dice) {
+    if (!view.dice) {
         return {};
     }
-    const int dice = *state.current_dice;
-    const Side side = state.current_side;
+    const int dice = *view.dice;
+    const Side side = view.side;
 
     const auto ids =
-        selectable_ids_for(dice, [&](int id) { return state.board.has_piece(side, id); });
+        selectable_ids_for(dice, [&](int id) { return view.board.has_piece(side, id); });
     std::vector<int> result;
     for (int id : ids) {
         if (id != -1) {
@@ -68,19 +68,19 @@ std::vector<int> get_selectable_ids(const GameState& state) {
     return result;
 }
 
-std::string check_move(const GameState& state, Pos from, Pos to) {
+std::string check_move(const RulesView& view, Pos from, Pos to) {
     // 检查顺序刻意从"最基础的事实"到"最具体的规则"，保证错误文案尽量准确：
     // 越界 → 起点归属 → 是否可选 → 方向。
-    if (!state.board.is_in_bounds(from) || !state.board.is_in_bounds(to)) {
+    if (!view.board.is_in_bounds(from) || !view.board.is_in_bounds(to)) {
         return "坐标超出棋盘范围";
     }
 
-    const Piece& piece = state.board.at(from);
-    if (piece.side != state.current_side) {
+    const Piece& piece = view.board.at(from);
+    if (piece.side != view.side) {
         return "起点不是己方棋子";
     }
 
-    auto selectable = get_selectable_ids(state);
+    auto selectable = get_selectable_ids(view);
     bool is_selected = false;
     for (int id : selectable) {
         if (id == piece.id) {
@@ -96,8 +96,8 @@ std::string check_move(const GameState& state, Pos from, Pos to) {
     int dy = static_cast<int>(to.y) - static_cast<int>(from.y);
 
     // 每步只能走一格，且方向必须朝向对方半场；dx/dy 同时为 0 也会被这里拒绝。
-    if (!is_forward_step(state.current_side, dx, dy)) {
-        if (state.current_side == Side::Red) {
+    if (!is_forward_step(view.side, dx, dy)) {
+        if (view.side == Side::Red) {
             return "红方只能向下、向右、向右下移动";
         }
         return "蓝方只能向上、向左、向左上移动";
@@ -113,20 +113,20 @@ void LegalMoveList::push(const Move& move) noexcept {
     ++count_;
 }
 
-LegalMoveList collect_legal_moves(const GameState& state) {
+LegalMoveList collect_legal_moves(const RulesView& view) {
     LegalMoveList moves;
-    const auto* steps = steps_for(state.current_side);
-    if (steps == nullptr || !state.current_dice) {
+    const auto* steps = steps_for(view.side);
+    if (steps == nullptr || !view.dice) {
         return moves;
     }
 
-    const auto ids = selectable_ids_for(
-        *state.current_dice, [&](int id) { return state.board.has_piece(state.current_side, id); });
+    const auto ids =
+        selectable_ids_for(*view.dice, [&](int id) { return view.board.has_piece(view.side, id); });
     for (int id : ids) {
         if (id == -1) {
             continue;
         }
-        const auto from = state.board.find_piece(state.current_side, id);
+        const auto from = view.board.find_piece(view.side, id);
         if (!from) {
             continue;
         }
@@ -134,7 +134,7 @@ LegalMoveList collect_legal_moves(const GameState& state) {
             const int nx = static_cast<int>(from->x) + step.first;
             const int ny = static_cast<int>(from->y) + step.second;
             const Pos to{static_cast<std::size_t>(nx), static_cast<std::size_t>(ny)};
-            if (!state.board.is_in_bounds(to)) {
+            if (!view.board.is_in_bounds(to)) {
                 continue;
             }
             moves.push({*from, to});
@@ -143,47 +143,52 @@ LegalMoveList collect_legal_moves(const GameState& state) {
     return moves;
 }
 
-void apply_move(GameState& state, Pos from, Pos to) {
+void apply_move(Board& board, const RulesView& view, const Move& move) {
     // 再次校验而不是信任调用方：apply_move 是 public 接口，越界访问会直接崩。
-    std::string err = check_move(state, from, to);
+    assert(&view.board == &board);
+    std::string err = check_move(view, move.from, move.to);
     if (!err.empty()) {
         throw std::invalid_argument(err);
     }
 
-    state.board.at(to) = state.board.at(from);
-    state.board.at(from) = {Side::None, 0};
+    detail::apply_legal_move(board, view, move);
 }
 
 namespace detail {
 
-void apply_legal_move(GameState& state, const Move& move) {
-    assert(state.current_dice.has_value());
-    assert(state.board.is_in_bounds(move.from));
-    assert(state.board.is_in_bounds(move.to));
+void apply_legal_move(Board& board, const RulesView& view, const Move& move) {
+    assert(&view.board == &board);
+    assert(view.dice.has_value());
+    assert(board.is_in_bounds(move.from));
+    assert(board.is_in_bounds(move.to));
 
-    const Piece piece = state.board.at(move.from);
-    assert(piece.side == state.current_side);
+    const Piece piece = board.at(move.from);
+    assert(piece.side == view.side);
 
-    const auto ids = selectable_ids_for(
-        *state.current_dice, [&](int id) { return state.board.has_piece(state.current_side, id); });
-    assert(ids[0] == piece.id || ids[1] == piece.id);
+    const auto ids =
+        selectable_ids_for(*view.dice, [&](int id) { return board.has_piece(view.side, id); });
+    bool selected = false;
+    for (int id : ids) {
+        selected = selected || id == piece.id;
+    }
+    assert(selected);
 
     const int dx = static_cast<int>(move.to.x) - static_cast<int>(move.from.x);
     const int dy = static_cast<int>(move.to.y) - static_cast<int>(move.from.y);
-    assert(is_forward_step(state.current_side, dx, dy));
+    assert(is_forward_step(view.side, dx, dy));
 
-    state.board.at(move.to) = piece;
-    state.board.at(move.from) = {Side::None, 0};
+    board.at(move.to) = piece;
+    board.at(move.from) = {Side::None, 0};
 }
 
 }  // namespace detail
 
-Side check_winner(const GameState& state) {
+Side check_winner(const Board& board) {
     // 先判"全灭"：允许吃己方的子，因此一方可能主动把自己吃光而判负。
     // 双方同时为 0 只可能来自手工构造的局面（走一步必有一枚棋子落格），
     // 这种局面没有胜者，返回 None 比按对称顺序判蓝方胜更说得通。
-    const int red_count = state.board.count_pieces(Side::Red);
-    const int blue_count = state.board.count_pieces(Side::Blue);
+    const int red_count = board.count_pieces(Side::Red);
+    const int blue_count = board.count_pieces(Side::Blue);
     if (red_count == 0 && blue_count == 0) {
         return Side::None;
     }
@@ -195,10 +200,10 @@ Side check_winner(const GameState& state) {
     }
 
     // 再判"抵达对方角"：红方目标 (4,4)，蓝方目标 (0,0)。
-    if (state.board.at({Board::kSize - 1, Board::kSize - 1}).side == Side::Red) {
+    if (board.at({Board::kSize - 1, Board::kSize - 1}).side == Side::Red) {
         return Side::Red;
     }
-    if (state.board.at({0, 0}).side == Side::Blue) {
+    if (board.at({0, 0}).side == Side::Blue) {
         return Side::Blue;
     }
 

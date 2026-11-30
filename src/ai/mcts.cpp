@@ -17,10 +17,11 @@
 #include <vector>
 
 #include "ai_internal.h"
+#include "core/dice.h"
 #include "core/game.h"
+#include "core/game_detail.h"
 #include "core/game_state.h"
 #include "core/rules.h"
-#include "core/rules_detail.h"
 #include "core/types.h"
 #include "expectiminimax.h"
 #include "ntuple.h"
@@ -94,7 +95,7 @@ void expand_decision(MctsTree& tree, int index, core::Side root, const NtupleWei
     node.expanded = true;
 
     const core::GameState parent = node.state;
-    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(parent);
+    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(parent.rules_view());
     if (moves.empty()) {
         return;
     }
@@ -105,7 +106,7 @@ void expand_decision(MctsTree& tree, int index, core::Side root, const NtupleWei
     priors.reserve(moves.size());
     double prior_sum = 0.0;
     for (const core::Move& move : moves) {
-        children.push_back(core::rules::detail::apply_legal_move_and_settle(parent, move));
+        children.push_back(core::detail::apply_legal_move_and_settle(parent, move));
         // evaluate() 返回根方视角；PUCT 的先验要按“当前选子方”的胜率归一化。
         double prior = std::clamp(position_value(children.back(), root, ntuple), 0.0, 1.0);
         if (node.state.current_side != root) {
@@ -232,7 +233,7 @@ double evaluate_leaf(const core::GameState& state, core::Side root, int depth,
 
 core::Move choose_mcts(const core::GameState& state, const MctsConfig& config,
                        const NtupleWeights* ntuple) {
-    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state);
+    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
     if (moves.empty()) {
         throw std::invalid_argument("局面没有合法着法可走");
     }
@@ -243,7 +244,7 @@ core::Move choose_mcts(const core::GameState& state, const MctsConfig& config,
     const core::Side root = state.current_side;
     // 根节点先做一次战术短路：立即获胜（进角或吃光）不交给概率搜索决定。
     for (const core::Move& move : moves) {
-        const core::GameState child = core::rules::detail::apply_legal_move_and_settle(state, move);
+        const core::GameState child = core::detail::apply_legal_move_and_settle(state, move);
         if (child.winner == root) {
             return move;
         }

@@ -22,10 +22,11 @@
 
 #include "ai_internal.h"
 #include "core/board.h"
+#include "core/dice.h"
 #include "core/game.h"
+#include "core/game_detail.h"
 #include "core/game_state.h"
 #include "core/rules.h"
-#include "core/rules_detail.h"
 #include "core/types.h"
 #include "ntuple.h"
 #include "race_eval.h"
@@ -175,15 +176,15 @@ void build_graph(const core::GameState& root, std::size_t budget, const NtupleWe
 
         nodes[static_cast<std::size_t>(node_index)].expanded = true;
         const core::GameState state = nodes[static_cast<std::size_t>(node_index)].state;
-        const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state);
+        const core::rules::LegalMoveList moves =
+            core::rules::collect_legal_moves(state.rules_view());
         std::vector<MoveEdge> edges;
         edges.reserve(moves.size());
 
         for (const core::Move& move : moves) {
             MoveEdge edge;
             edge.move = move;
-            const core::GameState child =
-                core::rules::detail::apply_legal_move_and_settle(state, move);
+            const core::GameState child = core::detail::apply_legal_move_and_settle(state, move);
             if (child.winner != core::Side::None) {
                 // 终局没有下一个行棋方；对手胜率取 0（当前方赢）或 1（当前方输）。
                 const double opponent_win = child.winner == state.current_side ? 0.0 : 1.0;
@@ -267,7 +268,7 @@ double move_value(const GraphNode& node, const MoveEdge& edge, std::vector<Graph
 
 core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
                         const NtupleWeights* ntuple) {
-    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state);
+    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
     if (moves.empty()) {
         throw std::invalid_argument("局面没有合法着法可走");
     }
