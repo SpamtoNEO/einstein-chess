@@ -76,7 +76,7 @@ struct MctsConfig {
 /// 预算按节点数而不是墙钟，保证同一种子与配置下复现。
 struct GraphConfig {
     /// 图节点上限（含根）；达到后新子节点直接按静态评估截断。
-    int max_nodes = 100000;
+    int max_nodes = 50000;
 };
 
 /// @brief 一次决策的完整配置：搜索算法、评估函数与各自参数。
