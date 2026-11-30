@@ -362,6 +362,17 @@ int main() {
         expect(core::rules::check_move(ntuple_state, first.from, first.to).empty(),
                "n-tuple 档着法合法");
 
+        ai::SearchNtupleConfig search_ntuple;
+        search_ntuple.weights_path = kNtuplePath;
+        search_ntuple.search.max_depth = 2;
+        ai::set_random_seed(2026);
+        const core::Move search_first = ai::decide_move(ntuple_state, search_ntuple);
+        ai::set_random_seed(2026);
+        const core::Move search_second = ai::decide_move(ntuple_state, search_ntuple);
+        expect(search_first == search_second, "期望搜索 + n-tuple 固定种子复现同一着法");
+        expect(core::rules::check_move(ntuple_state, search_first.from, search_first.to).empty(),
+               "期望搜索 + n-tuple 着法合法");
+
         // 损坏/缺失的权重文件必须抛出可诊断异常，而不是返回半初始化权重。
         const std::vector<std::uint8_t> valid_bytes = read_bytes(kNtuplePath);
         std::vector<std::uint8_t> corrupt = valid_bytes;

@@ -186,6 +186,14 @@ core::Move decide_move(const core::GameState& state, const SearchConfig& config)
     return detail::choose_expectiminimax(state, config.max_depth);
 }
 
+core::Move decide_move(const core::GameState& state, const SearchNtupleConfig& config) {
+    require_thinking_phase(state);
+    const std::string path =
+        config.weights_path.empty() ? detail::default_ntuple_weights_path() : config.weights_path;
+    const detail::NtupleWeights weights = detail::NtupleWeights::load(path);
+    return detail::choose_expectiminimax(state, config.search.max_depth, &weights);
+}
+
 core::Move decide_move(const core::GameState& state, const MctsConfig& config) {
     require_thinking_phase(state);
     return detail::choose_mcts(state, config);

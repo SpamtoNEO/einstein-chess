@@ -1,19 +1,22 @@
 /// @file benchmarks/match_runner.h
-/// @brief 两档 AI 的配对自对弈执行器：固定种子、交换红蓝、记录每局结果。
+/// @brief 两方 AI 的配对自对弈执行器：固定种子、交换红蓝、记录每局结果。
 ///
 /// 职责：只跑一批对局并记录结果，不打印、不做统计推断、不读写存档。
 /// 对局推进：复用 core::Game 的布阵、掷骰、走子结算与阶段校验，不复制状态机。
 /// 线程：内部调用 ai::set_random_seed，使用进程级全局随机源，同一进程内不能并发调用。
-/// 默认：期望搜索对期望搜索、200 局、8 个内置布阵、配对并交换红蓝、每组重新播种。
-/// 前置：布局必须是 1~6 的排列；run_match 在开赛前统一校验。
+/// 默认：期望搜索（竞速表）对期望搜索（竞速表）、200 局、8
+/// 个内置布阵、配对并交换红蓝、每组重新播种。 前置：布局必须是 1~6 的排列；run_match
+/// 在开赛前统一校验。
 
 #pragma once
 
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -62,6 +65,134 @@ enum class SeedPolicy {
     PerGame,  ///< 每个配对组重新播种，单局结果不依赖批次内的先后顺序。
 };
 
+/// @brief 匹配赛的一轴：搜索算法。
+enum class SearchKind {
+    Random,          ///< 均匀随机走子，仅作为基线。
+    Expectiminimax,  ///< 固定深度的期望搜索。
+    Mcts,            ///< 带机会节点的蒙特卡洛树搜索。
+};
+
+/// @brief 匹配赛的另一轴：叶节点评估函数。
+enum class EvalKind {
+    Race,    ///< 手写竞速表。
+    Ntuple,  ///< 离线训练的 n-tuple 价值网络。
+};
+
+/// @brief 全部搜索算法，供命令行生成候选列表。
+inline constexpr std::array kSearchKinds = {SearchKind::Random, SearchKind::Expectiminimax,
+                                            SearchKind::Mcts};
+
+/// @brief 全部评估函数，供命令行生成候选列表。
+inline constexpr std::array kEvalKinds = {EvalKind::Race, EvalKind::Ntuple};
+
+/// @brief 一方的搜索 + 评估组合。
+struct PlayerSpec {
+    SearchKind search = SearchKind::Expectiminimax;  ///< 搜索算法
+    EvalKind eval = EvalKind::Race;                  ///< 叶节点评估
+    std::string weights_path;                        ///< n-tuple 权重路径；空表示默认路径
+};
+
+/// @brief 判断搜索算法枚举值是否合法。
+[[nodiscard]] constexpr bool is_valid_search_kind(SearchKind kind) noexcept {
+    return kind == SearchKind::Random || kind == SearchKind::Expectiminimax ||
+           kind == SearchKind::Mcts;
+}
+
+/// @brief 判断评估函数枚举值是否合法。
+[[nodiscard]] constexpr bool is_valid_eval_kind(EvalKind kind) noexcept {
+    return kind == EvalKind::Race || kind == EvalKind::Ntuple;
+}
+
+/// @brief 判断一方组合是否可执行；随机档没有叶节点评估，只能配竞速表占位。
+[[nodiscard]] constexpr bool is_valid_player(const PlayerSpec& spec) noexcept {
+    if (!is_valid_search_kind(spec.search) || !is_valid_eval_kind(spec.eval)) {
+        return false;
+    }
+    return spec.search != SearchKind::Random || spec.eval == EvalKind::Race;
+}
+
+/// @brief 搜索算法的稳定小写标记。
+[[nodiscard]] inline std::string_view search_token(SearchKind kind) noexcept {
+    switch (kind) {
+        case SearchKind::Random:
+            return "random";
+        case SearchKind::Expectiminimax:
+            return "expectiminimax";
+        case SearchKind::Mcts:
+            return "mcts";
+    }
+    return {};
+}
+
+/// @brief 评估函数的稳定小写标记。
+[[nodiscard]] inline std::string_view eval_token(EvalKind kind) noexcept {
+    switch (kind) {
+        case EvalKind::Race:
+            return "race";
+        case EvalKind::Ntuple:
+            return "ntuple";
+    }
+    return {};
+}
+
+/// @brief 大小写不敏感地比较两个 ASCII 标记。
+[[nodiscard]] inline bool token_equals(std::string_view lhs, std::string_view rhs) noexcept {
+    if (lhs.size() != rhs.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < lhs.size(); ++i) {
+        if (std::tolower(static_cast<unsigned char>(lhs[i])) !=
+            std::tolower(static_cast<unsigned char>(rhs[i]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// @brief 解析搜索算法标记；无法识别时返回空。
+[[nodiscard]] inline std::optional<SearchKind> parse_search_kind(std::string_view token) {
+    if (token_equals(token, search_token(SearchKind::Random))) {
+        return SearchKind::Random;
+    }
+    if (token_equals(token, search_token(SearchKind::Expectiminimax))) {
+        return SearchKind::Expectiminimax;
+    }
+    if (token_equals(token, search_token(SearchKind::Mcts))) {
+        return SearchKind::Mcts;
+    }
+    return std::nullopt;
+}
+
+/// @brief 解析评估函数标记；无法识别时返回空。
+[[nodiscard]] inline std::optional<EvalKind> parse_eval_kind(std::string_view token) {
+    if (token_equals(token, eval_token(EvalKind::Race))) {
+        return EvalKind::Race;
+    }
+    if (token_equals(token, eval_token(EvalKind::Ntuple))) {
+        return EvalKind::Ntuple;
+    }
+    return std::nullopt;
+}
+
+/// @brief 组合的展示名，用于摘要与报告。
+[[nodiscard]] inline std::string player_name(const PlayerSpec& spec) {
+    std::string name;
+    switch (spec.search) {
+        case SearchKind::Random:
+            return "随机";
+        case SearchKind::Expectiminimax:
+            name = "期望搜索";
+            break;
+        case SearchKind::Mcts:
+            name = "蒙特卡洛树搜索";
+            break;
+    }
+    if (spec.eval == EvalKind::Ntuple) {
+        name += " + n-tuple";
+    }
+    return name;
+}
+
 /// @brief 一局对局的结果与复现信息。
 struct GameRecord {
     int index = 0;                         ///< 批次内局号，从 0 开始
@@ -79,8 +210,8 @@ struct GameRecord {
 
 /// @brief 一批对局的配置；默认值与 einstein_match 命令行保持一致。
 struct MatchConfig {
-    ai::Level a = ai::Level::Search;         ///< A 方档位
-    ai::Level b = ai::Level::Search;         ///< B 方档位
+    PlayerSpec a;                            ///< A 方搜索 + 评估组合
+    PlayerSpec b;                            ///< B 方搜索 + 评估组合
     int games = kDefaultGames;               ///< 总局数；paired 为 true 时必须是偶数
     std::uint32_t ai_seed = kDefaultSeed;    ///< AI 随机源的基准种子
     std::uint32_t dice_seed = kDefaultSeed;  ///< 骰子随机源的基准种子
@@ -126,10 +257,35 @@ struct MatchResult {
     return "none";
 }
 
+/// @brief 按一方的搜索 + 评估组合选择一步走法。
+/// @throws std::invalid_argument 组合非法或局面没有合法着法
+/// @throws std::runtime_error n-tuple 权重缺失、格式不符或校验失败
+[[nodiscard]] inline core::Move decide_for(const core::GameState& state, const PlayerSpec& spec) {
+    switch (spec.search) {
+        case SearchKind::Random:
+            return ai::decide_move(state, ai::Level::Random);
+        case SearchKind::Expectiminimax:
+            if (spec.eval == EvalKind::Ntuple) {
+                ai::SearchNtupleConfig config;
+                config.weights_path = spec.weights_path;
+                return ai::decide_move(state, config);
+            }
+            return ai::decide_move(state, ai::SearchConfig{});
+        case SearchKind::Mcts:
+            if (spec.eval == EvalKind::Ntuple) {
+                ai::NtupleConfig config;
+                config.weights_path = spec.weights_path;
+                return ai::decide_move(state, config);
+            }
+            return ai::decide_move(state, ai::MctsConfig{});
+    }
+    throw std::invalid_argument("AI 搜索算法非法");
+}
+
 /// @brief 按配置跑完一批对局。
 /// @param config 批次配置
 /// @return 汇总与逐局记录
-/// @throws std::invalid_argument 局数或手数上限非正、档位非法、布阵为空或不是排列，
+/// @throws std::invalid_argument 局数或手数上限非正、搜索/评估组合非法、布阵为空或不是排列，
 ///         以及 paired 为 true 时局数为奇数
 /// @note 调用方负责打印与统计推断；本函数不写文件、不读存档。
 [[nodiscard]] inline MatchResult run_match(const MatchConfig& config) {
@@ -139,8 +295,8 @@ struct MatchResult {
     if (config.max_plies <= 0) {
         throw std::invalid_argument("单局手数上限必须大于 0");
     }
-    if (!ai::is_valid_level(config.a) || !ai::is_valid_level(config.b)) {
-        throw std::invalid_argument("AI 档位非法");
+    if (!is_valid_player(config.a) || !is_valid_player(config.b)) {
+        throw std::invalid_argument("AI 搜索/评估组合非法");
     }
     if (config.layouts.empty()) {
         throw std::invalid_argument("至少需要一个布阵");
@@ -223,8 +379,8 @@ struct MatchResult {
 
             try {
                 const core::GameState& thinking = game.get_state();
-                const ai::Level level = (thinking.current_side == a_side) ? config.a : config.b;
-                const core::Move move = ai::decide_move(thinking, level);
+                const PlayerSpec& spec = (thinking.current_side == a_side) ? config.a : config.b;
+                const core::Move move = decide_for(thinking, spec);
                 game.make_move(move.from, move.to);
                 ++plies;
             } catch (const std::exception& exception) {

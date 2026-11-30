@@ -126,6 +126,17 @@ struct NtupleConfig {
     MctsConfig mcts{};
 };
 
+/// @brief 期望搜索 + n-tuple 叶节点评估的配置。
+///
+/// 与 `NtupleConfig` 的区别是搜索形态：本配置沿用 `Search` 的固定深度
+/// Expectiminimax，叶节点使用 n-tuple 价值网络，用于单独比较评估函数。
+struct SearchNtupleConfig {
+    /// 期望搜索参数，默认与 `Search` 档一致。
+    SearchConfig search{};
+    /// 权重文件路径；为空时按默认搜索路径找 `data/ntuple_einstein_v1.bin`。
+    std::string weights_path;
+};
+
 /// 随机生成 1~6 的一个排列，作为某一方的布阵方案。
 /// 返回值语义与 core::Board::setup_custom 的 layout 参数一致：
 /// 下标 i 对应己方第 i 个初始格（红方自左上、蓝方自右下按固定顺序排列）。
@@ -162,6 +173,17 @@ void set_random_seed(unsigned int seed);
 /// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）
 /// @note 本重载隐含 `Level::Search`；需要随机档或 Mcts 档时请显式传 `Level`。
 [[nodiscard]] core::Move decide_move(const core::GameState& state, const SearchConfig& config);
+
+/// @brief 使用期望搜索 + n-tuple 叶节点评估选择一步走法。
+/// @param state 当前对局状态，只读
+/// @param config 搜索深度与权重文件路径
+/// @return 一步合法走法
+/// @throws std::invalid_argument phase 不是 `Player1Thinking` / `Player2Thinking`
+/// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）
+/// @throws std::runtime_error 权重文件缺失、格式不符或校验失败
+/// @note 搜索结构与 `Search` 档一致，只替换叶节点估值；权重每步重新加载。
+[[nodiscard]] core::Move decide_move(const core::GameState& state,
+                                     const SearchNtupleConfig& config);
 
 /// @brief 使用蒙特卡洛树搜索 + 自定义配置选择一步走法。
 /// @param state 当前对局状态，只读

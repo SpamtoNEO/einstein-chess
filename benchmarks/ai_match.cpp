@@ -1,5 +1,5 @@
 /// @file benchmarks/ai_match.cpp
-/// @brief 两档 AI 的棋力匹配赛命令行入口：配对红蓝、固定种子、输出胜率与置信区间。
+/// @brief 两方 AI 的棋力匹配赛命令行入口：配对红蓝、固定种子、输出胜率与置信区间。
 ///
 /// 本目标只做同一次构建内的相对棋力测量，不读取存档、不启动 GUI、不写数据库。
 /// 统计口径与协议见 docs/MATCH.md。
@@ -20,6 +20,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 #include "ai/ai.h"
 #include "match_runner.h"
@@ -31,8 +32,8 @@ constexpr double kZ95 = 1.96;
 
 /// @brief 命令行选项；默认值直接复用匹配执行器的默认配置。
 struct Options {
-    ai::Level a = ai::kDefaultLevel;               ///< A 方档位
-    ai::Level b = ai::kDefaultLevel;               ///< B 方档位
+    benchmark::PlayerSpec a;                       ///< A 方搜索 + 评估组合
+    benchmark::PlayerSpec b;                       ///< B 方搜索 + 评估组合
     int games = benchmark::kDefaultGames;          ///< 总对局数
     std::uint32_t seed = benchmark::kDefaultSeed;  ///< 骰子与 AI 的基准种子
     int layout_count = static_cast<int>(benchmark::kDefaultLayouts.size());  ///< 内置布阵数
@@ -40,6 +41,21 @@ struct Options {
     std::string csv_path;  ///< 逐局 CSV 输出路径；空表示不写
     bool help = false;     ///< 是否只打印帮助
 };
+
+/// @brief 把旧档位映射成“搜索 + 评估”组合，保留 `--a/--b` 的兼容用法。
+[[nodiscard]] benchmark::PlayerSpec spec_from_level(ai::Level level) {
+    switch (level) {
+        case ai::Level::Random:
+            return {benchmark::SearchKind::Random, benchmark::EvalKind::Race, {}};
+        case ai::Level::Search:
+            return {benchmark::SearchKind::Expectiminimax, benchmark::EvalKind::Race, {}};
+        case ai::Level::Mcts:
+            return {benchmark::SearchKind::Mcts, benchmark::EvalKind::Race, {}};
+        case ai::Level::MctsNtuple:
+            return {benchmark::SearchKind::Mcts, benchmark::EvalKind::Ntuple, {}};
+    }
+    throw std::invalid_argument("未知的 AI 档位");
+}
 
 /// @brief 解析十进制整数；失败、越界或带多余字符时返回 false。
 [[nodiscard]] bool parse_int(std::string_view text, int& value) {
@@ -95,6 +111,62 @@ struct Options {
     return result;
 }
 
+/// @brief 把搜索算法 token 拼成帮助里的候选列表。
+[[nodiscard]] std::string search_tokens() {
+    std::string result;
+    for (const benchmark::SearchKind kind : benchmark::kSearchKinds) {
+        if (!result.empty()) {
+            result += '|';
+        }
+        result += benchmark::search_token(kind);
+    }
+    return result;
+}
+
+/// @brief 把评估函数 token 拼成帮助里的候选列表。
+[[nodiscard]] std::string eval_tokens() {
+    std::string result;
+    for (const benchmark::EvalKind kind : benchmark::kEvalKinds) {
+        if (!result.empty()) {
+            result += '|';
+        }
+        result += benchmark::eval_token(kind);
+    }
+    return result;
+}
+
+/// @brief 把搜索算法 token 与展示名拼成错误提示。
+[[nodiscard]] std::string search_choices() {
+    std::string result;
+    for (const benchmark::SearchKind kind : benchmark::kSearchKinds) {
+        if (!result.empty()) {
+            result += "、";
+        }
+        result += std::string(benchmark::search_token(kind));
+        if (kind == benchmark::SearchKind::Expectiminimax) {
+            result += "（期望搜索）";
+        } else if (kind == benchmark::SearchKind::Mcts) {
+            result += "（蒙特卡洛树搜索）";
+        } else {
+            result += "（随机）";
+        }
+    }
+    return result;
+}
+
+/// @brief 把评估函数 token 与展示名拼成错误提示。
+[[nodiscard]] std::string eval_choices() {
+    std::string result;
+    for (const benchmark::EvalKind kind : benchmark::kEvalKinds) {
+        if (!result.empty()) {
+            result += "、";
+        }
+        result += std::string(benchmark::eval_token(kind));
+        result += (kind == benchmark::EvalKind::Race) ? "（竞速表）" : "（n-tuple）";
+    }
+    return result;
+}
+
 /// @brief 解析无符号种子，支持十进制与 0x 前缀；负数与越界返回 false。
 [[nodiscard]] bool parse_seed(std::string_view text, std::uint32_t& value) {
     if (text.empty() || text.front() == '-') {
@@ -122,11 +194,16 @@ struct Options {
 /// @brief 打印命令行说明；默认值取自 Options，避免与执行器配置分叉。
 void print_usage(std::ostream& out) {
     const Options defaults;
-    const std::string tokens = level_tokens();
     out << "用法: einstein_match [选项]\n"
         << "\n"
-        << "  --a <" << tokens << ">   A 方档位（默认 " << ai::level_name(defaults.a) << "）\n"
-        << "  --b <" << tokens << ">   B 方档位（默认 " << ai::level_name(defaults.b) << "）\n"
+        << "  --a <" << level_tokens() << ">   A 方预设组合（兼容旧用法）\n"
+        << "  --b <" << level_tokens() << ">   B 方预设组合（兼容旧用法）\n"
+        << "  --search-a <" << search_tokens() << ">  A 方搜索算法\n"
+        << "  --search-b <" << search_tokens() << ">  B 方搜索算法\n"
+        << "  --eval-a <" << eval_tokens() << ">     A 方叶节点评估\n"
+        << "  --eval-b <" << eval_tokens() << ">     B 方叶节点评估\n"
+        << "  --weights-a <路径>    A 方 n-tuple 权重；省略用默认路径\n"
+        << "  --weights-b <路径>    B 方 n-tuple 权重；省略用默认路径\n"
         << "  --games <偶数>        总对局数（默认 " << defaults.games << "）\n"
         << "  --seed <整数>         骰子与 AI 的基准种子，支持 0x 前缀（默认 " << defaults.seed
         << "）\n"
@@ -136,6 +213,8 @@ void print_usage(std::ostream& out) {
         << "  --csv <路径>          把逐局结果写入 CSV\n"
         << "  --help                显示本说明\n"
         << "\n"
+        << "默认 A=" << benchmark::player_name(defaults.a)
+        << ", B=" << benchmark::player_name(defaults.b) << "。\n"
         << "同一配对组的两局共用骰序与布阵，并交换红蓝；A 方在偶数局执红。\n";
 }
 
@@ -159,9 +238,60 @@ void print_usage(std::ostream& out) {
                 return std::nullopt;
             }
             if (arg == "--a") {
-                options.a = *level;
+                options.a = spec_from_level(*level);
             } else {
-                options.b = *level;
+                options.b = spec_from_level(*level);
+            }
+            continue;
+        }
+        if (arg == "--search-a" || arg == "--search-b") {
+            if (i + 1 >= argc) {
+                error = std::string(arg) + " 缺少值";
+                return std::nullopt;
+            }
+            const auto kind = benchmark::parse_search_kind(argv[++i]);
+            if (!kind.has_value()) {
+                error = std::string(arg) + " 只接受 " + search_choices();
+                return std::nullopt;
+            }
+            if (arg == "--search-a") {
+                options.a.search = *kind;
+            } else {
+                options.b.search = *kind;
+            }
+            continue;
+        }
+        if (arg == "--eval-a" || arg == "--eval-b") {
+            if (i + 1 >= argc) {
+                error = std::string(arg) + " 缺少值";
+                return std::nullopt;
+            }
+            const auto kind = benchmark::parse_eval_kind(argv[++i]);
+            if (!kind.has_value()) {
+                error = std::string(arg) + " 只接受 " + eval_choices();
+                return std::nullopt;
+            }
+            if (arg == "--eval-a") {
+                options.a.eval = *kind;
+            } else {
+                options.b.eval = *kind;
+            }
+            continue;
+        }
+        if (arg == "--weights-a" || arg == "--weights-b") {
+            if (i + 1 >= argc) {
+                error = std::string(arg) + " 缺少值";
+                return std::nullopt;
+            }
+            std::string path = argv[++i];
+            if (path.empty()) {
+                error = std::string(arg) + " 需要一个文件路径";
+                return std::nullopt;
+            }
+            if (arg == "--weights-a") {
+                options.a.weights_path = std::move(path);
+            } else {
+                options.b.weights_path = std::move(path);
             }
             continue;
         }
@@ -238,6 +368,14 @@ void print_usage(std::ostream& out) {
         error = "未知参数: " + std::string(arg);
         return std::nullopt;
     }
+    if (!benchmark::is_valid_player(options.a)) {
+        error = "A 方组合非法：随机档只能使用竞速表评估";
+        return std::nullopt;
+    }
+    if (!benchmark::is_valid_player(options.b)) {
+        error = "B 方组合非法：随机档只能使用竞速表评估";
+        return std::nullopt;
+    }
     return options;
 }
 
@@ -300,8 +438,8 @@ struct Interval {
 /// @brief 打印批次汇总；有效对局为 0 时不计算比例。
 void print_summary(const benchmark::MatchConfig& config, const benchmark::MatchResult& result) {
     const int valid = config.games - result.errors;
-    std::cout << "AI 匹配: A=" << ai::level_name(config.a) << ", B=" << ai::level_name(config.b)
-              << "\n";
+    std::cout << "AI 匹配: A=" << benchmark::player_name(config.a)
+              << ", B=" << benchmark::player_name(config.b) << "\n";
     std::cout << "局数=" << config.games << ", 种子=" << seed_text(config.ai_seed)
               << ", 布阵=" << config.layouts.size() << ", 手数上限=" << config.max_plies
               << ", 配对=" << (config.paired ? "是" : "否")

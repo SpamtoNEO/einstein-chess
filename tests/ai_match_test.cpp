@@ -1,7 +1,7 @@
 /// @file tests/ai_match_test.cpp
 /// @brief 棋力匹配执行器的配对、复现与参数校验。
 ///
-/// 这里只验证执行器契约，不评价两档棋力；棋力比较由 einstein_match 输出。
+/// 这里只验证执行器契约，不评价两方棋力；棋力比较由 einstein_match 输出。
 
 #include <cstddef>
 #include <stdexcept>
@@ -16,11 +16,11 @@ using test_support::expect;
 
 namespace {
 
-/// 4 局、2 个布阵、配对模式的基准配置；两档都用随机档，保证测试不依赖搜索耗时。
+/// 4 局、2 个布阵、配对模式的基准配置；两方都用随机档，保证测试不依赖搜索耗时。
 benchmark::MatchConfig make_config() {
     benchmark::MatchConfig config;
-    config.a = ai::Level::Random;
-    config.b = ai::Level::Random;
+    config.a = {benchmark::SearchKind::Random, benchmark::EvalKind::Race, {}};
+    config.b = {benchmark::SearchKind::Random, benchmark::EvalKind::Race, {}};
     config.games = 4;
     config.ai_seed = 123;
     config.dice_seed = 456;
@@ -106,8 +106,12 @@ int main() {
     expect_invalid(bad, "拒绝重复编号的布阵");
 
     bad = config;
-    bad.a = static_cast<ai::Level>(99);
-    expect_invalid(bad, "拒绝非法档位");
+    bad.a.search = static_cast<benchmark::SearchKind>(99);
+    expect_invalid(bad, "拒绝非法搜索算法");
+
+    bad = config;
+    bad.a = {benchmark::SearchKind::Random, benchmark::EvalKind::Ntuple, {}};
+    expect_invalid(bad, "拒绝随机档配 n-tuple 评估");
 
     return test_support::finish();
 }

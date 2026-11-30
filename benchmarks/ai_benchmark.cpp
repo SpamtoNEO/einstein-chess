@@ -159,8 +159,9 @@ LatencyStats measure_latency(const core::GameState& state, std::string_view name
 /// 期望搜索档与随机档的配对赛；红蓝各一半，骰子序列固定，AI 随机流从批次开始连续推进。
 benchmark::MatchResult run_self_play() {
     benchmark::MatchConfig config;
-    config.a = ai::Level::Search;
-    config.b = ai::Level::Random;
+    config.a =
+        benchmark::PlayerSpec{benchmark::SearchKind::Expectiminimax, benchmark::EvalKind::Race, {}};
+    config.b = benchmark::PlayerSpec{benchmark::SearchKind::Random, benchmark::EvalKind::Race, {}};
     config.games = kGameCount;
     config.ai_seed = kRandomSeed;
     config.dice_seed = 0xD1CE0000u;
