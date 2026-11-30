@@ -72,6 +72,20 @@ std::mt19937 make_engine(const core::GameState& state) {
 
 namespace {
 
+// 大小写不敏感地比较 ASCII 标记；调用方先保证长度相同。
+bool token_equals(std::string_view lhs, std::string_view rhs) {
+    if (lhs.size() != rhs.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < lhs.size(); ++i) {
+        if (std::tolower(static_cast<unsigned char>(lhs[i])) !=
+            std::tolower(static_cast<unsigned char>(rhs[i]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // 所有档位共用的前置检查：走子只在“某一方思考中”的阶段有语义，放在分发之前，
 // 保证切换档位不改变调用方看到的错误行为。
 void require_thinking_phase(const core::GameState& state) {
@@ -96,9 +110,9 @@ core::Move choose_random_move(const core::GameState& state) {
 }  // namespace
 
 std::string level_name(Level level) {
-    for (const LevelInfo& info : kLevelInfos) {
-        if (info.level == level) {
-            return std::string(info.name);
+    for (const LevelPreset& preset : kLevelPresets) {
+        if (preset.level == level) {
+            return std::string(preset.name);
         }
     }
     // 兜住通过 static_cast 传入的越界值，避免界面显示空串。
@@ -106,9 +120,9 @@ std::string level_name(Level level) {
 }
 
 std::string_view level_token(Level level) {
-    for (const LevelInfo& info : kLevelInfos) {
-        if (info.level == level) {
-            return info.token;
+    for (const LevelPreset& preset : kLevelPresets) {
+        if (preset.level == level) {
+            return preset.token;
         }
     }
     return {};
@@ -118,23 +132,96 @@ std::optional<Level> parse_level_token(std::string_view token) {
     if (token.empty()) {
         return std::nullopt;
     }
-    for (const LevelInfo& info : kLevelInfos) {
-        if (token.size() != info.token.size()) {
-            continue;
-        }
-        bool matches = true;
-        for (std::size_t i = 0; i < token.size(); ++i) {
-            const int folded = std::tolower(static_cast<unsigned char>(token[i]));
-            if (folded != static_cast<unsigned char>(info.token[i])) {
-                matches = false;
-                break;
-            }
-        }
-        if (matches) {
-            return info.level;
+    for (const LevelPreset& preset : kLevelPresets) {
+        if (token_equals(token, preset.token)) {
+            return preset.level;
         }
     }
     return std::nullopt;
+}
+
+std::string_view search_token(SearchKind search) {
+    switch (search) {
+        case SearchKind::Random:
+            return "random";
+        case SearchKind::Expectiminimax:
+            return "search";
+        case SearchKind::Mcts:
+            return "mcts";
+        default:
+            return {};
+    }
+}
+
+std::string_view eval_token(EvalKind eval) {
+    switch (eval) {
+        case EvalKind::Race:
+            return "race";
+        case EvalKind::Ntuple:
+            return "ntuple";
+        default:
+            return {};
+    }
+}
+
+std::optional<SearchKind> parse_search_token(std::string_view token) {
+    if (token.empty()) {
+        return std::nullopt;
+    }
+    if (token_equals(token, search_token(SearchKind::Random))) {
+        return SearchKind::Random;
+    }
+    if (token_equals(token, search_token(SearchKind::Expectiminimax))) {
+        return SearchKind::Expectiminimax;
+    }
+    if (token_equals(token, search_token(SearchKind::Mcts))) {
+        return SearchKind::Mcts;
+    }
+    return std::nullopt;
+}
+
+std::optional<EvalKind> parse_eval_token(std::string_view token) {
+    if (token.empty()) {
+        return std::nullopt;
+    }
+    if (token_equals(token, eval_token(EvalKind::Race))) {
+        return EvalKind::Race;
+    }
+    if (token_equals(token, eval_token(EvalKind::Ntuple))) {
+        return EvalKind::Ntuple;
+    }
+    return std::nullopt;
+}
+
+std::string player_name(const PlayerConfig& config) {
+    std::string name;
+    switch (config.search) {
+        case SearchKind::Random:
+            name = "随机";
+            break;
+        case SearchKind::Expectiminimax:
+            name = "期望搜索";
+            break;
+        case SearchKind::Mcts:
+            name = "蒙特卡洛树搜索";
+            break;
+        default:
+            name = "未知";
+            break;
+    }
+    if (config.eval == EvalKind::Ntuple) {
+        name += " + n-tuple";
+    }
+    return name;
+}
+
+const PlayerConfig* level_preset(Level level) noexcept {
+    for (const LevelPreset& preset : kLevelPresets) {
+        if (preset.level == level) {
+            return &preset.config;
+        }
+    }
+    return nullptr;
 }
 
 double estimate_win_rate(const core::GameState& state) {
@@ -157,54 +244,82 @@ std::array<int, core::Board::kChessCount> decide_layout() {
     return layout;
 }
 
-core::Move decide_move(const core::GameState& state, Level level) {
-    // 先统一校验阶段：各档位对“现在能不能走”的判定必须完全一致。
+core::Move decide_move(const core::GameState& state, const PlayerConfig& config) {
     require_thinking_phase(state);
+    if (!is_valid_player_config(config)) {
+        throw std::invalid_argument("不支持的 AI 搜索/评估组合");
+    }
 
-    switch (level) {
-        case Level::Random:
+    switch (config.search) {
+        case SearchKind::Random:
             return choose_random_move(state);
-        case Level::Search:
-            return detail::choose_expectiminimax(state, SearchConfig{}.max_depth);
-        case Level::Mcts:
-            return detail::choose_mcts(state, MctsConfig{});
-        case Level::MctsNtuple: {
-            // 每次决策重新读取，避免进程级缓存与“种子 + 局面”复现契约、热更新权重冲突；
-            // 约 0.9 MB 的文件在桌面环境是毫秒级开销。
-            const detail::NtupleWeights weights =
-                detail::NtupleWeights::load(detail::default_ntuple_weights_path());
-            return detail::choose_mcts(state, MctsConfig{}, &weights);
-        }
+        case SearchKind::Expectiminimax:
+            if (config.eval == EvalKind::Race) {
+                return detail::choose_expectiminimax(state, config.expectiminimax.max_depth);
+            } else {
+                const std::string path = config.weights_path.empty()
+                                             ? detail::default_ntuple_weights_path()
+                                             : std::string(config.weights_path);
+                const detail::NtupleWeights weights = detail::NtupleWeights::load(path);
+                return detail::choose_expectiminimax(state, config.expectiminimax.max_depth,
+                                                     &weights);
+            }
+        case SearchKind::Mcts:
+            if (config.eval == EvalKind::Race) {
+                return detail::choose_mcts(state, config.mcts);
+            } else {
+                const std::string path = config.weights_path.empty()
+                                             ? detail::default_ntuple_weights_path()
+                                             : std::string(config.weights_path);
+                const detail::NtupleWeights weights = detail::NtupleWeights::load(path);
+                return detail::choose_mcts(state, config.mcts, &weights);
+            }
         default:
-            // 枚举值由调用方 static_cast 伪造时显式报错，而不是静默降级到某个档位。
-            throw std::invalid_argument("未知的 AI 档位");
+            throw std::invalid_argument("未知的 AI 搜索算法");
     }
 }
 
+core::Move decide_move(const core::GameState& state, Level level) {
+    const PlayerConfig* config = level_preset(level);
+    if (config == nullptr) {
+        // 枚举值由调用方 static_cast 伪造时显式报错，而不是静默降级到某个档位。
+        throw std::invalid_argument("未知的 AI 档位");
+    }
+    return decide_move(state, *config);
+}
+
 core::Move decide_move(const core::GameState& state, const SearchConfig& config) {
-    require_thinking_phase(state);
-    return detail::choose_expectiminimax(state, config.max_depth);
+    PlayerConfig player;
+    player.search = SearchKind::Expectiminimax;
+    player.eval = EvalKind::Race;
+    player.expectiminimax = config;
+    return decide_move(state, player);
 }
 
 core::Move decide_move(const core::GameState& state, const SearchNtupleConfig& config) {
-    require_thinking_phase(state);
-    const std::string path =
-        config.weights_path.empty() ? detail::default_ntuple_weights_path() : config.weights_path;
-    const detail::NtupleWeights weights = detail::NtupleWeights::load(path);
-    return detail::choose_expectiminimax(state, config.search.max_depth, &weights);
+    PlayerConfig player;
+    player.search = SearchKind::Expectiminimax;
+    player.eval = EvalKind::Ntuple;
+    player.expectiminimax = config.search;
+    player.weights_path = config.weights_path;
+    return decide_move(state, player);
 }
 
 core::Move decide_move(const core::GameState& state, const MctsConfig& config) {
-    require_thinking_phase(state);
-    return detail::choose_mcts(state, config);
+    PlayerConfig player;
+    player.search = SearchKind::Mcts;
+    player.eval = EvalKind::Race;
+    player.mcts = config;
+    return decide_move(state, player);
 }
 
 core::Move decide_move(const core::GameState& state, const NtupleConfig& config) {
-    require_thinking_phase(state);
-    const std::string path =
-        config.weights_path.empty() ? detail::default_ntuple_weights_path() : config.weights_path;
-    const detail::NtupleWeights weights = detail::NtupleWeights::load(path);
-    return detail::choose_mcts(state, config.mcts, &weights);
+    PlayerConfig player;
+    player.search = SearchKind::Mcts;
+    player.eval = EvalKind::Ntuple;
+    player.mcts = config.mcts;
+    player.weights_path = config.weights_path;
+    return decide_move(state, player);
 }
 
 }  // namespace ai

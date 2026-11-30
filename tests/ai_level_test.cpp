@@ -105,6 +105,69 @@ int main() {
     expect(ai::level_name(static_cast<ai::Level>(99)) == "未知", "越界档位显示未知");
     expect(ai::level_token(static_cast<ai::Level>(99)).empty(), "越界档位没有 token");
 
+    // 1b. 预设、搜索/评估 token 与组合展示名必须互相对得上。
+    for (const ai::LevelPreset& preset : ai::kLevelPresets) {
+        expect(ai::is_valid_player_config(preset.config), "预设组合合法");
+        expect(ai::player_name(preset.config) == std::string(preset.name),
+               std::string("组合展示名与预设一致：") + std::string(preset.name));
+    }
+    expect(ai::parse_search_token("RANDOM") == ai::SearchKind::Random, "搜索 token 不区分大小写");
+    expect(ai::parse_search_token("search") == ai::SearchKind::Expectiminimax,
+           "search 解析为期望搜索");
+    expect(ai::parse_search_token("mcts") == ai::SearchKind::Mcts, "mcts 解析为 MCTS");
+    expect(ai::parse_eval_token("RACE") == ai::EvalKind::Race, "race 解析为竞速表");
+    expect(ai::parse_eval_token("ntuple") == ai::EvalKind::Ntuple, "ntuple 解析为 n-tuple");
+    expect(!ai::parse_search_token("").has_value(), "空搜索 token 被拒绝");
+    expect(!ai::parse_eval_token("unknown").has_value(), "未知评估 token 被拒绝");
+
+    // 1c. PlayerConfig 是统一入口：能表达随机、期望搜索、MCTS 的组合。
+    {
+        ai::set_random_seed(7);
+        const core::Move by_random = ai::decide_move(
+            state, ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Race, {}, {}, {}});
+        expect(is_legal(state, by_random), "PlayerConfig 随机档返回合法着法");
+
+        ai::SearchConfig search;
+        search.max_depth = 2;
+        const core::Move by_search = ai::decide_move(
+            state,
+            ai::PlayerConfig{ai::SearchKind::Expectiminimax, ai::EvalKind::Race, search, {}, {}});
+        expect(is_legal(state, by_search), "PlayerConfig 期望搜索返回合法着法");
+
+        ai::MctsConfig mcts;
+        mcts.playouts = 200;
+        mcts.leaf_search_depth = 1;
+        const core::Move by_mcts = ai::decide_move(
+            state, ai::PlayerConfig{ai::SearchKind::Mcts, ai::EvalKind::Race, {}, mcts, {}});
+        expect(is_legal(state, by_mcts), "PlayerConfig MCTS 返回合法着法");
+
+        ai::SearchConfig ntuple_search;
+        ntuple_search.max_depth = 2;
+        const core::Move by_search_ntuple =
+            ai::decide_move(state, ai::PlayerConfig{ai::SearchKind::Expectiminimax,
+                                                    ai::EvalKind::Ntuple,
+                                                    ntuple_search,
+                                                    {},
+                                                    kNtuplePath});
+        expect(is_legal(state, by_search_ntuple), "PlayerConfig 期望搜索 + n-tuple 返回合法着法");
+
+        const core::Move by_mcts_ntuple = ai::decide_move(
+            state,
+            ai::PlayerConfig{ai::SearchKind::Mcts, ai::EvalKind::Ntuple, {}, mcts, kNtuplePath});
+        expect(is_legal(state, by_mcts_ntuple), "PlayerConfig MCTS + n-tuple 返回合法着法");
+
+        ai::PlayerConfig illegal;
+        illegal.search = ai::SearchKind::Random;
+        illegal.eval = ai::EvalKind::Ntuple;
+        bool illegal_threw = false;
+        try {
+            [[maybe_unused]] const core::Move ignored = ai::decide_move(state, illegal);
+        } catch (const std::invalid_argument&) {
+            illegal_threw = true;
+        }
+        expect(illegal_threw, "随机档与 n-tuple 的组合被拒绝");
+    }
+
     // 2. 省略档位与显式传默认档必须走出同一步（固定种子下完全可复现）。
     ai::set_random_seed(2026);
     const core::Move by_default = ai::decide_move(state);

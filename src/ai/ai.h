@@ -24,14 +24,15 @@
 #include <string>
 #include <string_view>
 
+#include "config.h"
 #include "core/game_state.h"
 #include "core/types.h"
 
 namespace ai {
 
-/// @brief AI 档位；每个档位对应一套独立的走子决策实现。
-/// @note 新增档位时：追加枚举值、在 `kLevelInfos` 中登记 token 与展示名，
-///       并在 ai.cpp 的 `decide_move()` 中补上算法分发。
+/// @brief AI 档位预设；每个档位是一套搜索算法与评估函数的具名组合。
+/// @note 新增档位时：追加枚举值，并在 `kLevelPresets` 中登记 token、展示名与组合。
+///       搜索/评估分发由 `PlayerConfig` 统一完成，档位本身不写第二套 switch。
 ///       `kDefaultLevel` 取当前匹配赛实测最强的一档；新档位要验证后再决定是否切换。
 enum class Level {
     Random = 0,      ///< 布阵与走子都均匀随机，只保证决策合法。
@@ -40,33 +41,44 @@ enum class Level {
     MctsNtuple = 3,  ///< 同一套 MCTS/PUCT，叶节点改用 n-tuple 学习价值。
 };
 
-/// @brief 一个档位的元数据：枚举值、命令行/CSV 标记与展示名。
-struct LevelInfo {
+/// @brief 一个档位预设：枚举值、命令行/CSV 标记、展示名与对应的组合配置。
+struct LevelPreset {
     Level level;             ///< 枚举值
     std::string_view token;  ///< 供 CLI、CSV 与测试使用的小写 ASCII 标记
     std::string_view name;   ///< 供界面、日志与文档引用的中文展示名
+    PlayerConfig config;     ///< 该预设对应的搜索/评估组合
 };
 
-/// @brief 档位元数据表；新增档位只改这里与 `Level` 的枚举定义。
+/// @brief 档位预设表；新增档位只改这里与 `Level` 的枚举定义。
 /// @note token 必须唯一且非空；`kAllLevels` 由这张表派生，避免两份档位列表漂移。
 /// @note 这里的顺序是算法谱系与界面菜单顺序，不表示实测强度。
-inline constexpr std::array kLevelInfos = {
-    LevelInfo{Level::Random, "random", "随机"},
-    LevelInfo{Level::Search, "search", "期望搜索"},
-    LevelInfo{Level::Mcts, "mcts", "蒙特卡洛树搜索"},
-    LevelInfo{Level::MctsNtuple, "ntuple", "蒙特卡洛树搜索 + n-tuple"},
+inline constexpr std::array kLevelPresets = {
+    LevelPreset{Level::Random, "random", "随机",
+                PlayerConfig{SearchKind::Random, EvalKind::Race, {}, {}, {}}},
+    LevelPreset{Level::Search, "search", "期望搜索",
+                PlayerConfig{SearchKind::Expectiminimax, EvalKind::Race, {}, {}, {}}},
+    LevelPreset{Level::Mcts, "mcts", "蒙特卡洛树搜索",
+                PlayerConfig{SearchKind::Mcts, EvalKind::Race, {}, {}, {}}},
+    LevelPreset{Level::MctsNtuple, "ntuple", "蒙特卡洛树搜索 + n-tuple",
+                PlayerConfig{SearchKind::Mcts, EvalKind::Ntuple, {}, {}, {}}},
 };
+
+/// @brief `LevelPreset` 的旧名字，保留给按元数据表遍历的调用方。
+using LevelInfo = LevelPreset;
+
+/// @brief 档位元数据表的旧名字；与 `kLevelPresets` 指向同一份数据。
+inline constexpr auto& kLevelInfos = kLevelPresets;
 
 /// @brief 未显式指定档位时使用的 AI。
 /// @note 默认档取当前匹配赛最强的一档；切换需附 200 局以上配对结果，不能按算法新旧决定。
 inline constexpr Level kDefaultLevel = Level::Search;
 
-/// @brief 全部可选档位，由 `kLevelInfos` 派生，供界面生成下拉框与命令行菜单。
-/// @note 长度由元数据表推导，新增档位不需要再维护第二份列表。
+/// @brief 全部可选档位，由 `kLevelPresets` 派生，供界面生成下拉框与命令行菜单。
+/// @note 长度由预设表推导，新增档位不需要再维护第二份列表。
 inline constexpr auto kAllLevels = [] {
-    std::array<Level, kLevelInfos.size()> levels{};
-    for (std::size_t i = 0; i < kLevelInfos.size(); ++i) {
-        levels[i] = kLevelInfos[i].level;
+    std::array<Level, kLevelPresets.size()> levels{};
+    for (std::size_t i = 0; i < kLevelPresets.size(); ++i) {
+        levels[i] = kLevelPresets[i].level;
     }
     return levels;
 }();
@@ -100,42 +112,35 @@ inline constexpr auto kAllLevels = [] {
 /// @return 匹配的档位；空串或未知标记返回 `std::nullopt`
 [[nodiscard]] std::optional<Level> parse_level_token(std::string_view token);
 
-/// @brief 走子搜索配置，仅期望搜索档（Level::Search）使用。
-struct SearchConfig {
-    /// 搜索深度，按 ply（走子手数）计：1 只看当前这一步，默认 4。
-    int max_depth = 4;
-};
+/// @brief 搜索算法的小写 ASCII 标记。
+/// @param search 搜索算法
+/// @return `random`、`search`、`mcts` 之一；越界值返回空串
+[[nodiscard]] std::string_view search_token(SearchKind search);
 
-/// @brief 蒙特卡洛树搜索配置，Mcts 与 MctsNtuple 档共用。
-///
-/// 预算按固定模拟次数计算，不读墙钟：同一局面在同一种子下必须给出同一决策。
-struct MctsConfig {
-    /// 每次决策执行的模拟次数；默认值在桌面端约 200~400 ms。
-    int playouts = 4000;
-    /// 叶节点的 Expectiminimax 修正深度；至少为 1。
-    int leaf_search_depth = 3;
-    /// PUCT 的探索系数，越大越偏向未访问的着法。
-    double exploration = 1.5;
-};
+/// @brief 评估函数的小写 ASCII 标记。
+/// @param eval 评估函数
+/// @return `race`、`ntuple` 之一；越界值返回空串
+[[nodiscard]] std::string_view eval_token(EvalKind eval);
 
-/// @brief n-tuple 档的配置：搜索参数 + 权重文件。
-struct NtupleConfig {
-    /// 权重文件路径；为空时按默认搜索路径找 `data/ntuple_einstein_v1.bin`。
-    std::string weights_path;
-    /// MCTS 搜索参数，默认与 `Mcts` 档一致。
-    MctsConfig mcts{};
-};
+/// @brief 把标记解析成搜索算法，大小写不敏感。
+/// @param token 待解析的标记
+/// @return 匹配的搜索算法；空串或未知标记返回 `std::nullopt`
+[[nodiscard]] std::optional<SearchKind> parse_search_token(std::string_view token);
 
-/// @brief 期望搜索 + n-tuple 叶节点评估的配置。
-///
-/// 与 `NtupleConfig` 的区别是搜索形态：本配置沿用 `Search` 的固定深度
-/// Expectiminimax，叶节点使用 n-tuple 价值网络，用于单独比较评估函数。
-struct SearchNtupleConfig {
-    /// 期望搜索参数，默认与 `Search` 档一致。
-    SearchConfig search{};
-    /// 权重文件路径；为空时按默认搜索路径找 `data/ntuple_einstein_v1.bin`。
-    std::string weights_path;
-};
+/// @brief 把标记解析成评估函数，大小写不敏感。
+/// @param token 待解析的标记
+/// @return 匹配的评估函数；空串或未知标记返回 `std::nullopt`
+[[nodiscard]] std::optional<EvalKind> parse_eval_token(std::string_view token);
+
+/// @brief 组合配置的展示名，例如“期望搜索 + n-tuple”。
+/// @param config 已通过 `is_valid_player_config()` 校验的组合
+/// @return 搜索名 +（评估为 n-tuple 时的）“ + n-tuple”
+[[nodiscard]] std::string player_name(const PlayerConfig& config);
+
+/// @brief 查找档位预设。
+/// @param level 档位
+/// @return 指向静态预设的指针；越界枚举值返回 `nullptr`
+[[nodiscard]] const PlayerConfig* level_preset(Level level) noexcept;
 
 /// 随机生成 1~6 的一个排列，作为某一方的布阵方案。
 /// 返回值语义与 core::Board::setup_custom 的 layout 参数一致：
@@ -155,6 +160,15 @@ void set_random_seed(unsigned int seed);
 ///       因此本接口不接受 `Level`，始终按竞速表的口径计算。
 /// @note 供诊断与测试使用；decide_move 的叶节点评估与此一致。
 [[nodiscard]] double estimate_win_rate(const core::GameState& state);
+
+/// @brief 按搜索/评估组合选择一步走法。
+/// @param state 当前对局状态，只读
+/// @param config 组合配置；`Random` 只能与 `Race` 组合
+/// @return 一步合法走法
+/// @throws std::invalid_argument 组合非法、阶段不对或没有合法着法
+/// @throws std::runtime_error 需要 n-tuple 但权重文件缺失、格式不符或校验失败
+/// @note 这是唯一的组合入口；`decide_move(Level)` 只是查预设后转调本函数。
+[[nodiscard]] core::Move decide_move(const core::GameState& state, const PlayerConfig& config);
 
 /// @brief 为当前回合方选择一步走法。
 /// @param state 当前对局状态，只读
