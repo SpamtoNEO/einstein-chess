@@ -173,9 +173,8 @@ void apply_legal_move(Board& board, const RulesView& view, const Move& move) {
     }
     assert(selected);
 
-    const int dx = static_cast<int>(move.to.x) - static_cast<int>(move.from.x);
-    const int dy = static_cast<int>(move.to.y) - static_cast<int>(move.from.y);
-    assert(is_forward_step(view.side, dx, dy));
+    assert(is_forward_step(view.side, static_cast<int>(move.to.x) - static_cast<int>(move.from.x),
+                           static_cast<int>(move.to.y) - static_cast<int>(move.from.y)));
 
     board.at(move.to) = piece;
     board.at(move.from) = {Side::None, 0};
