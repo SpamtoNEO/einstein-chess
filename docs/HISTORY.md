@@ -249,7 +249,7 @@
 - **触发**：`einstein_cli --db "build\中文目录\存档.db"`。
 - **根因**：`main` 接收的 `argv` 是系统 ANSI 代码页，直接交给 `std::filesystem::path`；
   `absolute()` 在 `try` 之外抛出 `filesystem_error: Cannot convert character sequence`。
-- **修复**：本次改动在 CLI 入口把 `argv` 从 ACP 转成 UTF-8，再用宽字符构造 `path`；
+- **修复**：`e264ad7`在 CLI 入口把 `argv` 从 ACP 转成 UTF-8，再用宽字符构造 `path`；
   `absolute()` 移入 `try`；SQLite 仍接收 UTF-8 路径。
 - **回归**：`cli_args` 覆盖参数错误；中文路径需在中文 Windows 手工回归（CI 英文代码页
   无法稳定构造同一输入）。
@@ -336,7 +336,7 @@
 - **触发**：`--lr nan`、`--epsilon nan`、`--l2 inf`。
 - **根因**：`std::from_chars` 把 `nan`/`inf` 解析成非有限 double 后直接进入训练；
   `NtupleWeights::save`/`load` 不检查权重是否有限。
-- **修复**：本次改动在参数解析、`save`、`load` 三层检查 `std::isfinite`；非法参数退出 2，
+- **修复**：`e264ad7`在参数解析、`save`、`load` 三层检查 `std::isfinite`；非法参数退出 2，
   非有限权重拒绝保存，坏文件加载抛异常。
 - **回归**：`ntuple_train_validation`、`ai_search` 的非有限权重保存断言。
 - **来源**：`CODE_REVIEW2.md` CR-01（2026-12-01，基线 `8174715`）。
@@ -346,7 +346,7 @@
 - **现象**：`einstein_train_ntuple --help` 打印帮助后退出 1；无参数也退出 1。
 - **触发**：`einstein_train_ntuple --help`。
 - **根因**：帮助分支返回 `std::nullopt`，`main` 统一按“参数错误”返回 1。
-- **修复**：本次改动区分“请求帮助”和“参数错误”：`--help` 返回 0，无参数/非法参数返回 2。
+- **修复**：`e264ad7`区分“请求帮助”和“参数错误”：`--help` 返回 0，无参数/非法参数返回 2。
 - **回归**：`ntuple_train_validation`。
 - **来源**：`CODE_REVIEW2.md` CR-02（2026-12-01，基线 `8174715`）。
 
@@ -356,7 +356,7 @@
 - **触发**：某次 `uniform_int_distribution` 发生拒绝采样，消耗两个引擎输出。
 - **根因**：`restore_rng_state` 用 `gen_.discard(roll_count_)` 跳过输出，而 `roll_dice`
   每次可能消耗 1 或 2 个输出，二者不等价。
-- **修复**：本次改动抽出 `Game::draw_dice()`，`restore_rng_state` 按 `rolls` 次重放
+- **修复**：`e264ad7`抽出 `Game::draw_dice()`，`restore_rng_state` 按 `rolls` 次重放
   `draw_dice()`，不再用 `discard`。
 - **回归**：`game_seed` 的读档续局断言；拒绝采样本身无法稳定构造，代码层保证等价。
 - **来源**：`CODE_REVIEW3.md` L-01（2026-12-01，基线 `8174715`）。
@@ -366,7 +366,7 @@
 - **现象**：损坏存档的档位/阶段先 `static_cast` 成枚举再校验，形式上是 UB。
 - **触发**：把 `ai_level`/`phase`/`side` 写成超出枚举值域的整数。
 - **根因**：枚举没有固定底层类型，越界值转枚举不保证保留原值。
-- **修复**：本次改动给 `Side`/`Phase`/`Level`/`SearchKind`/`EvalKind` 加
+- **修复**：`e264ad7`给 `Side`/`Phase`/`Level`/`SearchKind`/`EvalKind` 加
   `: std::uint8_t`；先按整数范围校验，再转枚举。
 - **回归**：`save_level` 的损坏/溢出断言、`ai_level` 的越界断言。
 - **来源**：`CODE_REVIEW3.md` L-02（2026-12-01，基线 `8174715`）。
@@ -376,7 +376,7 @@
 - **现象**：`tools/ntuple_train.cpp` 的格式问题不会被 CI 的 clang-format 检查发现。
 - **触发**：只修改 `tools/` 并提交。
 - **根因**：`.github/workflows/ci.yml` 的 `git ls-files` 只收集 `src tests benchmarks`。
-- **修复**：本次改动把 `tools` 加进格式检查文件集。
+- **修复**：`e264ad7`把 `tools` 加进格式检查文件集。
 - **回归**：CI 格式检查本身；无 CTest。
 - **来源**：`CODE_REVIEW2.md` CR-03（2026-12-01，基线 `8174715`）。
 
