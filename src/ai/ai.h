@@ -6,9 +6,8 @@
 /// - `Level::Search` 是固定深度的 Expectiminimax：己方/对方为 MAX/MIN 节点，
 ///   掷骰为 CHANCE 节点（1~6 等概率），叶节点用竞速分布表估算胜率；
 /// - `Level::Mcts` 是带机会节点的蒙特卡洛树搜索：走子节点按 PUCT 选择，
-///   掷骰节点按 1~6 等概率采样，叶节点用竞速表与固定深度 Expectiminimax 估值；
-/// - `Level::MctsNtuple` 沿用同一套 PUCT，只在叶节点使用离线训练的 n-tuple
-///   价值网络，用于对比“学习型评估”这一变量。
+///   掷骰节点按 1~6 等概率采样，叶节点用竞速表与固定深度 Expectiminimax 估值。
+/// 评估函数不是用户档位：n-tuple 作为 `EvalKind::Ntuple` 配置，与搜索算法组合使用。
 ///
 /// 规则、合法着法枚举与结算全部复用 core，AI 不维护第二套规则。
 ///
@@ -35,10 +34,9 @@ namespace ai {
 ///       搜索/评估分发由 `PlayerConfig` 统一完成，档位本身不写第二套 switch。
 ///       `kDefaultLevel` 取当前匹配赛实测最强的一档；新档位要验证后再决定是否切换。
 enum class Level {
-    Random = 0,      ///< 布阵与走子都均匀随机，只保证决策合法。
-    Search = 1,      ///< 固定深度的 Expectiminimax（期望搜索）+ 竞速胜率评估。
-    Mcts = 2,        ///< 带机会节点的蒙特卡洛树搜索 + 竞速先验。
-    MctsNtuple = 3,  ///< 同一套 MCTS/PUCT，叶节点改用 n-tuple 学习价值。
+    Random = 0,  ///< 布阵与走子都均匀随机，只保证决策合法。
+    Search = 1,  ///< 固定深度的 Expectiminimax（期望搜索）+ 竞速胜率评估。
+    Mcts = 2,    ///< 带机会节点的蒙特卡洛树搜索 + 竞速先验。
 };
 
 /// @brief 一个档位预设：枚举值、命令行/CSV 标记、展示名与对应的组合配置。
@@ -59,8 +57,6 @@ inline constexpr std::array kLevelPresets = {
                 PlayerConfig{SearchKind::Expectiminimax, EvalKind::Race, {}, {}, {}}},
     LevelPreset{Level::Mcts, "mcts", "蒙特卡洛树搜索",
                 PlayerConfig{SearchKind::Mcts, EvalKind::Race, {}, {}, {}}},
-    LevelPreset{Level::MctsNtuple, "ntuple", "蒙特卡洛树搜索 + n-tuple",
-                PlayerConfig{SearchKind::Mcts, EvalKind::Ntuple, {}, {}, {}}},
 };
 
 /// @brief 未显式指定档位时使用的 AI。
@@ -102,7 +98,7 @@ inline constexpr auto kAllLevels = [] {
 [[nodiscard]] std::string_view level_token(Level level);
 
 /// @brief 把命令行/CSV 标记解析成档位，大小写不敏感。
-/// @param token 待解析的标记，例如 `random`、`search`、`mcts`、`ntuple`
+/// @param token 待解析的标记，例如 `random`、`search`、`mcts`
 /// @return 匹配的档位；空串或未知标记返回 `std::nullopt`
 [[nodiscard]] std::optional<Level> parse_level_token(std::string_view token);
 
@@ -150,7 +146,7 @@ void set_random_seed(unsigned int seed);
 
 /// @brief 估算当前行棋方的胜率，范围 [0, 1]。
 /// 通过单方竞速分布表合成，不设"材料价值"项；终局直接返回 0/1。
-/// @note 这是 Search、Mcts 与 MctsNtuple 共用的竞速评估接口；随机档没有局面评估模型，
+/// @note 这是 Search、Mcts 与 n-tuple 配置共用的竞速评估接口；随机档没有局面评估模型，
 ///       因此本接口不接受 `Level`，始终按竞速表的口径计算。
 /// @note 供诊断与测试使用；decide_move 的叶节点评估与此一致。
 [[nodiscard]] double estimate_win_rate(const core::GameState& state);

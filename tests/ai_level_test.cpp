@@ -44,16 +44,9 @@ bool is_legal(const core::GameState& state, const core::Move& move) {
     return core::rules::check_move(state, move.from, move.to).empty();
 }
 
-/// @brief 按档位决策；MctsNtuple 用临时权重和小预算，避免测试依赖训练产物。
+/// @brief 按档位决策；档位预设不包含需要权重文件的评估实验。
 core::Move decide_any(const core::GameState& state, ai::Level level) {
-    if (level != ai::Level::MctsNtuple) {
-        return ai::decide_move(state, level);
-    }
-    ai::PlayerConfig config = *ai::level_preset(level);
-    config.weights_path = kNtuplePath;
-    config.mcts.playouts = 200;
-    config.mcts.leaf_search_depth = 1;
-    return ai::decide_move(state, config);
+    return ai::decide_move(state, level);
 }
 
 bool rejects_bad_phase(ai::Level level) {

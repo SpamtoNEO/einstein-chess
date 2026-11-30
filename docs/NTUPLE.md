@@ -1,9 +1,9 @@
 # n-tuple 评估
 
-n-tuple 档（`Level::MctsNtuple`）在蒙特卡洛树搜索上只替换叶节点的价值函数：搜索结构、机会节点
-采样与 PUCT 选择都与 `Mcts` 档相同，叶节点仍做固定深度的 Expectiminimax 修正，修正到叶节点时
-用 n-tuple 网络估计胜率，替代手写竞速表。这样可以把“学习型评估”作为一个单独变量测量，而不必
-复制一套搜索。
+n-tuple 是评估配置（`EvalKind::Ntuple`），不是独立档位。把它与 MCTS 组合时，搜索结构、机会
+节点采样与 PUCT 选择都与 `Mcts` 档相同；把它与期望搜索组合时，搜索结构同样不变。叶节点仍做
+固定深度的 Expectiminimax 修正，修正到叶节点时用 n-tuple 网络估计胜率，替代手写竞速表。这样
+可以把“学习型评估”作为一个单独变量测量，而不必复制一套搜索。
 
 ## 1. 为什么用 n-tuple
 
@@ -118,20 +118,22 @@ cmake --build build --target einstein_train_ntuple --parallel 8
 `ai::PlayerConfig::weights_path` 里指定路径。
 
 仓库随附 `data/ntuple_einstein_v1.bin`（约 0.9 MB）；Botzone 上需要把同一文件上传到“管理存储空间”，
-程序从 `data` 路径读取。缺失时 `MctsNtuple` 会抛异常，不会自动降级，避免在平台上静默选择其他算法。
+程序从 `data` 路径读取。缺失时选择 n-tuple 评估会抛异常，不会自动降级，避免在平台上静默选择其他算法。
 
-## 7. 档位与测量
+## 7. 配置与测量
 
-`Level::MctsNtuple` 的展示名、CLI 标记与存档取值都由 `ai::kLevelPresets` 与 `ai::level_token`
-提供，本文不重复维护这些字面量；读档往返见 [存档格式](SAVE_FORMAT.md)。
+n-tuple 不是档位，没有独立的展示名与存档取值；它在 `ai_match` 中使用
+`--search-a mcts --eval-a ntuple`（或 `--search-a search --eval-a ntuple`）选择。
+存档只保存档位预设，读档往返见 [存档格式](SAVE_FORMAT.md)。
 
 棋力测量沿用 [AI 棋力匹配](MATCH.md) 的配对协议：同种子、同布阵、红蓝互换；100 局只作方向性
-判断，200 局以上再报置信区间。`MctsNtuple` 与 `Mcts` 使用相同的模拟次数与叶节点深度，差异只在叶节点估值。
+判断，200 局以上再报置信区间。n-tuple 配置与 `Mcts` 使用相同的模拟次数与叶节点深度，差异只在
+叶节点估值。
 
 本次 2000 局训练（`--seed 2026 --epochs 3`）的配对结果、置信区间与总耗时统一记录在
-[AI 棋力匹配](MATCH.md)，本文不重复抄写。结论是：n-tuple 档能稳定击败随机，但与 `Mcts`
+[AI 棋力匹配](MATCH.md)，本文不重复抄写。结论是：n-tuple 配置能稳定击败随机，但与 `Mcts`
 基本持平，对 `Search` 明显偏弱；这次训练的验证准确率约 56%，权重规模与训练局数都不足以超过
-竞速表。按算法对照语义保留为学习型评估档，默认档仍取 `ai::kDefaultLevel`。
+竞速表。按算法对照语义保留为学习型评估配置，默认档仍取 `ai::kDefaultLevel`。
 
 ## 8. 局限
 

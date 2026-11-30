@@ -326,7 +326,7 @@ int main() {
         expect(made_moves >= 5, "整局至少走了若干步");
     }
 
-    // 12. n-tuple：权重文件往返、推理确定性，以及 MctsNtuple 的固定种子复现。
+    // 12. n-tuple：权重文件往返、推理确定性，以及 n-tuple 评估配置的固定种子复现。
     {
         std::remove(kNtuplePath);
         ai::detail::NtupleWeights weights;
