@@ -20,6 +20,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -35,7 +36,7 @@ namespace ai {
 ///       搜索/评估分发由 `PlayerConfig` 统一完成，档位本身不写第二套 switch。
 ///       `kDefaultLevel` 取当前匹配赛实测最强的一档；新档位要验证后再决定是否切换。
 /// 数值按声明顺序写入存档；只追加，不重排或删除已有值。
-enum class Level {
+enum class Level : std::uint8_t {
     Random,  ///< 布阵与走子都均匀随机，只保证决策合法。
     Search,  ///< 固定深度的 Expectiminimax（期望搜索）+ 竞速胜率评估。
     Mcts,    ///< 带机会节点的蒙特卡洛树搜索 + 竞速先验。

@@ -99,6 +99,10 @@ void Game::load_game(const GameState& game_state) {
     game_state_ = game_state;
 }
 
+int Game::draw_dice() {
+    return std::uniform_int_distribution<int>(1, kDiceFaceCount)(gen_);
+}
+
 void Game::roll_dice() {
     // 只有"等待掷骰"阶段可以掷骰；重复点击按钮或 UI 时序错乱都会走到这里。
     if (game_state_.phase != Phase::ThrowingDice) {
@@ -109,7 +113,7 @@ void Game::roll_dice() {
         throw std::logic_error("current_side 不是红方或蓝方，无法掷骰");
     }
     // std::uniform_int_distribution 的区间两端都包含，正好覆盖 1..kDiceFaceCount。
-    game_state_.current_dice = std::uniform_int_distribution<int>(1, kDiceFaceCount)(gen_);
+    game_state_.current_dice = draw_dice();
     ++roll_count_;
     if (game_state_.current_side == game_state_.player1_side) {
         game_state_.phase = Phase::Player1Thinking;
@@ -167,7 +171,7 @@ RngState Game::rng_state() const noexcept {
 }
 
 void Game::restore_rng_state(RngState rng) {
-    // 已掷次数来自存档，必须先挡住离谱的值：discard 是线性开销，手改出的
+    // 已掷次数来自存档，必须先挡住离谱的值：重放是线性开销，手改出的
     // 十亿次会让读档卡死。
     if (rng.rolls > kMaxRollCount) {
         throw std::invalid_argument("已掷次数超出 0.." + std::to_string(kMaxRollCount));
@@ -175,7 +179,11 @@ void Game::restore_rng_state(RngState rng) {
     seed_ = rng.seed;
     roll_count_ = rng.rolls;
     gen_ = std::mt19937(rng.seed);
-    gen_.discard(roll_count_);
+    // std::uniform_int_distribution 可能消耗 1 或 2 个引擎输出，discard(rolls)
+    // 并不等于掷 rolls 次；这里按同一 draw_dice 重放，才能得到存档时的骰序位置。
+    for (std::uint64_t i = 0; i < rng.rolls; ++i) {
+        static_cast<void>(draw_dice());
+    }
 }
 
 void Game::check_both_ready() {

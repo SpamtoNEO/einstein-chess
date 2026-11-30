@@ -94,6 +94,16 @@ add_test(NAME ntuple_train_depth
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/ntuple_train_depth_test.cmake)
 set_tests_properties(ntuple_train_depth PROPERTIES TIMEOUT 90 LABEL ai)
 
+# 训练器参数入口：--help 成功、无参数/非法参数失败，且非法浮点不能写出坏模型。
+set(NTUPLE_TRAIN_VALIDATION_DIR ${CMAKE_CURRENT_BINARY_DIR}/ntuple_train_validation)
+file(MAKE_DIRECTORY ${NTUPLE_TRAIN_VALIDATION_DIR})
+add_test(NAME ntuple_train_validation
+         COMMAND ${CMAKE_COMMAND}
+                 "-DTRAINER=$<TARGET_FILE:einstein_train_ntuple>"
+                 "-DOUTPUT_DIR=${NTUPLE_TRAIN_VALIDATION_DIR}"
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/ntuple_train_validation_test.cmake)
+set_tests_properties(ntuple_train_validation PROPERTIES TIMEOUT 30 LABEL ai)
+
 add_executable(test_botzone_protocol botzone_protocol_test.cpp)
 # 协议库已 PUBLIC 暴露 core/ai 与 third_party 的 include，测试只需链接它。
 target_link_libraries(test_botzone_protocol PRIVATE einstein_botzone_protocol einstein_warnings)

@@ -31,6 +31,7 @@
 | [`#save-level-unvalidated`](#save-level-unvalidated)       | 写入端不校验档位                 |
 | [`#seed-not-affecting-dice`](#seed-not-affecting-dice)     | `--seed` 只影响 AI，骰子仍随机   |
 | [`#cli-db-open-crash`](#cli-db-open-crash)                 | 存档库打不开时异常穿出 main      |
+| [`#cli-db-non-ascii`](#cli-db-non-ascii)                   | 中文 --db 路径启动即崩溃         |
 | [`#cli-eof-loop`](#cli-eof-loop)                           | stdin 关闭后菜单无限刷屏         |
 | [`#cli-eof-after-ai`](#cli-eof-after-ai)                   | 终局前 stdin 结束会跳过结算展示  |
 | [`#botzone-invalid-piece`](#botzone-invalid-piece)         | 非法棋子编号被当作真实棋子       |
@@ -38,6 +39,11 @@
 | [`#ai-shared-rng`](#ai-shared-rng)                         | 随机源不可复现且跨线程共享       |
 | [`#win-rate-truncated`](#win-rate-truncated)               | 竞速表的概率行和小于 1           |
 | [`#ntuple-train-depth-ignored`](#ntuple-train-depth-ignored) | 训练器 --depth 解析后没有生效    |
+| [`#ntuple-invalid-float`](#ntuple-invalid-float)           | 非有限学习率写出 NaN 权重         |
+| [`#ntuple-train-help-exit`](#ntuple-train-help-exit)       | 训练器 --help 被当成参数错误      |
+| [`#rng-restore-discard`](#rng-restore-discard)             | 读档用 discard 与掷骰分布不等价   |
+| [`#enum-underlying-type`](#enum-underlying-type)           | 枚举越界转换是未定义行为         |
+| [`#ci-format-tools`](#ci-format-tools)                     | CI 格式检查漏掉 tools            |
 
 ## 对局与存档
 
@@ -83,7 +89,7 @@
 - **修复**：`efa0fe8` 让 `Game` 支持显式种子并计数掷骰；`319f7b0` 让 CLI 用同一棵种子
   同时播种两个随机源并打印本局种子；`4bb488f` 让 AI 只由“种子 + 局面”决定；
   存档追加随机种子与已掷次数（见 [存档格式](SAVE_FORMAT.md)）。
-- **回归**：`game_seed`、`ai_random`、`save_level`。
+- **回归**：`game_seed`、`ai_level`、`save_level`。
 - **来源**：代码审查（2026-11-27，基线 `f3942aa`）第 1 条。
 
 ## 图形界面
@@ -236,13 +242,26 @@
 - **回归**：`cli_broken_db`。
 - **来源**：外部报告（2026-11-15，基线 `f2e8bf5`）第 5 条。
 
+### `#cli-db-non-ascii` 中文 --db 路径启动即崩溃
+
+- **现象**：在中文 Windows 用户名/目录下用 `--db` 指定存档，进程以退出码 `-1073740791`
+  终止，没有正常提示。
+- **触发**：`einstein_cli --db "build\中文目录\存档.db"`。
+- **根因**：`main` 接收的 `argv` 是系统 ANSI 代码页，直接交给 `std::filesystem::path`；
+  `absolute()` 在 `try` 之外抛出 `filesystem_error: Cannot convert character sequence`。
+- **修复**：本次改动在 CLI 入口把 `argv` 从 ACP 转成 UTF-8，再用宽字符构造 `path`；
+  `absolute()` 移入 `try`；SQLite 仍接收 UTF-8 路径。
+- **回归**：`cli_args` 覆盖参数错误；中文路径需在中文 Windows 手工回归（CI 英文代码页
+  无法稳定构造同一输入）。
+- **来源**：`CODE_REVIEW3.md` M-1（2026-12-01，基线 `8174715`）。
+
 ### `#cli-eof-loop` stdin 关闭后菜单无限刷屏
 
 - **现象**：管道输入结束或按 Ctrl+Z 后，主菜单提示反复打印，进程不退出。
 - **触发**：`echo "" | ./einstein_cli`。
 - **根因**：所有 `std::getline(std::cin, ...)` 的返回值被丢弃，读失败后循环继续。
 - **修复**：`aec4d76` 引入 `read_line()` 返回 `bool`，各调用点读到结尾就退出；`3fa29e6` 补断言。
-- **回归**：`cli_eof`。
+- **回归**：`cli_lifecycle`。
 - **来源**：无（外部报告未覆盖）。
 
 ### `#cli-eof-after-ai` 终局前 stdin 结束会跳过结算展示
@@ -252,7 +271,7 @@
 - **触发**：脚本或管道在 AI 回合结束后不再提供输入，且 AI 这一手形成了终局。
 - **根因**：AI 回合结束后无条件等待回车，EOF 时走 `return`，绕过了循环外的结算展示。
 - **修复**：`5ec8bf1` 在 AI 走子后先判 `phase == GameOver` 并 `break`，把结算交给循环外的统一展示。
-- **回归**：缺；需要构造“AI 一手终结对局”的固定局面。
+- **回归**：`cli_eof_after_ai`。
 - **来源**：代码审查（2026-11-27，基线 `f3942aa`）低 2 条。
 
 ## Botzone
@@ -286,7 +305,7 @@
 - **根因**：`decide_layout()` 与 `decide_move()` 各有一个函数内 `static std::mt19937`，
   种子来自 `random_device`。
 - **修复**：`aec4d76` 使用 `thread_local` 引擎加 `ai::set_random_seed()`。
-- **回归**：`ai_random`。
+- **回归**：`ai_level`。
 - **来源**：外部报告（2026-11-15，基线 `f2e8bf5`）第 10 条。
 
 ### `#win-rate-truncated` 竞速表的概率行和小于 1
@@ -309,4 +328,55 @@
 - **修复**：`20cef2c` 改为 `ai::decide_move(state, ai::SearchConfig{options.depth})`。
 - **回归**：`ntuple_train_depth`，用 depth 1 与 depth 2 的权重 SHA-256 比较。
 - **来源**：代码审查（2026-11-30，基线 `0bface3`）P1 第 1 条。
+
+### `#ntuple-invalid-float` 非有限学习率写出 NaN 权重
+
+- **现象**：`einstein_train_ntuple --lr nan` 正常退出并写出模型；加载端不报错，权重中含
+  153 个非有限值。
+- **触发**：`--lr nan`、`--epsilon nan`、`--l2 inf`。
+- **根因**：`std::from_chars` 把 `nan`/`inf` 解析成非有限 double 后直接进入训练；
+  `NtupleWeights::save`/`load` 不检查权重是否有限。
+- **修复**：本次改动在参数解析、`save`、`load` 三层检查 `std::isfinite`；非法参数退出 2，
+  非有限权重拒绝保存，坏文件加载抛异常。
+- **回归**：`ntuple_train_validation`、`ai_search` 的非有限权重保存断言。
+- **来源**：`CODE_REVIEW2.md` CR-01（2026-12-01，基线 `8174715`）。
+
+### `#ntuple-train-help-exit` 训练器 --help 被当成参数错误
+
+- **现象**：`einstein_train_ntuple --help` 打印帮助后退出 1；无参数也退出 1。
+- **触发**：`einstein_train_ntuple --help`。
+- **根因**：帮助分支返回 `std::nullopt`，`main` 统一按“参数错误”返回 1。
+- **修复**：本次改动区分“请求帮助”和“参数错误”：`--help` 返回 0，无参数/非法参数返回 2。
+- **回归**：`ntuple_train_validation`。
+- **来源**：`CODE_REVIEW2.md` CR-02（2026-12-01，基线 `8174715`）。
+
+### `#rng-restore-discard` 读档用 discard 与掷骰分布不等价
+
+- **现象**：读档后的下一掷偶尔与存档时不同；概率极低，靠常规回归几乎抓不到。
+- **触发**：某次 `uniform_int_distribution` 发生拒绝采样，消耗两个引擎输出。
+- **根因**：`restore_rng_state` 用 `gen_.discard(roll_count_)` 跳过输出，而 `roll_dice`
+  每次可能消耗 1 或 2 个输出，二者不等价。
+- **修复**：本次改动抽出 `Game::draw_dice()`，`restore_rng_state` 按 `rolls` 次重放
+  `draw_dice()`，不再用 `discard`。
+- **回归**：`game_seed` 的读档续局断言；拒绝采样本身无法稳定构造，代码层保证等价。
+- **来源**：`CODE_REVIEW3.md` L-01（2026-12-01，基线 `8174715`）。
+
+### `#enum-underlying-type` 枚举越界转换是未定义行为
+
+- **现象**：损坏存档的档位/阶段先 `static_cast` 成枚举再校验，形式上是 UB。
+- **触发**：把 `ai_level`/`phase`/`side` 写成超出枚举值域的整数。
+- **根因**：枚举没有固定底层类型，越界值转枚举不保证保留原值。
+- **修复**：本次改动给 `Side`/`Phase`/`Level`/`SearchKind`/`EvalKind` 加
+  `: std::uint8_t`；先按整数范围校验，再转枚举。
+- **回归**：`save_level` 的损坏/溢出断言、`ai_level` 的越界断言。
+- **来源**：`CODE_REVIEW3.md` L-02（2026-12-01，基线 `8174715`）。
+
+### `#ci-format-tools` CI 格式检查漏掉 tools
+
+- **现象**：`tools/ntuple_train.cpp` 的格式问题不会被 CI 的 clang-format 检查发现。
+- **触发**：只修改 `tools/` 并提交。
+- **根因**：`.github/workflows/ci.yml` 的 `git ls-files` 只收集 `src tests benchmarks`。
+- **修复**：本次改动把 `tools` 加进格式检查文件集。
+- **回归**：CI 格式检查本身；无 CTest。
+- **来源**：`CODE_REVIEW2.md` CR-03（2026-12-01，基线 `8174715`）。
 

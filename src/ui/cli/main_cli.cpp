@@ -15,6 +15,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -35,6 +36,74 @@
 #include "storage/save_manager.h"
 
 namespace {
+
+#ifdef _WIN32
+std::wstring multi_byte_to_wide(UINT code_page, std::string_view text) {
+    if (text.empty()) {
+        return {};
+    }
+    if (text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+        throw std::runtime_error("路径过长，无法转换");
+    }
+    const int width =
+        MultiByteToWideChar(code_page, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+    if (width <= 0) {
+        throw std::runtime_error("无法把路径从当前代码页转换为宽字符");
+    }
+    std::wstring wide(static_cast<std::size_t>(width), L'\0');
+    if (MultiByteToWideChar(code_page, 0, text.data(), static_cast<int>(text.size()), wide.data(),
+                            width) != width) {
+        throw std::runtime_error("无法把路径从当前代码页转换为宽字符");
+    }
+    return wide;
+}
+
+std::string wide_to_utf8(std::wstring_view text) {
+    if (text.empty()) {
+        return {};
+    }
+    if (text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+        throw std::runtime_error("路径过长，无法转换为 UTF-8");
+    }
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
+                                          nullptr, 0, nullptr, nullptr);
+    if (bytes <= 0) {
+        throw std::runtime_error("无法把路径转换为 UTF-8");
+    }
+    std::string result(static_cast<std::size_t>(bytes), '\0');
+    if (WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), result.data(),
+                            bytes, nullptr, nullptr) != bytes) {
+        throw std::runtime_error("无法把路径转换为 UTF-8");
+    }
+    return result;
+}
+
+// Windows 的 main 参数来自当前 ANSI 代码页；std::filesystem 与 SQLite 都按 UTF-8
+// 理解窄字符串，因此先把 argv 转成 UTF-8，再交给后续路径/数据库代码。
+std::string argv_to_utf8(std::string_view text) {
+    return wide_to_utf8(multi_byte_to_wide(CP_ACP, text));
+}
+
+std::filesystem::path path_from_utf8(std::string_view text) {
+    return std::filesystem::path(multi_byte_to_wide(CP_UTF8, text));
+}
+
+std::string path_to_utf8(const std::filesystem::path& path) {
+    return wide_to_utf8(path.wstring());
+}
+#else
+std::string argv_to_utf8(std::string_view text) {
+    return std::string(text);
+}
+
+std::filesystem::path path_from_utf8(std::string_view text) {
+    return std::filesystem::path(text);
+}
+
+std::string path_to_utf8(const std::filesystem::path& path) {
+    return path.string();
+}
+#endif
 
 // 读取一整行输入。stdin 到达 EOF（管道读完、Ctrl+D / Ctrl+Z）时返回 false：
 // 调用方必须立刻退出，否则 getline 会持续失败、外层循环拿着空串空转成死循环。
@@ -278,7 +347,12 @@ int main(int argc, char* argv[]) {
                 std::cerr << "--db 需要一个存档文件路径\n";
                 return 2;
             }
-            db_path = argv[++i];
+            try {
+                db_path = argv_to_utf8(argv[++i]);
+            } catch (const std::exception& e) {
+                std::cerr << "--db 的路径无法转换为 UTF-8: " << e.what() << "\n";
+                return 2;
+            }
             if (db_path.empty()) {
                 std::cerr << "--db 的路径不能为空\n";
                 return 2;
@@ -290,10 +364,17 @@ int main(int argc, char* argv[]) {
     }
 
     // 把即将使用的存档库绝对路径告诉玩家：CLI 默认跟随启动目录，
-    // 不打印的话用户很难判断刚才的存档到底落在哪里。
-    std::error_code path_error;
-    const std::filesystem::path absolute_db = std::filesystem::absolute(db_path, path_error);
-    const std::string db_display = path_error ? db_path : absolute_db.string();
+    // 不打印的话用户很难判断刚才的存档到底落在哪里。路径转换与 absolute 都可能失败，
+    // 失败时给出可读提示并退出，而不是让 filesystem_error 穿出 main。
+    std::string db_display = db_path;
+    try {
+        const std::filesystem::path absolute_db =
+            std::filesystem::absolute(path_from_utf8(db_path));
+        db_display = path_to_utf8(absolute_db);
+    } catch (const std::exception& e) {
+        std::cerr << "无法解析存档路径 " << db_path << ": " << e.what() << "\n";
+        return 1;
+    }
     std::cout << "存档会保存在: " << db_display << "\n";
 
     // 打开存档库（文件不存在会自动创建）；打不开（工作目录不可写、

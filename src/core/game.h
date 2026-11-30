@@ -13,7 +13,7 @@
 namespace core {
 
 /// @brief 一局骰子随机流的快照：种子与已经掷骰的次数。
-/// @note 存档同时记录这两项，读档后丢弃前 rolls 个点数即可得到与存档时相同的下一掷，
+/// @note 存档同时记录这两项，读档后按同样次数重放掷骰即可得到与存档时相同的下一掷，
 ///       读档续玩因此与存档前完全一致。
 struct RngState {
     std::uint32_t seed{};   ///< 骰子随机源的种子
@@ -78,7 +78,7 @@ public:
     [[nodiscard]] std::uint32_t seed() const noexcept;
 
     /// @brief 本局自构造以来掷骰的次数。
-    /// @note 读档端在还原种子后按该次数丢弃前若干点数，得到与存档时相同的下一掷
+    /// @note 读档端在还原种子后按该次数重放掷骰，得到与存档时相同的下一掷
     [[nodiscard]] std::uint64_t roll_count() const noexcept;
 
     /// @brief 本局随机流的快照，可直接写进存档。
@@ -91,6 +91,10 @@ public:
     void restore_rng_state(RngState rng);
 
 private:
+    /// @brief 从 gen_ 抽取一个骰点，不修改对局状态。
+    /// @note roll_dice 与 restore_rng_state 共用，保证“重放”与“实掷”消耗完全相同的随机序列。
+    [[nodiscard]] int draw_dice();
+
     /// @brief 双方布阵都完成后，进入掷骰阶段并指定红方先手。
     void check_both_ready();
 

@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 namespace core {
@@ -47,7 +48,7 @@ inline bool operator!=(const Move& a, const Move& b) {
 /// @note None 同时承担“空格”与“未指定”两种含义：棋盘上用 {Side::None, 0} 表示空格，
 ///       GameState 尚未开始时也用它表示“还没定”，代码里不区分这两者。
 /// 数值按声明顺序写入存档；只追加，不重排或删除已有值。
-enum class Side { None, Red, Blue };
+enum class Side : std::uint8_t { None, Red, Blue };
 
 /// @brief 棋盘上单个格子的内容。
 /// @note 空格统一写成 {Side::None, 0}；读 id 之前必须先判断 side，否则会把 0 当成编号。

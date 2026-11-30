@@ -354,6 +354,18 @@ int main() {
         expect(std::abs(nonzero.value(ntuple_state, core::Side::Red) - 0.5) > 1e-6,
                "非零权重会改变 n-tuple 估值");
 
+        // 非有限权重既不能保存，也不能从文件加载；否则一次 NaN 学习率会把整份模型
+        // 写坏，且加载端看起来一切正常。
+        ai::detail::NtupleWeights nonfinite;
+        nonfinite.weights()[0] = std::nanf("");
+        bool save_rejected = false;
+        try {
+            nonfinite.save(kNtuplePath);
+        } catch (const std::runtime_error&) {
+            save_rejected = true;
+        }
+        expect(save_rejected, "n-tuple 保存拒绝非有限权重");
+
         ai::PlayerConfig config;
         config.search = ai::SearchKind::Mcts;
         config.eval = ai::EvalKind::Ntuple;

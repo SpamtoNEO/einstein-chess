@@ -43,6 +43,7 @@ struct Options {
     int max_plies = 160;
     int validation_every = 10;
     bool augment = true;
+    bool help = false;
     std::string output = "data/ntuple_einstein_v1.bin";
 };
 
@@ -85,7 +86,9 @@ bool parse_double(std::string_view text, double& value) {
     const char* first = text.data();
     const char* last = first + text.size();
     const auto result = std::from_chars(first, last, value);
-    return result.ec == std::errc{} && result.ptr == last;
+    // from_chars 接受 "nan"/"inf" 并原样产出；训练参数必须是有限值，否则一个
+    // 非有限学习率会把整份权重污染成 NaN，且在保存前没有任何提示。
+    return result.ec == std::errc{} && result.ptr == last && std::isfinite(value);
 }
 
 void print_usage() {
@@ -109,8 +112,8 @@ std::optional<Options> parse_options(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string_view argument = argv[i];
         if (argument == "--help") {
-            print_usage();
-            return std::nullopt;
+            options.help = true;
+            return options;
         }
         if (argument == "--no-augment") {
             options.augment = false;
@@ -340,11 +343,15 @@ void generate_samples(const Options& options, std::vector<Sample>& train,
 int main(int argc, char** argv) {
     const std::optional<Options> parsed = parse_options(argc, argv);
     if (!parsed) {
-        return 1;
+        return 2;
+    }
+    if (parsed->help) {
+        print_usage();
+        return 0;
     }
     if (argc <= 1) {
         print_usage();
-        return 1;
+        return 2;
     }
     const Options& options = *parsed;
 

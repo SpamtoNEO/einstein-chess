@@ -11,12 +11,13 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <string_view>
 
 namespace ai {
 
 /// @brief 走子搜索算法族。
-enum class SearchKind {
+enum class SearchKind : std::uint8_t {
     Random,          ///< 均匀随机，作为基线。
     Expectiminimax,  ///< 固定深度 Expectiminimax。
     Mcts,            ///< 带机会节点的蒙特卡洛树搜索。
@@ -24,7 +25,7 @@ enum class SearchKind {
 };
 
 /// @brief 叶节点估值来源。
-enum class EvalKind {
+enum class EvalKind : std::uint8_t {
     Race,    ///< 手写竞速分布表。
     Ntuple,  ///< 离线训练的 n-tuple 价值网络。
 };

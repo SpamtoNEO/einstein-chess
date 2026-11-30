@@ -218,6 +218,9 @@ NtupleWeights NtupleWeights::load(const std::string& path) {
 
     for (float& weight : result.weights_) {
         weight = read_float(bytes, offset);
+        if (!std::isfinite(weight)) {
+            throw std::runtime_error("n-tuple 权重文件包含非有限值: " + path);
+        }
     }
     return result;
 }
@@ -225,6 +228,11 @@ NtupleWeights NtupleWeights::load(const std::string& path) {
 void NtupleWeights::save(const std::string& path) const {
     if (weights_.size() != kNtupleWeightCount) {
         throw std::runtime_error("n-tuple 权重数量不对，无法保存");
+    }
+    for (const float weight : weights_) {
+        if (!std::isfinite(weight)) {
+            throw std::runtime_error("n-tuple 权重包含非有限值，拒绝保存");
+        }
     }
 
     std::vector<std::uint8_t> bytes;

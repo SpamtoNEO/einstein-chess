@@ -57,7 +57,7 @@
 `player1_side`、`current_side`、`phase`、`winner` 与 `ai_level` 的整数来自枚举声明顺序；
 新增枚举值只能追加，不能重排、删除或复用已有编号。
 
-`rolls` 的上限是 `core::kMaxRollCount`：读档要按次数重放随机流（`mt19937::discard`），
+`rolls` 的上限是 `core::kMaxRollCount`：读档要按次数重放掷骰（每次重新抽取同一分布），
 没有上限时手改的超大值会让读档长时间占用 CPU。
 
 第二行的格子含义与顺序见第 4 节；多一个少一个都按损坏拒绝。

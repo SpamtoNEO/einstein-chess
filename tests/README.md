@@ -9,12 +9,12 @@
 ```sh
 ctest --test-dir build --output-on-failure
 ctest --test-dir build -L ai
-ctest --test-dir build -LE gui-visual
+ctest --test-dir build -L core
 cmake -P tools/check_repo.cmake
 ```
 
-GUI 用例统一使用 `QT_QPA_PLATFORM=offscreen`。视觉型 GUI 用例带 `gui-visual` 标签，日常
-快速回归可以跳过；完整回归仍应运行全部用例。
+GUI 用例统一使用 `QT_QPA_PLATFORM=offscreen`；当前没有只在本地运行的视觉标签，完整回归
+应运行全部用例。
 
 全部用例都是独立可执行程序，共用 `test_support.h` 的 `expect()`/`finish()`，不引入
 Catch2 或 GTest。`game_fixture.h` 提供局面构造与比较，用例按需使用；`test_support.h`/
@@ -36,6 +36,7 @@ Catch2 或 GTest。`game_fixture.h` 提供局面构造与比较，用例按需�
 | `ai_level` | 档位元数据、token、预设、`PlayerConfig`、随机源复用 | `kLevelPresets` 表与 token 往返；固定种子 | 无直接锚点 | 保留；吸收 `ai_random` 的种子/布阵断言 |
 | `ai_match` | 配对、播种、红蓝互换、非法组合 | 局记录表 | 无直接锚点 | 保留 |
 | `ntuple_train_depth` | 训练器 `--depth` 影响训练轨迹 | depth 1/2 权重 SHA-256 | [`#ntuple-train-depth-ignored`](../docs/HISTORY.md#ntuple-train-depth-ignored) | 保留 |
+| `ntuple_train_validation` | 训练器帮助/非法浮点参数 | 退出码 + 输出不存在 | [`#ntuple-invalid-float`](../docs/HISTORY.md#ntuple-invalid-float) | 保留 |
 | `botzone_protocol` | 请求/响应帧、布局、非法帧、AI 着法 | JSON 金样本 | [`#botzone-invalid-piece`](../docs/HISTORY.md#botzone-invalid-piece)、[`#botzone-int-truncation`](../docs/HISTORY.md#botzone-int-truncation) | 保留 |
 | `save_level` | 档位缺失/损坏/溢出 | token 金样本 | [`#save-level-overflow`](../docs/HISTORY.md#save-level-overflow)、[`#layout-save-unrecoverable`](../docs/HISTORY.md#layout-save-unrecoverable)、[`#save-level-unvalidated`](../docs/HISTORY.md#save-level-unvalidated) | 保留 |
 | `storage_roundtrip` | 全字段序列化往返、存档列表 | 显式 token 表 | [`#save-unchecked-state`](../docs/HISTORY.md#save-unchecked-state)、[`#layout-save-unrecoverable`](../docs/HISTORY.md#layout-save-unrecoverable) | 保留 |
