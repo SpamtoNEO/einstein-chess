@@ -53,9 +53,9 @@ inline constexpr std::array kEvalKinds = {EvalKind::Race, EvalKind::Ntuple};
 
 /// @brief 期望搜索参数。
 struct SearchConfig {
-    /// 搜索深度，按 ply（走子手数）计：1 只看当前这一步，默认 4（基准与匹配口径）。
-    /// GUI 预设与 `kBotzoneConfig` 显式使用深度 5，见 `ai.h`。
-    int max_depth = 4;
+    /// 搜索深度，按 ply（走子手数）计：1 只看当前这一步。
+    /// 默认 5（约 0.4s）；`ai_benchmark` 显式使用深度 4，以保持性能基准口径。
+    int max_depth = 5;
 };
 
 /// @brief 蒙特卡洛树搜索参数。

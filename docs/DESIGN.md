@@ -48,10 +48,10 @@
 ## AI 执行模型
 
 - **选择**：AI 决策在 UI 线程同步执行；各档的默认深度、模拟次数、叶节点修正深度与图节点
-  预算由 `SearchConfig` / `MctsConfig` / `GraphConfig` 维护；`Search` 的 GUI 预设深度为 5，
-  `kBotzoneConfig` 也取深度 5（实测约 0.4s，深度 6 约 9s 不可用）。各档都不读墙钟、不设时间
-  预算；GUI 用三段过渡延迟（默认值见 `src/ui/gui/views/game_widget.h`）分隔掷骰确认、走子
-  衔接与 AI 思考。
+  预算由 `SearchConfig` / `MctsConfig` / `GraphConfig` 维护；`SearchConfig` 默认深度 5
+  （实测约 0.4s，深度 6 约 9s 不可用），`ai_benchmark` 显式使用深度 4 以保持性能基准口径。
+  各档都不读墙钟、不设时间预算；GUI 用三段过渡延迟（默认值见
+  `src/ui/gui/views/game_widget.h`）分隔掷骰确认、走子衔接与 AI 思考。
 - **原因**：单线程实现简单，局面状态不需要跨线程同步；GUI 本来就要展示“电脑思考中”的节奏；
   固定模拟次数让“种子 + 局面”的复现约定继续成立。
 - **代价与边界**：低端机器上单步可能短暂卡顿；`Mcts` 的耗时随局面分支与模拟次数变化，

@@ -55,9 +55,8 @@ struct LevelPreset {
 /// @note 这里的顺序是界面菜单与算法谱系顺序，不表示实测强度；Graph 与 Mcts
 ///       对 Search 的胜率在统计误差内接近，二者顺序不代表强弱。
 inline constexpr std::array kLevelPresets = {
-    LevelPreset{
-        Level::Search, "search", "期望搜索",
-        PlayerConfig{SearchKind::Expectiminimax, EvalKind::Race, SearchConfig{5}, {}, {}, {}}},
+    LevelPreset{Level::Search, "search", "期望搜索",
+                PlayerConfig{SearchKind::Expectiminimax, EvalKind::Race, {}, {}, {}, {}}},
     LevelPreset{Level::Graph, "graph", "有界图搜索",
                 PlayerConfig{SearchKind::Graph, EvalKind::Race, {}, {}, {}, GraphConfig{50000}}},
     LevelPreset{Level::Mcts, "mcts", "蒙特卡洛树搜索",
@@ -68,9 +67,9 @@ inline constexpr std::array kLevelPresets = {
 
 /// @brief Botzone 等无人值守调用使用的强默认配置。
 /// @note 档位预设服务 GUI，延迟更保守；这里取 1 秒内实测可完成的最大配置。
-///       Search depth 5 在桌面端约 0.4 s，depth 6 约 9 s，不能直接拉满。
+///       `SearchConfig` 默认深度 5 在桌面端约 0.4 s，depth 6 约 9 s，不能直接拉满。
 inline constexpr PlayerConfig kBotzoneConfig{
-    SearchKind::Expectiminimax, EvalKind::Race, SearchConfig{5}, MctsConfig{}, {}, GraphConfig{}};
+    SearchKind::Expectiminimax, EvalKind::Race, {}, MctsConfig{}, {}, GraphConfig{}};
 
 /// @brief 未显式指定档位时使用的 AI。
 /// @note 默认档取当前匹配赛最强的一档；切换需附 200 局以上配对结果，不能按算法新旧决定。
