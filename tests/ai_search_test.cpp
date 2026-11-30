@@ -70,8 +70,8 @@ void put(core::GameState& state, core::Pos pos, core::Side side, int id) {
 }
 
 core::Move choose(const core::GameState& state, int depth) {
-    ai::SearchConfig config;
-    config.max_depth = depth;
+    ai::PlayerConfig config;
+    config.expectiminimax.max_depth = depth;
     return ai::decide_move(state, config);
 }
 
@@ -219,9 +219,10 @@ int main() {
         put(state, {0, 0}, core::Side::Red, 1);
         put(state, {1, 1}, core::Side::Blue, 1);
         put(state, {4, 4}, core::Side::Blue, 2);
-        ai::MctsConfig config;
-        config.playouts = 400;
-        config.leaf_search_depth = 1;
+        ai::PlayerConfig config;
+        config.search = ai::SearchKind::Mcts;
+        config.mcts.playouts = 400;
+        config.mcts.leaf_search_depth = 1;
         ai::set_random_seed(2026);
         const core::Move first = ai::decide_move(state, config);
         ai::set_random_seed(2026);
@@ -274,8 +275,8 @@ int main() {
         game.submit_layout(core::Side::Red, {1, 2, 3, 4, 5, 6});
         game.submit_layout(core::Side::Blue, {1, 2, 3, 4, 5, 6});
 
-        ai::SearchConfig config;
-        config.max_depth = 2;
+        ai::PlayerConfig config;
+        config.expectiminimax.max_depth = 2;
         bool okay = true;
         bool all_states_valid = true;
         int made_moves = 0;
@@ -350,7 +351,9 @@ int main() {
         expect(std::abs(nonzero.value(ntuple_state, core::Side::Red) - 0.5) > 1e-6,
                "非零权重会改变 n-tuple 估值");
 
-        ai::NtupleConfig config;
+        ai::PlayerConfig config;
+        config.search = ai::SearchKind::Mcts;
+        config.eval = ai::EvalKind::Ntuple;
         config.weights_path = kNtuplePath;
         config.mcts.playouts = 200;
         config.mcts.leaf_search_depth = 1;
@@ -362,9 +365,10 @@ int main() {
         expect(core::rules::check_move(ntuple_state, first.from, first.to).empty(),
                "n-tuple 档着法合法");
 
-        ai::SearchNtupleConfig search_ntuple;
+        ai::PlayerConfig search_ntuple;
+        search_ntuple.eval = ai::EvalKind::Ntuple;
         search_ntuple.weights_path = kNtuplePath;
-        search_ntuple.search.max_depth = 2;
+        search_ntuple.expectiminimax.max_depth = 2;
         ai::set_random_seed(2026);
         const core::Move search_first = ai::decide_move(ntuple_state, search_ntuple);
         ai::set_random_seed(2026);

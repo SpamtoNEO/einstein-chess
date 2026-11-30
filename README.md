@@ -104,12 +104,12 @@ cmake --build build --parallel 8
 
 延迟、对随机基线与各档配对结果见 [AI 性能基准](docs/BENCHMARK.md) 与
 [AI 棋力匹配](docs/MATCH.md)。`docs/MATCH.md` 是配对棋力数据的唯一记录处，本文不抄写具体胜率与耗时；
-档位清单与展示名以 `ai.h` 的 `ai::kLevelInfos` 为准，默认档取当前匹配赛最强的一档。
+档位清单与展示名以 `ai.h` 的 `ai::kLevelPresets` 为准，默认档取当前匹配赛最强的一档。
 n-tuple 的训练、权重格式与部署见 [n-tuple 评估](docs/NTUPLE.md)。
 
 ## ⚠️ 当前限制
 
-- **AI 档位**：`ai::Level` 选择档位，清单与展示名以 `ai::kLevelInfos` 为准；默认档取当前匹配赛
+- **AI 档位**：`ai::Level` 选择档位，清单与展示名以 `ai::kLevelPresets` 为准；默认档取当前匹配赛
   最强的一档。各档都不含 alpha-beta、置换表与时间预算；档位按算法谱系排列，不承诺强度递增。
   算法与评估说明见 [设计取舍](docs/DESIGN.md)，训练与部署见 [n-tuple 评估](docs/NTUPLE.md)。
 - **验证平台单一**：构建、测试与运行只在 Windows + MSYS2 UCRT64（GCC 16.2、Qt 6.11）上验证，

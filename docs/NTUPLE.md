@@ -114,14 +114,15 @@ cmake --build build --target einstein_train_ntuple --parallel 8
 默认路径由 `ai::detail::default_ntuple_weights_path()` 决定：先看环境变量
 `EINSTEIN_NTUPLE_WEIGHTS`，否则按当前工作目录依次尝试 `data/`、`../data/`、`../../data/`、
 `../../../data/` 下的 `ntuple_einstein_v1.bin`。GUI 启动时会把工作目录切到可执行文件目录，CLI
-与 `einstein_match` 则沿用调用者的工作目录；需要换权重时设置环境变量或在 `NtupleConfig` 里指定路径。
+与 `einstein_match` 则沿用调用者的工作目录；需要换权重时设置环境变量或在
+`ai::PlayerConfig::weights_path` 里指定路径。
 
 仓库随附 `data/ntuple_einstein_v1.bin`（约 0.9 MB）；Botzone 上需要把同一文件上传到“管理存储空间”，
 程序从 `data` 路径读取。缺失时 `MctsNtuple` 会抛异常，不会自动降级，避免在平台上静默选择其他算法。
 
 ## 7. 档位与测量
 
-`Level::MctsNtuple` 的展示名、CLI 标记与存档取值都由 `ai::kLevelInfos` 与 `ai::level_token`
+`Level::MctsNtuple` 的展示名、CLI 标记与存档取值都由 `ai::kLevelPresets` 与 `ai::level_token`
 提供，本文不重复维护这些字面量；读档往返见 [存档格式](SAVE_FORMAT.md)。
 
 棋力测量沿用 [AI 棋力匹配](MATCH.md) 的配对协议：同种子、同布阵、红蓝互换；100 局只作方向性

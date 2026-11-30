@@ -10,7 +10,7 @@
 
 #pragma once
 
-#include <string>
+#include <array>
 #include <string_view>
 
 namespace ai {
@@ -27,6 +27,13 @@ enum class EvalKind {
     Race = 0,    ///< 手写竞速分布表。
     Ntuple = 1,  ///< 离线训练的 n-tuple 价值网络。
 };
+
+/// @brief 全部搜索算法，供命令行与测试遍历。
+inline constexpr std::array kSearchKinds = {SearchKind::Random, SearchKind::Expectiminimax,
+                                            SearchKind::Mcts};
+
+/// @brief 全部评估函数，供命令行与测试遍历。
+inline constexpr std::array kEvalKinds = {EvalKind::Race, EvalKind::Ntuple};
 
 /// @brief 判断搜索算法值是否已定义。
 /// @param search 待检查的搜索算法
@@ -59,22 +66,6 @@ struct MctsConfig {
     int leaf_search_depth = 3;
     /// PUCT 的探索系数，越大越偏向未访问的着法。
     double exploration = 1.5;
-};
-
-/// @brief n-tuple 权重路径 + MCTS 参数的兼容入口；调用方应优先改用 `PlayerConfig`。
-struct NtupleConfig {
-    /// 权重文件路径；为空时按默认搜索路径找 `data/ntuple_einstein_v1.bin`。
-    std::string weights_path;
-    /// MCTS 搜索参数，默认与 `Mcts` 档一致。
-    MctsConfig mcts{};
-};
-
-/// @brief 期望搜索 + n-tuple 叶节点评估的兼容入口；调用方应优先改用 `PlayerConfig`。
-struct SearchNtupleConfig {
-    /// 期望搜索参数，默认与 `Search` 档一致。
-    SearchConfig search{};
-    /// 权重文件路径；为空时按默认搜索路径找 `data/ntuple_einstein_v1.bin`。
-    std::string weights_path;
 };
 
 /// @brief 一次决策的完整配置：搜索算法、评估函数与各自参数。

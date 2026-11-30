@@ -19,8 +19,8 @@ namespace {
 /// 4 局、2 个布阵、配对模式的基准配置；两方都用随机档，保证测试不依赖搜索耗时。
 benchmark::MatchConfig make_config() {
     benchmark::MatchConfig config;
-    config.a = {benchmark::SearchKind::Random, benchmark::EvalKind::Race, {}};
-    config.b = {benchmark::SearchKind::Random, benchmark::EvalKind::Race, {}};
+    config.a = ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Race, {}, {}, {}};
+    config.b = ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Race, {}, {}, {}};
     config.games = 4;
     config.ai_seed = 123;
     config.dice_seed = 456;
@@ -106,11 +106,11 @@ int main() {
     expect_invalid(bad, "拒绝重复编号的布阵");
 
     bad = config;
-    bad.a.search = static_cast<benchmark::SearchKind>(99);
+    bad.a.search = static_cast<ai::SearchKind>(99);
     expect_invalid(bad, "拒绝非法搜索算法");
 
     bad = config;
-    bad.a = {benchmark::SearchKind::Random, benchmark::EvalKind::Ntuple, {}};
+    bad.a = ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Ntuple, {}, {}, {}};
     expect_invalid(bad, "拒绝随机档配 n-tuple 评估");
 
     return test_support::finish();

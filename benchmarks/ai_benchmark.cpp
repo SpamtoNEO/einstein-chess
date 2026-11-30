@@ -126,8 +126,8 @@ double percentile(const std::vector<double>& sorted, double fraction) {
 
 /// 测量一个局面的单步搜索延迟，并立即打印统计结果。
 LatencyStats measure_latency(const core::GameState& state, std::string_view name) {
-    ai::SearchConfig config;
-    config.max_depth = kSearchDepth;
+    ai::PlayerConfig config;
+    config.expectiminimax.max_depth = kSearchDepth;
 
     // 先跑一次，排除首次分配/缓存冷启动对样本的干扰。
     [[maybe_unused]] const core::Move warmup = ai::decide_move(state, config);
@@ -159,9 +159,8 @@ LatencyStats measure_latency(const core::GameState& state, std::string_view name
 /// 期望搜索档与随机档的配对赛；红蓝各一半，骰子序列固定，AI 随机流从批次开始连续推进。
 benchmark::MatchResult run_self_play() {
     benchmark::MatchConfig config;
-    config.a =
-        benchmark::PlayerSpec{benchmark::SearchKind::Expectiminimax, benchmark::EvalKind::Race, {}};
-    config.b = benchmark::PlayerSpec{benchmark::SearchKind::Random, benchmark::EvalKind::Race, {}};
+    config.a = ai::PlayerConfig{ai::SearchKind::Expectiminimax, ai::EvalKind::Race, {}, {}, {}};
+    config.b = ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Race, {}, {}, {}};
     config.games = kGameCount;
     config.ai_seed = kRandomSeed;
     config.dice_seed = 0xD1CE0000u;

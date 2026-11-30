@@ -288,38 +288,4 @@ core::Move decide_move(const core::GameState& state, Level level) {
     return decide_move(state, *config);
 }
 
-core::Move decide_move(const core::GameState& state, const SearchConfig& config) {
-    PlayerConfig player;
-    player.search = SearchKind::Expectiminimax;
-    player.eval = EvalKind::Race;
-    player.expectiminimax = config;
-    return decide_move(state, player);
-}
-
-core::Move decide_move(const core::GameState& state, const SearchNtupleConfig& config) {
-    PlayerConfig player;
-    player.search = SearchKind::Expectiminimax;
-    player.eval = EvalKind::Ntuple;
-    player.expectiminimax = config.search;
-    player.weights_path = config.weights_path;
-    return decide_move(state, player);
-}
-
-core::Move decide_move(const core::GameState& state, const MctsConfig& config) {
-    PlayerConfig player;
-    player.search = SearchKind::Mcts;
-    player.eval = EvalKind::Race;
-    player.mcts = config;
-    return decide_move(state, player);
-}
-
-core::Move decide_move(const core::GameState& state, const NtupleConfig& config) {
-    PlayerConfig player;
-    player.search = SearchKind::Mcts;
-    player.eval = EvalKind::Ntuple;
-    player.mcts = config.mcts;
-    player.weights_path = config.weights_path;
-    return decide_move(state, player);
-}
-
 }  // namespace ai

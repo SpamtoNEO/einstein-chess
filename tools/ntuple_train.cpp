@@ -296,7 +296,9 @@ void generate_samples(const Options& options, std::vector<Sample>& train,
                 std::uniform_int_distribution<std::size_t> pick(0, moves.size() - 1);
                 move = moves[pick(rng)];
             } else {
-                move = ai::decide_move(state, ai::SearchConfig{options.depth});
+                ai::PlayerConfig config;
+                config.expectiminimax.max_depth = options.depth;
+                move = ai::decide_move(state, config);
             }
             game.make_move(move.from, move.to);
             ++plies;

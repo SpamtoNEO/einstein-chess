@@ -32,8 +32,10 @@ constexpr double kZ95 = 1.96;
 
 /// @brief 命令行选项；默认值直接复用匹配执行器的默认配置。
 struct Options {
-    benchmark::PlayerSpec a;                       ///< A 方搜索 + 评估组合
-    benchmark::PlayerSpec b;                       ///< B 方搜索 + 评估组合
+    ai::PlayerConfig a;                            ///< A 方搜索 + 评估组合
+    ai::PlayerConfig b;                            ///< B 方搜索 + 评估组合
+    std::string weights_a;                         ///< A 方权重路径的持有者
+    std::string weights_b;                         ///< B 方权重路径的持有者
     int games = benchmark::kDefaultGames;          ///< 总对局数
     std::uint32_t seed = benchmark::kDefaultSeed;  ///< 骰子与 AI 的基准种子
     int layout_count = static_cast<int>(benchmark::kDefaultLayouts.size());  ///< 内置布阵数
@@ -43,18 +45,12 @@ struct Options {
 };
 
 /// @brief 把旧档位映射成“搜索 + 评估”组合，保留 `--a/--b` 的兼容用法。
-[[nodiscard]] benchmark::PlayerSpec spec_from_level(ai::Level level) {
-    switch (level) {
-        case ai::Level::Random:
-            return {benchmark::SearchKind::Random, benchmark::EvalKind::Race, {}};
-        case ai::Level::Search:
-            return {benchmark::SearchKind::Expectiminimax, benchmark::EvalKind::Race, {}};
-        case ai::Level::Mcts:
-            return {benchmark::SearchKind::Mcts, benchmark::EvalKind::Race, {}};
-        case ai::Level::MctsNtuple:
-            return {benchmark::SearchKind::Mcts, benchmark::EvalKind::Ntuple, {}};
+[[nodiscard]] ai::PlayerConfig spec_from_level(ai::Level level) {
+    const ai::PlayerConfig* preset = ai::level_preset(level);
+    if (preset == nullptr) {
+        throw std::invalid_argument("未知的 AI 档位");
     }
-    throw std::invalid_argument("未知的 AI 档位");
+    return *preset;
 }
 
 /// @brief 解析十进制整数；失败、越界或带多余字符时返回 false。
@@ -87,26 +83,26 @@ struct Options {
     return level;
 }
 
-/// @brief 把 kLevelInfos 的 token 拼成帮助里的候选列表。
+/// @brief 把预设 token 拼成帮助里的候选列表。
 [[nodiscard]] std::string level_tokens() {
     std::string result;
-    for (const ai::LevelInfo& info : ai::kLevelInfos) {
+    for (const ai::LevelPreset& preset : ai::kLevelPresets) {
         if (!result.empty()) {
             result += '|';
         }
-        result += info.token;
+        result += preset.token;
     }
     return result;
 }
 
-/// @brief 把 kLevelInfos 的 token 与展示名拼成错误提示。
+/// @brief 把预设 token 与展示名拼成错误提示。
 [[nodiscard]] std::string level_choices() {
     std::string result;
-    for (const ai::LevelInfo& info : ai::kLevelInfos) {
+    for (const ai::LevelPreset& preset : ai::kLevelPresets) {
         if (!result.empty()) {
             result += "、";
         }
-        result += std::string(info.token) + "（" + std::string(info.name) + "）";
+        result += std::string(preset.token) + "（" + std::string(preset.name) + "）";
     }
     return result;
 }
@@ -114,11 +110,11 @@ struct Options {
 /// @brief 把搜索算法 token 拼成帮助里的候选列表。
 [[nodiscard]] std::string search_tokens() {
     std::string result;
-    for (const benchmark::SearchKind kind : benchmark::kSearchKinds) {
+    for (const ai::SearchKind kind : ai::kSearchKinds) {
         if (!result.empty()) {
             result += '|';
         }
-        result += benchmark::search_token(kind);
+        result += ai::search_token(kind);
     }
     return result;
 }
@@ -126,30 +122,28 @@ struct Options {
 /// @brief 把评估函数 token 拼成帮助里的候选列表。
 [[nodiscard]] std::string eval_tokens() {
     std::string result;
-    for (const benchmark::EvalKind kind : benchmark::kEvalKinds) {
+    for (const ai::EvalKind kind : ai::kEvalKinds) {
         if (!result.empty()) {
             result += '|';
         }
-        result += benchmark::eval_token(kind);
+        result += ai::eval_token(kind);
     }
     return result;
+}
+
+/// @brief 搜索算法的展示名；随机档没有叶节点评估，用 Race 占位。
+[[nodiscard]] std::string search_name(ai::SearchKind kind) {
+    return ai::player_name(ai::PlayerConfig{kind, ai::EvalKind::Race, {}, {}, {}});
 }
 
 /// @brief 把搜索算法 token 与展示名拼成错误提示。
 [[nodiscard]] std::string search_choices() {
     std::string result;
-    for (const benchmark::SearchKind kind : benchmark::kSearchKinds) {
+    for (const ai::SearchKind kind : ai::kSearchKinds) {
         if (!result.empty()) {
             result += "、";
         }
-        result += std::string(benchmark::search_token(kind));
-        if (kind == benchmark::SearchKind::Expectiminimax) {
-            result += "（期望搜索）";
-        } else if (kind == benchmark::SearchKind::Mcts) {
-            result += "（蒙特卡洛树搜索）";
-        } else {
-            result += "（随机）";
-        }
+        result += std::string(ai::search_token(kind)) + "（" + search_name(kind) + "）";
     }
     return result;
 }
@@ -157,12 +151,12 @@ struct Options {
 /// @brief 把评估函数 token 与展示名拼成错误提示。
 [[nodiscard]] std::string eval_choices() {
     std::string result;
-    for (const benchmark::EvalKind kind : benchmark::kEvalKinds) {
+    for (const ai::EvalKind kind : ai::kEvalKinds) {
         if (!result.empty()) {
             result += "、";
         }
-        result += std::string(benchmark::eval_token(kind));
-        result += (kind == benchmark::EvalKind::Race) ? "（竞速表）" : "（n-tuple）";
+        result += std::string(ai::eval_token(kind));
+        result += (kind == ai::EvalKind::Race) ? "（竞速表）" : "（n-tuple）";
     }
     return result;
 }
@@ -213,8 +207,8 @@ void print_usage(std::ostream& out) {
         << "  --csv <路径>          把逐局结果写入 CSV\n"
         << "  --help                显示本说明\n"
         << "\n"
-        << "默认 A=" << benchmark::player_name(defaults.a)
-        << ", B=" << benchmark::player_name(defaults.b) << "。\n"
+        << "默认 A=" << ai::player_name(defaults.a) << ", B=" << ai::player_name(defaults.b)
+        << "。\n"
         << "同一配对组的两局共用骰序与布阵，并交换红蓝；A 方在偶数局执红。\n";
 }
 
@@ -249,7 +243,7 @@ void print_usage(std::ostream& out) {
                 error = std::string(arg) + " 缺少值";
                 return std::nullopt;
             }
-            const auto kind = benchmark::parse_search_kind(argv[++i]);
+            const auto kind = ai::parse_search_token(argv[++i]);
             if (!kind.has_value()) {
                 error = std::string(arg) + " 只接受 " + search_choices();
                 return std::nullopt;
@@ -266,7 +260,7 @@ void print_usage(std::ostream& out) {
                 error = std::string(arg) + " 缺少值";
                 return std::nullopt;
             }
-            const auto kind = benchmark::parse_eval_kind(argv[++i]);
+            const auto kind = ai::parse_eval_token(argv[++i]);
             if (!kind.has_value()) {
                 error = std::string(arg) + " 只接受 " + eval_choices();
                 return std::nullopt;
@@ -289,9 +283,9 @@ void print_usage(std::ostream& out) {
                 return std::nullopt;
             }
             if (arg == "--weights-a") {
-                options.a.weights_path = std::move(path);
+                options.weights_a = std::move(path);
             } else {
-                options.b.weights_path = std::move(path);
+                options.weights_b = std::move(path);
             }
             continue;
         }
@@ -368,11 +362,11 @@ void print_usage(std::ostream& out) {
         error = "未知参数: " + std::string(arg);
         return std::nullopt;
     }
-    if (!benchmark::is_valid_player(options.a)) {
+    if (!ai::is_valid_player_config(options.a)) {
         error = "A 方组合非法：随机档只能使用竞速表评估";
         return std::nullopt;
     }
-    if (!benchmark::is_valid_player(options.b)) {
+    if (!ai::is_valid_player_config(options.b)) {
         error = "B 方组合非法：随机档只能使用竞速表评估";
         return std::nullopt;
     }
@@ -438,8 +432,8 @@ struct Interval {
 /// @brief 打印批次汇总；有效对局为 0 时不计算比例。
 void print_summary(const benchmark::MatchConfig& config, const benchmark::MatchResult& result) {
     const int valid = config.games - result.errors;
-    std::cout << "AI 匹配: A=" << benchmark::player_name(config.a)
-              << ", B=" << benchmark::player_name(config.b) << "\n";
+    std::cout << "AI 匹配: A=" << ai::player_name(config.a) << ", B=" << ai::player_name(config.b)
+              << "\n";
     std::cout << "局数=" << config.games << ", 种子=" << seed_text(config.ai_seed)
               << ", 布阵=" << config.layouts.size() << ", 手数上限=" << config.max_plies
               << ", 配对=" << (config.paired ? "是" : "否")
@@ -499,6 +493,10 @@ int main(int argc, char** argv) {
     benchmark::MatchConfig config;
     config.a = parsed->a;
     config.b = parsed->b;
+    config.a.weights_path =
+        parsed->weights_a.empty() ? std::string_view{} : std::string_view(parsed->weights_a);
+    config.b.weights_path =
+        parsed->weights_b.empty() ? std::string_view{} : std::string_view(parsed->weights_b);
     config.games = parsed->games;
     config.ai_seed = parsed->seed;
     config.dice_seed = parsed->seed;

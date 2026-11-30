@@ -49,7 +49,7 @@ core::Move decide_any(const core::GameState& state, ai::Level level) {
     if (level != ai::Level::MctsNtuple) {
         return ai::decide_move(state, level);
     }
-    ai::NtupleConfig config;
+    ai::PlayerConfig config = *ai::level_preset(level);
     config.weights_path = kNtuplePath;
     config.mcts.playouts = 200;
     config.mcts.leaf_search_depth = 1;
@@ -79,9 +79,9 @@ int main() {
 
     // 1. 默认档必须是期望搜索档；档位列表、元数据表与解析接口必须一致。
     expect(ai::kDefaultLevel == ai::Level::Search, "默认档指向期望搜索档");
-    expect(ai::kAllLevels.size() == ai::kLevelInfos.size(), "档位列表与元数据表长度一致");
-    for (std::size_t i = 0; i < ai::kLevelInfos.size(); ++i) {
-        const ai::LevelInfo& info = ai::kLevelInfos[i];
+    expect(ai::kAllLevels.size() == ai::kLevelPresets.size(), "档位列表与预设表长度一致");
+    for (std::size_t i = 0; i < ai::kLevelPresets.size(); ++i) {
+        const ai::LevelPreset& info = ai::kLevelPresets[i];
         expect(ai::kAllLevels[i] == info.level, "档位列表顺序与元数据表一致");
         expect(ai::is_valid_level(info.level), "元数据表中的档位都是合法档位");
         expect(!info.token.empty(), "档位 token 非空");
@@ -97,7 +97,7 @@ int main() {
         expect(ai::parse_level_token(upper) == info.level, "token 解析不区分大小写");
 
         for (std::size_t j = 0; j < i; ++j) {
-            expect(info.token != ai::kLevelInfos[j].token, "档位 token 互不重复");
+            expect(info.token != ai::kLevelPresets[j].token, "档位 token 互不重复");
         }
     }
     expect(!ai::parse_level_token("").has_value(), "空 token 不能解析成档位");

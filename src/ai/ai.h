@@ -63,12 +63,6 @@ inline constexpr std::array kLevelPresets = {
                 PlayerConfig{SearchKind::Mcts, EvalKind::Ntuple, {}, {}, {}}},
 };
 
-/// @brief `LevelPreset` 的旧名字，保留给按元数据表遍历的调用方。
-using LevelInfo = LevelPreset;
-
-/// @brief 档位元数据表的旧名字；与 `kLevelPresets` 指向同一份数据。
-inline constexpr auto& kLevelInfos = kLevelPresets;
-
 /// @brief 未显式指定档位时使用的 AI。
 /// @note 默认档取当前匹配赛最强的一档；切换需附 200 局以上配对结果，不能按算法新旧决定。
 inline constexpr Level kDefaultLevel = Level::Search;
@@ -99,12 +93,12 @@ inline constexpr auto kAllLevels = [] {
 
 /// @brief AI 档位的展示名，供 CLI / GUI 输出或日志使用。
 /// @param level 待取名的档位
-/// @return `kLevelInfos` 中的中文名称；传入越界的枚举值时返回"未知"
+/// @return `kLevelPresets` 中的中文名称；传入越界的枚举值时返回"未知"
 [[nodiscard]] std::string level_name(Level level);
 
 /// @brief AI 档位的命令行/CSV 标记。
 /// @param level 待取标记的档位
-/// @return `kLevelInfos` 中的小写 ASCII 标记；传入越界的枚举值时返回空串
+/// @return `kLevelPresets` 中的小写 ASCII 标记；传入越界的枚举值时返回空串
 [[nodiscard]] std::string_view level_token(Level level);
 
 /// @brief 把命令行/CSV 标记解析成档位，大小写不敏感。
@@ -178,45 +172,5 @@ void set_random_seed(unsigned int seed);
 ///         或 level 不是已定义的档位
 /// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）
 [[nodiscard]] core::Move decide_move(const core::GameState& state, Level level = kDefaultLevel);
-
-/// @brief 使用期望搜索档 + 自定义搜索配置选择一步走法。
-/// @param state 当前对局状态，只读
-/// @param config 搜索深度等参数；max_depth <= 0 时按 1 处理
-/// @return 一步合法走法
-/// @throws std::invalid_argument phase 不是 `Player1Thinking` / `Player2Thinking`
-/// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）
-/// @note 本重载隐含 `Level::Search`；需要随机档或 Mcts 档时请显式传 `Level`。
-[[nodiscard]] core::Move decide_move(const core::GameState& state, const SearchConfig& config);
-
-/// @brief 使用期望搜索 + n-tuple 叶节点评估选择一步走法。
-/// @param state 当前对局状态，只读
-/// @param config 搜索深度与权重文件路径
-/// @return 一步合法走法
-/// @throws std::invalid_argument phase 不是 `Player1Thinking` / `Player2Thinking`
-/// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）
-/// @throws std::runtime_error 权重文件缺失、格式不符或校验失败
-/// @note 搜索结构与 `Search` 档一致，只替换叶节点估值；权重每步重新加载。
-[[nodiscard]] core::Move decide_move(const core::GameState& state,
-                                     const SearchNtupleConfig& config);
-
-/// @brief 使用蒙特卡洛树搜索 + 自定义配置选择一步走法。
-/// @param state 当前对局状态，只读
-/// @param config 模拟次数、叶节点搜索深度与探索系数；模拟次数/深度非正数按 1 处理，
-///        探索系数负数按 0 处理
-/// @return 一步合法走法
-/// @throws std::invalid_argument phase 不是 `Player1Thinking` / `Player2Thinking`
-/// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）
-/// @note 本重载隐含 `Level::Mcts`。
-[[nodiscard]] core::Move decide_move(const core::GameState& state, const MctsConfig& config);
-
-/// @brief 使用 MCTS + n-tuple 叶节点评估选择一步走法。
-/// @param state 当前对局状态，只读
-/// @param config 权重文件路径与 MCTS 参数
-/// @return 一步合法走法
-/// @throws std::invalid_argument phase 不是 `Player1Thinking` / `Player2Thinking`
-/// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）
-/// @throws std::runtime_error 权重文件缺失、格式不符或校验失败
-/// @note 本重载隐含 `Level::MctsNtuple`；权重每步重新加载，不保留跨决策状态。
-[[nodiscard]] core::Move decide_move(const core::GameState& state, const NtupleConfig& config);
 
 }  // namespace ai

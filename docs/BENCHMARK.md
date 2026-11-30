@@ -34,7 +34,8 @@ cmake --build build-bench --target einstein_benchmark --parallel 8
 
 ### 单步延迟
 
-对四种合法局面各测 20 次，先跑一次 warmup，再用 `std::chrono::steady_clock` 记录每次 `ai::decide_move(state, SearchConfig{4})` 的墙钟耗时：
+对四种合法局面各测 20 次，先跑一次 warmup，再用 `std::chrono::steady_clock` 记录每次
+`ai::decide_move(state, PlayerConfig{})` 的墙钟耗时（默认深度 4）：
 
 - **opening**：6v6 初始布阵，骰点 5，恰好选中 5 号，只有一枚可选子；
 - **fallback**：双方去掉 5 号后掷出 5，4/6 两枚都可选，分支因子最大；
