@@ -4,6 +4,8 @@
 /// 这里不评价各档的棋力强弱（那需要成规模的整局统计），只固化接口契约：
 /// 省略档位等于传 kDefaultLevel；显式档位必须真的走到对应实现；非法档位抛异常。
 
+#include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdio>
 #include <exception>
@@ -18,6 +20,7 @@
 #include "core/game_state.h"
 #include "core/rules.h"
 #include "core/types.h"
+#include "game_fixture.h"
 #include "test_support.h"
 
 using test_support::expect;
@@ -29,14 +32,10 @@ constexpr const char* kNtuplePath = "test_ai_level_ntuple.bin";
 
 // 红方 1 号在 (3,3)，可以斜进 (4,4) 一步获胜；随机档在该局面也有多个候选。
 core::GameState make_state() {
-    core::GameState state;
-    state.player1_side = core::Side::Red;
-    state.current_side = core::Side::Red;
-    state.phase = core::Phase::Player1Thinking;
-    state.current_dice = 1;
-    state.board.at({3, 3}) = {core::Side::Red, 1};
-    state.board.at({0, 4}) = {core::Side::Blue, 1};
-    state.board.at({1, 4}) = {core::Side::Blue, 2};
+    core::GameState state = test_support::make_thinking_state(core::Side::Red, 1);
+    test_support::put_piece(state, {3, 3}, core::Side::Red, 1);
+    test_support::put_piece(state, {0, 4}, core::Side::Blue, 1);
+    test_support::put_piece(state, {1, 4}, core::Side::Blue, 2);
     return state;
 }
 
@@ -198,6 +197,39 @@ int main() {
         ai::set_random_seed(123);
         const core::Move second = ai::decide_move(state, ai::Level::Random);
         expect(first == second, "随机档在固定种子下可复现");
+    }
+
+    // 5b. 随机源契约：布阵与走子都按“种子 + 局面”现构造，重设种子可重放。
+    {
+        ai::set_random_seed(12345);
+        const auto first_layout = ai::decide_layout();
+        ai::set_random_seed(12345);
+        const auto second_layout = ai::decide_layout();
+        expect(first_layout == second_layout, "同种子生成同一布阵");
+
+        ai::set_random_seed(999);
+        const auto third_layout = ai::decide_layout();
+        expect(first_layout != third_layout, "异种子改变布阵");
+
+        auto sorted_layout = first_layout;
+        std::sort(sorted_layout.begin(), sorted_layout.end());
+        const std::array<int, core::Board::kChessCount> expected_layout{1, 2, 3, 4, 5, 6};
+        expect(sorted_layout == expected_layout, "布阵是 1~6 的排列");
+
+        ai::set_random_seed(777);
+        const core::Move random_first = ai::decide_move(state, ai::Level::Random);
+        const core::Move random_second = ai::decide_move(state, ai::Level::Random);
+        expect(random_first == random_second, "随机档重复决策不漂移");
+
+        const core::Move search_first = ai::decide_move(state, ai::Level::Search);
+        const core::Move search_second = ai::decide_move(state, ai::Level::Search);
+        expect(search_first == search_second, "期望搜索档的平局抽签不随调用次数漂移");
+
+        ai::set_random_seed(777);
+        expect(ai::decide_move(state, ai::Level::Random) == random_first,
+               "重设种子后随机档结果一致");
+        expect(ai::decide_move(state, ai::Level::Search) == search_first,
+               "重设种子后期望搜索档结果一致");
     }
 
     // 6. 越界的档位值必须显式拒绝，而不是静默降级到某个档位。

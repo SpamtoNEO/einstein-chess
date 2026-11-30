@@ -53,10 +53,6 @@ if(EINSTEIN_BUILD_GUI)
                       RESOURCE_LOCK qt_gui)
 endif()
 
-add_executable(test_ai_random ai_random_test.cpp)
-target_link_libraries(test_ai_random PRIVATE einstein_ai einstein_warnings)
-einstein_add_test(ai_random test_ai_random TIMEOUT 30 LABEL ai)
-
 add_executable(test_core_rules core_rules_test.cpp reference_rules.cpp)
 target_link_libraries(test_core_rules PRIVATE einstein_core einstein_warnings)
 einstein_add_test(core_rules test_core_rules TIMEOUT 60 LABEL core)
@@ -199,26 +195,17 @@ endif()
 set(CLI_WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/cli)
 file(MAKE_DIRECTORY ${CLI_WORK_DIR})
 
-# CLI 的 EOF 回归：用 cmake -P 脚本喂文件给二进制，
-# 避免依赖各平台不同的管道/重定向语法。
-add_test(NAME cli_eof
+# CLI 生命周期回归：EOF 必须干净退出，菜单输入 3 必须正常退出。
+# 两个场景共用一个脚本，避免为同一段启动流程维护两份进程调用。
+add_test(NAME cli_lifecycle
          COMMAND ${CMAKE_COMMAND}
                  -DEXE=$<TARGET_FILE:einstein_cli>
-                 -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/eof_input.txt
-                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_eof_test.cmake
+                 -DEOF_INPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/eof_input.txt
+                 -DEXIT_INPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/cli_exit_input.txt
+                 -DDB=${CLI_WORK_DIR}/cli_lifecycle.db
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_lifecycle_test.cmake
 )
-set_tests_properties(cli_eof PROPERTIES
-                     TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_WORK_DIR})
-
-# CLI 正向用例：菜单里输入 3，必须打印感谢语并正常退出。
-add_test(NAME cli_exit
-         COMMAND ${CMAKE_COMMAND}
-                 -DEXE=$<TARGET_FILE:einstein_cli>
-                 -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/cli_exit_input.txt
-                 -DDB=${CLI_WORK_DIR}/cli_exit.db
-                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_exit_test.cmake
-)
-set_tests_properties(cli_exit PROPERTIES
+set_tests_properties(cli_lifecycle PROPERTIES
                      TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_WORK_DIR})
 
 # 交互会话用例：从主菜单一路走到开局，覆盖错误输入重试与中途 EOF。
@@ -292,6 +279,18 @@ add_test(NAME cli_endgame
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_endgame_test.cmake
 )
 set_tests_properties(cli_endgame PROPERTIES
+                     TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_ENDGAME_WORK_DIR})
+
+# CLI 终局 + EOF：电脑一手结束对局后 stdin 立即结束，终局展示仍必须出现。
+add_test(NAME cli_eof_after_ai
+         COMMAND ${CMAKE_COMMAND}
+                 -DEXE=$<TARGET_FILE:einstein_cli>
+                 -DHELPER=$<TARGET_FILE:make_endgame_save>
+                 -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/cli_eof_after_ai_input.txt
+                 -DDB=${CLI_ENDGAME_WORK_DIR}/eof_after_ai.db
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_eof_after_ai_test.cmake
+)
+set_tests_properties(cli_eof_after_ai PROPERTIES
                      TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_ENDGAME_WORK_DIR})
 
 # CLI 纯解析单测：不启动进程、不依赖 Qt/SQLite，专门覆盖参数与整行数字的边界。

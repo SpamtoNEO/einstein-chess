@@ -72,15 +72,14 @@ ctest --test-dir build --output-on-failure
 
 ## 测试
 
-默认构建注册 29 个用例（清单、标签与超时以 `tests/CMakeLists.txt` 为准），测试可执行文件与产品可执行文件一样输出到 `build/bin/`，并由 CTest 在各自的工作目录中运行：
+默认构建注册 28 个用例（清单、标签与超时以 `tests/CMakeLists.txt` 为准），测试可执行文件与产品可执行文件一样输出到 `build/bin/`，并由 CTest 在各自的工作目录中运行：
 
 | 用例                | 覆盖内容                                   | 标签      | 超时（秒） |
 | ------------------- | ------------------------------------------ | --------- | ---------: |
 | `board_geometry`    | 棋盘几何，右/下余数像素不映射到格子        | `gui`     |         60 |
-| `ai_random`         | AI 随机下限与固定种子可复现                | `ai`      |         30 |
 | `core_rules`        | 选子、走法、胜负、布阵与对局生命周期       | `core`    |         60 |
 | `ai_search`         | 期望搜索合法性、战术与确定性               | `ai`      |        120 |
-| `ai_level`          | 档位选择、默认档与随机档可复现             | `ai`      |         30 |
+| `ai_level`          | 档位选择、默认档、随机源与布阵复现         | `ai`      |         30 |
 | `ai_match`          | 配对赛的配对、复现与参数校验               | `ai`      |         30 |
 | `ntuple_train_depth`| 训练器 `--depth` 确实改变自对弈轨迹        | `ai`      |         90 |
 | `botzone_protocol`  | 协议库的布阵/走子/严格输入校验             | `botzone` |         60 |
@@ -98,12 +97,12 @@ ctest --test-dir build --output-on-failure
 | `gui_style`         | 下拉框字体带点字号，展开候选列表无字体警告 | `gui`     |         60 |
 | `gui_game_widget`   | 棋盘点击走子与历史记录同步                 | `gui`     |         60 |
 | `cli_input`         | CLI 参数与整行数字解析边界                 | `cli`     |         30 |
-| `cli_eof`           | EOF 处理                                   | `cli`     |         30 |
-| `cli_exit`          | 退出菜单                                   | `cli`     |         30 |
+| `cli_lifecycle`     | EOF 与主动退出、`--db` 落盘                | `cli`     |         30 |
 | `cli_session`       | 菜单交互与中途 EOF                         | `cli`     |         30 |
 | `cli_args`          | 未知参数与缺值参数                         | `cli`     |         30 |
 | `cli_flow`          | 存档写入后读档往返                         | `cli`     |         30 |
 | `cli_endgame`       | 读档后一步获胜的终局展示                   | `cli`     |         30 |
+| `cli_eof_after_ai`  | 电脑一步终结后 EOF 仍展示终局              | `cli`     |         30 |
 | `cli_broken_db`     | 坏存档库错误边界                           | `cli`     |         30 |
 
 - 超时是防挂死的上限，默认 60 秒；`cli_*` 与 `ai_*` 用例按实际耗时缩短或放宽。
@@ -116,7 +115,7 @@ ctest --test-dir build --output-on-failure
 
 GitHub Actions 工作流位于 `.github/workflows/ci.yml`：
 
-- `windows-ucrt64`：Windows + MSYS2 UCRT64，安装 GCC、CMake、Ninja 与 Qt6，完整构建并跑全部用例（29 个，见 `tests/CMakeLists.txt`）；
+- `windows-ucrt64`：Windows + MSYS2 UCRT64，安装 GCC、CMake、Ninja 与 Qt6，完整构建并跑全部用例（28 个，见 `tests/CMakeLists.txt`）；
 - `windows-ucrt64-nogui`：同一环境但不装 Qt，`-DEINSTEIN_BUILD_GUI=OFF`，跑除 `gui` 标签外的全部用例；
 - `format`：Ubuntu + Python，固定 `clang-format==23.1.1`，对 `src/`、`tests/`、`benchmarks/` 下受跟踪的 C++ 文件做 `--dry-run --Werror`；
 - `docs`：Ubuntu + CMake，运行 `cmake -P tools/check_repo.cmake`，检查文件头、脚本头、注释语法、头文件保护、文本卫生、禁词、缺陷锚点、相对链接与测试数口径。
