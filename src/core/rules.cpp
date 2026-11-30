@@ -4,17 +4,20 @@
 #include "rules.h"
 
 #include <array>
+#include <cassert>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "rules_detail.h"
+
 namespace core::rules {
 
 namespace {
 
-// 双方的三个合法方向；check_move 与 generate_legal_moves 共用，避免规则重复。
+// 双方的三个合法方向；collect_legal_moves 与 apply_legal_move 共用，避免规则重复。
 constexpr std::array<std::pair<int, int>, kDirectionsPerPiece> kRedSteps{{{1, 0}, {0, 1}, {1, 1}}};
 constexpr std::array<std::pair<int, int>, kDirectionsPerPiece> kBlueSteps{
     {{-1, 0}, {0, -1}, {-1, -1}}};
@@ -104,16 +107,25 @@ std::string check_move(const GameState& state, Pos from, Pos to) {
     return "";
 }
 
-std::vector<Move> generate_legal_moves(const GameState& state) {
-    std::vector<Move> moves;
-    moves.reserve(kMaxLegalMoves);
+void LegalMoveList::push(const Move& move) noexcept {
+    assert(count_ < static_cast<std::size_t>(kMaxLegalMoves));
+    moves_[count_] = move;
+    ++count_;
+}
+
+LegalMoveList collect_legal_moves(const GameState& state) {
+    LegalMoveList moves;
     const auto* steps = steps_for(state.current_side);
     if (steps == nullptr || !state.current_dice) {
         return moves;
     }
 
-    // 每个可选棋子最多尝试三个方向，候选仍交给 check_move 裁决。
-    for (int id : get_selectable_ids(state)) {
+    const auto ids = selectable_ids_for(
+        *state.current_dice, [&](int id) { return state.board.has_piece(state.current_side, id); });
+    for (int id : ids) {
+        if (id == -1) {
+            continue;
+        }
         const auto from = state.board.find_piece(state.current_side, id);
         if (!from) {
             continue;
@@ -125,9 +137,7 @@ std::vector<Move> generate_legal_moves(const GameState& state) {
             if (!state.board.is_in_bounds(to)) {
                 continue;
             }
-            if (check_move(state, *from, to).empty()) {
-                moves.push_back({*from, to});
-            }
+            moves.push({*from, to});
         }
     }
     return moves;
@@ -143,6 +153,30 @@ void apply_move(GameState& state, Pos from, Pos to) {
     state.board.at(to) = state.board.at(from);
     state.board.at(from) = {Side::None, 0};
 }
+
+namespace detail {
+
+void apply_legal_move(GameState& state, const Move& move) {
+    assert(state.current_dice.has_value());
+    assert(state.board.is_in_bounds(move.from));
+    assert(state.board.is_in_bounds(move.to));
+
+    const Piece piece = state.board.at(move.from);
+    assert(piece.side == state.current_side);
+
+    const auto ids = selectable_ids_for(
+        *state.current_dice, [&](int id) { return state.board.has_piece(state.current_side, id); });
+    assert(ids[0] == piece.id || ids[1] == piece.id);
+
+    const int dx = static_cast<int>(move.to.x) - static_cast<int>(move.from.x);
+    const int dy = static_cast<int>(move.to.y) - static_cast<int>(move.from.y);
+    assert(is_forward_step(state.current_side, dx, dy));
+
+    state.board.at(move.to) = piece;
+    state.board.at(move.from) = {Side::None, 0};
+}
+
+}  // namespace detail
 
 Side check_winner(const GameState& state) {
     // 先判"全灭"：允许吃己方的子，因此一方可能主动把自己吃光而判负。

@@ -8,6 +8,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -70,11 +71,51 @@ template <typename IsAlive>
 /// @note 不校验 phase：调用前应确保处于思考阶段（current_dice 已掷出）
 [[nodiscard]] std::string check_move(const GameState& state, Pos from, Pos to);
 
+/// @brief 一回合的全部合法着法；固定容量，避免枚举时分配堆内存。
+///
+/// 顺序是调用契约，不是实现细节：先按 selectable_ids_for 的编号顺序，再按
+/// find_piece 找到的位置，最后按红/蓝方向表的顺序。AI 的固定种子决策依赖这个
+/// 顺序；改动它会让基准结果和复现测试一起变化。
+class LegalMoveList {
+public:
+    using const_iterator = std::array<Move, kMaxLegalMoves>::const_iterator;
+
+    /// @brief 按下标读取；调用方必须保证 index < size()。
+    [[nodiscard]] const Move& operator[](std::size_t index) const noexcept {
+        return moves_[index];
+    }
+
+    [[nodiscard]] std::size_t size() const noexcept {
+        return count_;
+    }
+
+    [[nodiscard]] bool empty() const noexcept {
+        return count_ == 0;
+    }
+
+    [[nodiscard]] const_iterator begin() const noexcept {
+        return moves_.begin();
+    }
+
+    [[nodiscard]] const_iterator end() const noexcept {
+        return moves_.begin() + count_;
+    }
+
+private:
+    friend LegalMoveList collect_legal_moves(const GameState& state);
+
+    /// @brief 追加一个已确认合法的着法；调用方保证 count_ < kMaxLegalMoves。
+    void push(const Move& move) noexcept;
+
+    std::array<Move, kMaxLegalMoves> moves_{};
+    std::size_t count_{};
+};
+
 /// @brief 枚举当前回合方的全部合法着法。
 /// @param state 只读
-/// @return 合法着法列表；未掷骰或当前方没有棋子时返回空
-/// @note 不校验 phase；每个候选仍由 check_move 裁决，不在这里复制规则
-[[nodiscard]] std::vector<Move> generate_legal_moves(const GameState& state);
+/// @return 固定容量列表；未掷骰或当前方没有棋子时为空
+/// @note 不校验 phase；顺序契约见 LegalMoveList。走子后由 detail::apply_legal_move 执行。
+[[nodiscard]] LegalMoveList collect_legal_moves(const GameState& state);
 
 /// @brief 执行一步已经校验过的走子：落点被覆盖（即吃子），起点清空。
 /// @throws std::invalid_argument check_move 判定非法时抛出，what() 为中文原因

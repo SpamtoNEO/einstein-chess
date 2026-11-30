@@ -106,7 +106,7 @@ bool is_layout_permutation(const json& layout) {
 
 /// @brief 检查 AI 给出的坐标是不是该局面下的一步合法着法。
 bool is_legal_move(const core::GameState& state, int x0, int y0, int x1, int y1) {
-    for (const auto& move : core::rules::generate_legal_moves(state)) {
+    for (const auto& move : core::rules::collect_legal_moves(state)) {
         if (static_cast<int>(move.from.x) == x0 && static_cast<int>(move.from.y) == y0 &&
             static_cast<int>(move.to.x) == x1 && static_cast<int>(move.to.y) == y1) {
             return true;

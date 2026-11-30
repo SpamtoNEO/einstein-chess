@@ -287,11 +287,11 @@ void generate_samples(const Options& options, std::vector<Sample>& train,
             const core::GameState state = game.get_state();
             game_samples.push_back({state, 0.5});
 
-            const auto moves = core::rules::generate_legal_moves(state);
+            const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state);
             if (moves.empty()) {
                 break;
             }
-            core::Move move = moves.front();
+            core::Move move = moves[0];
             if (chance(rng) < options.epsilon) {
                 std::uniform_int_distribution<std::size_t> pick(0, moves.size() - 1);
                 move = moves[pick(rng)];

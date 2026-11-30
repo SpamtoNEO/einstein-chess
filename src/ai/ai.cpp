@@ -99,7 +99,7 @@ void require_thinking_phase(const core::GameState& state) {
 // 随机档的走子策略：在全部合法着法中均匀随机挑一步，不考虑吃子、位置或胜负。
 // 合法着法枚举交给 core::rules，AI 不复制规则，换实现也不会产生非法着法。
 core::Move choose_random_move(const core::GameState& state) {
-    const std::vector<core::Move> moves = core::rules::generate_legal_moves(state);
+    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state);
     if (moves.empty()) {
         throw std::invalid_argument("局面没有合法着法可走");
     }

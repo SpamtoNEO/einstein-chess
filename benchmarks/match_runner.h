@@ -208,9 +208,9 @@ struct MatchResult {
                 break;
             }
 
-            std::vector<core::Move> moves;
+            core::rules::LegalMoveList moves;
             try {
-                moves = core::rules::generate_legal_moves(game.get_state());
+                moves = core::rules::collect_legal_moves(game.get_state());
             } catch (const std::exception& exception) {
                 aborted = true;
                 error = std::string("枚举合法着法失败: ") + exception.what();

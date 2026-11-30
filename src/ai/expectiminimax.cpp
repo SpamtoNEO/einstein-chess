@@ -17,6 +17,7 @@
 #include "core/game.h"
 #include "core/game_state.h"
 #include "core/rules.h"
+#include "core/rules_detail.h"
 #include "core/types.h"
 #include "ntuple.h"
 #include "race_eval.h"
@@ -60,7 +61,7 @@ double search_move_node(const core::GameState& state, int depth, core::Side root
         return terminal_value(state.winner, root, depth);
     }
 
-    const std::vector<core::Move> moves = core::rules::generate_legal_moves(state);
+    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state);
     if (moves.empty()) {
         // 正常对局不会出现；搜索到异常局面时退化为静态评估，而不是抛异常中断整次搜索。
         return leaf_value(state, root, ntuple);
@@ -70,7 +71,7 @@ double search_move_node(const core::GameState& state, int depth, core::Side root
     double best = maximizing ? -std::numeric_limits<double>::infinity()
                              : std::numeric_limits<double>::infinity();
     for (const core::Move& move : moves) {
-        const core::GameState child = core::apply_move_and_settle(state, move.from, move.to);
+        const core::GameState child = core::rules::detail::apply_legal_move_and_settle(state, move);
         double value = 0.0;
         if (child.winner != core::Side::None) {
             value = terminal_value(child.winner, root, depth);
@@ -99,21 +100,21 @@ double search_chance_node(const core::GameState& state, int depth, core::Side ro
     // 复用同一个副本逐点设置；search_move_node 只读，不会修改它。
     core::GameState with_dice = state;
     double sum = 0.0;
-    for (int dice = 1; dice <= core::Board::kChessCount; ++dice) {
+    for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
         with_dice.current_dice = dice;
         sum += search_move_node(with_dice, depth, root, ntuple);
     }
-    return sum / static_cast<double>(core::Board::kChessCount);
+    return sum / static_cast<double>(core::kDiceFaceCount);
 }
 
 core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
                                  const NtupleWeights* ntuple) {
-    const std::vector<core::Move> moves = core::rules::generate_legal_moves(state);
+    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state);
     if (moves.empty()) {
         throw std::invalid_argument("局面没有合法着法可走");
     }
     if (moves.size() == 1) {
-        return moves.front();
+        return moves[0];
     }
 
     // 根节点行棋方必须取 current_side：Botzone 适配层会把 player1_side 固定为红方。
@@ -123,7 +124,7 @@ core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
     std::vector<core::Move> best_moves;
 
     for (const core::Move& move : moves) {
-        const core::GameState child = core::apply_move_and_settle(state, move.from, move.to);
+        const core::GameState child = core::rules::detail::apply_legal_move_and_settle(state, move);
         double value = 0.0;
         if (child.winner != core::Side::None) {
             value = terminal_value(child.winner, root, depth);

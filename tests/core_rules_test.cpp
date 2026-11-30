@@ -2,7 +2,7 @@
 /// @brief core 规则回归：合法着法枚举、走子结算与布阵生命周期。
 ///
 /// 固定三条契约：
-/// 1. generate_legal_moves 与“遍历 8 邻域 + check_move”的暴力结果完全一致；
+/// 1. collect_legal_moves 与手写暴力结果一致，且枚举顺序固定；
 /// 2. apply_move_and_settle 与 Game::make_move 的结算结果完全一致；
 /// 3. 降级选子、吃己方棋子、抵达目标角、吃光对方等规则保持不变。
 
@@ -14,6 +14,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "core/board.h"
@@ -46,7 +47,7 @@ void sort_moves(std::vector<core::Move>& moves) {
 
 /// @brief 按规则文档手写的可选编号：骰点在场只选它，否则取上下最近的两个。
 ///
-/// 这里刻意复用 `core::rules`，与 `generate_legal_moves` 共享同一套实现会让
+/// 这里刻意不复用 `core::rules` 的选子函数；与生成器共享同一套实现会让
 /// “生成器与规则一致”变成自证；本函数是独立编码，用作对照。
 std::vector<int> selectable_ids_manual(const core::GameState& state) {
     std::vector<int> ids;
@@ -121,6 +122,50 @@ std::vector<core::Move> brute_force_moves(const core::GameState& state) {
     return moves;
 }
 
+/// @brief 按规则文档手写的“有序”枚举：选子顺序 → 棋子位置 → 方向顺序。
+///
+/// `brute_force_moves` 用棋盘扫描顺序，只能验证集合；本函数用 AI 依赖的固定顺序，
+/// 验证 `collect_legal_moves` 的顺序契约。
+std::vector<core::Move> reference_ordered_moves(const core::GameState& state) {
+    std::vector<core::Move> moves;
+    if (!state.current_dice) {
+        return moves;
+    }
+    const std::vector<int> selectable = selectable_ids_manual(state);
+    const std::vector<std::pair<int, int>> steps =
+        state.current_side == core::Side::Red
+            ? std::vector<std::pair<int, int>>{{1, 0}, {0, 1}, {1, 1}}
+            : std::vector<std::pair<int, int>>{{-1, 0}, {0, -1}, {-1, -1}};
+
+    for (const int id : selectable) {
+        core::Pos from{};
+        bool found = false;
+        for (std::size_t x = 0; x < core::Board::kSize && !found; ++x) {
+            for (std::size_t y = 0; y < core::Board::kSize; ++y) {
+                const core::Piece piece = state.board.at({x, y});
+                if (piece.side == state.current_side && piece.id == id) {
+                    from = {x, y};
+                    found = true;
+                    break;
+                }
+            }
+        }
+        if (!found) {
+            continue;
+        }
+        for (const auto& step : steps) {
+            const int nx = static_cast<int>(from.x) + step.first;
+            const int ny = static_cast<int>(from.y) + step.second;
+            if (nx < 0 || ny < 0 || nx >= static_cast<int>(core::Board::kSize) ||
+                ny >= static_cast<int>(core::Board::kSize)) {
+                continue;
+            }
+            moves.push_back({from, {static_cast<std::size_t>(nx), static_cast<std::size_t>(ny)}});
+        }
+    }
+    return moves;
+}
+
 core::GameState base_state(core::Side current, int dice) {
     core::GameState state;
     state.player1_side = core::Side::Red;
@@ -136,11 +181,19 @@ void put(core::GameState& state, core::Pos pos, core::Side side, int id) {
 }
 
 void expect_movegen_matches(const core::GameState& state, std::string_view what) {
-    std::vector<core::Move> generated = core::rules::generate_legal_moves(state);
+    const core::rules::LegalMoveList generated_list = core::rules::collect_legal_moves(state);
+    std::vector<core::Move> generated(generated_list.begin(), generated_list.end());
     std::vector<core::Move> brute = brute_force_moves(state);
     sort_moves(generated);
     sort_moves(brute);
     expect(generated == brute, what);
+}
+
+void expect_movegen_order(const core::GameState& state, std::string_view what) {
+    const core::rules::LegalMoveList generated = core::rules::collect_legal_moves(state);
+    const std::vector<core::Move> expected = reference_ordered_moves(state);
+    expect(generated.size() == expected.size(), what);
+    expect(std::equal(generated.begin(), generated.end(), expected.begin(), expected.end()), what);
 }
 
 bool same_state(const core::GameState& a, const core::GameState& b) {
@@ -199,6 +252,7 @@ int main() {
         for (int dice = 1; dice <= 6; ++dice) {
             red.current_dice = dice;
             expect_movegen_matches(red, "红方着法枚举与暴力扫描一致");
+            expect_movegen_order(red, "红方着法枚举顺序符合契约");
         }
 
         core::GameState blue = base_state(core::Side::Blue, 1);
@@ -210,6 +264,7 @@ int main() {
         for (int dice = 1; dice <= 6; ++dice) {
             blue.current_dice = dice;
             expect_movegen_matches(blue, "蓝方着法枚举与暴力扫描一致");
+            expect_movegen_order(blue, "蓝方着法枚举顺序符合契约");
         }
     }
 
@@ -218,11 +273,11 @@ int main() {
         core::GameState no_dice = base_state(core::Side::Red, 1);
         no_dice.current_dice = std::nullopt;
         put(no_dice, {0, 0}, core::Side::Red, 1);
-        expect(core::rules::generate_legal_moves(no_dice).empty(), "无骰子时没有合法着法");
+        expect(core::rules::collect_legal_moves(no_dice).empty(), "无骰子时没有合法着法");
 
         core::GameState no_side = base_state(core::Side::None, 1);
         put(no_side, {0, 0}, core::Side::Red, 1);
-        expect(core::rules::generate_legal_moves(no_side).empty(), "行棋方为 None 时没有合法着法");
+        expect(core::rules::collect_legal_moves(no_side).empty(), "行棋方为 None 时没有合法着法");
     }
 
     // 3. 降级选子：掷 3，红方场上只有 1、6 号，两个编号都可动。
@@ -257,7 +312,7 @@ int main() {
         put(state, {4, 4}, core::Side::Blue, 1);
         put(state, {0, 4}, core::Side::Blue, 2);
 
-        const std::vector<core::Move> moves = core::rules::generate_legal_moves(state);
+        const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state);
         expect(!moves.empty(), "结算用例存在合法着法");
         for (const core::Move& move : moves) {
             const core::GameState expected = expected_settle(state, move);

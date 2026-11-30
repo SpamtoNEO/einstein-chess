@@ -96,11 +96,18 @@ AI 回合：
 必须能取消上一局已经排队的回调。保存对话框打开期间，两个定时器按剩余时间暂停，关闭后恢复，
 保证“点击保存时看到的局面”就是存进库里的局面。
 
-## 5. 结算只有一份实现
+## 5. 着法生成与结算各只有一份实现
 
-`core::apply_move_and_settle(const GameState&, Pos, Pos)` 是“落子 → 判胜 → 换手 → 清骰”的
-唯一实现，`Game::make_move()` 与 AI 内部的着法搜索都复用它。这样 GUI、CLI、Botzone 与搜索
-不会各自维护一套“走完子之后怎么变”的逻辑。胜负条件与优先级见
+`core::rules::collect_legal_moves(const GameState&)` 按固定顺序生成当前回合的全部合法着法，
+返回固定容量的 `LegalMoveList`。顺序是调用契约：先按 `selectable_ids_for` 的编号顺序，再按
+`find_piece` 的位置，最后按红/蓝方向表。AI 的固定种子复现依赖它，见
+[规则与约束](RULES.md)。
+
+“落子 → 判胜 → 换手 → 清骰”的结算过程只在 `src/core/game.cpp` 的匿名
+`settle_after_move()` 中维护一份。公共入口 `core::apply_move_and_settle(const GameState&, Pos, Pos)`
+先调用校验版 `rules::apply_move`；AI 热路径在已经由 `collect_legal_moves` 生成着法后调用
+`rules::detail::apply_legal_move_and_settle`，跳过重复校验，但结算仍走同一函数。这样
+GUI、CLI、Botzone 与搜索不会各自维护一套“走完子之后怎么变”的逻辑。胜负条件与优先级见
 [棋盘规则](RULES.md) 第 6 节。
 
 ## 6. 校验分层
@@ -109,6 +116,7 @@ AI 回合：
 
 | 层         | 位置                        | 职责                                               | 失败表现               |
 | ---------- | --------------------------- | -------------------------------------------------- | ---------------------- |
+| 着法枚举   | `rules::collect_legal_moves` | 按固定顺序生成全部合法着法                         | 无合法着法时为空列表   |
 | 单步合法性 | `rules::check_move`         | 边界、起点归属、是否可动、方向                     | 返回中文原因字符串     |
 | 局面一致性 | `core::validate_state`      | 字段值域、阶段与字段组合、棋盘编号、胜负与阶段一致 | 返回 `StateIssue` 列表 |
 | 抛出边界   | `core::require_valid_state` | 把问题列表拼成一条 `std::invalid_argument`         | 抛异常                 |

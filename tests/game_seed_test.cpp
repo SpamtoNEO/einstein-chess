@@ -36,11 +36,11 @@ namespace {
         }
         game.roll_dice();
         dice.push_back(*game.get_state().current_dice);
-        const std::vector<core::Move> moves = core::rules::generate_legal_moves(game.get_state());
+        const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(game.get_state());
         if (moves.empty()) {
             break;
         }
-        game.make_move(moves.front().from, moves.front().to);
+        game.make_move(moves[0].from, moves[0].to);
     }
     return dice;
 }
@@ -71,9 +71,9 @@ int main() {
     core::Game counted = make_ready_game(7);
     counted.roll_dice();
     expect(counted.roll_count() == 1, "掷一次后计数为 1");
-    const std::vector<core::Move> moves = core::rules::generate_legal_moves(counted.get_state());
+    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(counted.get_state());
     if (!moves.empty()) {
-        counted.make_move(moves.front().from, moves.front().to);
+        counted.make_move(moves[0].from, moves[0].to);
         counted.roll_dice();
         expect(counted.roll_count() == 2, "再掷一次后计数为 2");
     }
@@ -82,12 +82,12 @@ int main() {
     core::Game original = make_ready_game(2026);
     for (int i = 0; i < 3; ++i) {
         original.roll_dice();
-        const std::vector<core::Move> played =
-            core::rules::generate_legal_moves(original.get_state());
+        const core::rules::LegalMoveList played =
+            core::rules::collect_legal_moves(original.get_state());
         if (played.empty()) {
             break;
         }
-        original.make_move(played.front().from, played.front().to);
+        original.make_move(played[0].from, played[0].to);
     }
     const core::RngState snapshot = original.rng_state();
     const std::uint64_t rolls_before = original.roll_count();

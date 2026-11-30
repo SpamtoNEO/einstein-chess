@@ -7,14 +7,38 @@
 #include <optional>
 #include <random>
 #include <stdexcept>
+#include <utility>
 
 #include "board.h"
 #include "game_state.h"
 #include "rules.h"
+#include "rules_detail.h"
 #include "types.h"
 #include "validation.h"
 
 namespace core {
+
+namespace {
+
+/// @brief 在已经落子的副本上完成判胜、换手与清骰。
+/// @note 结算顺序只在这里维护一份；校验版与 AI 热路径都调用它。
+GameState settle_after_move(GameState next) {
+    next.winner = rules::check_winner(next);
+    if (next.winner == Side::None) {
+        if (next.current_side == Side::Red) {
+            next.current_side = Side::Blue;
+        } else {
+            next.current_side = Side::Red;
+        }
+        next.phase = Phase::ThrowingDice;
+    } else {
+        next.phase = Phase::GameOver;
+    }
+    next.current_dice = std::nullopt;
+    return next;
+}
+
+}  // namespace
 
 Game::Game() : Game(std::random_device{}()) {
 }
@@ -96,23 +120,13 @@ GameState apply_move_and_settle(const GameState& state, Pos from, Pos to) {
     // 非法走法在这里抛出，state 不受影响（apply_move 先校验后修改）。
     GameState next = state;
     rules::apply_move(next, from, to);
+    return settle_after_move(std::move(next));
+}
 
-    // 先判胜：胜负已分就不应再换手，否则 UI 会闪一下"轮到对方"。
-    next.winner = rules::check_winner(next);
-    if (next.winner == Side::None) {
-        // 换手后回到掷骰阶段，由下一次 roll_dice 生成新的点数。
-        if (next.current_side == Side::Red) {
-            next.current_side = Side::Blue;
-        } else {
-            next.current_side = Side::Red;
-        }
-        next.phase = Phase::ThrowingDice;
-    } else {
-        next.phase = Phase::GameOver;
-    }
-    // 本回合骰子作废；读取 current_dice 前必须先确认 optional 有值。
-    next.current_dice = std::nullopt;
-    return next;
+GameState rules::detail::apply_legal_move_and_settle(const GameState& state, const Move& move) {
+    GameState next = state;
+    rules::detail::apply_legal_move(next, move);
+    return settle_after_move(std::move(next));
 }
 
 void Game::make_move(Pos from, Pos to) {
@@ -128,7 +142,7 @@ void Game::make_move(Pos from, Pos to) {
     if (game_state_.current_side != Side::Red && game_state_.current_side != Side::Blue) {
         throw std::logic_error("current_side 不是红方或蓝方，不能走子");
     }
-    // 结算顺序只在 apply_move_and_settle 中维护一份，AI 搜索复用同一函数。
+    // 结算顺序只在 settle_after_move 中维护一份，校验版与 AI 热路径共用。
     game_state_ = apply_move_and_settle(game_state_, from, to);
 }
 
