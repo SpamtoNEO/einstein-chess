@@ -57,7 +57,7 @@ add_executable(test_ai_random ai_random_test.cpp)
 target_link_libraries(test_ai_random PRIVATE einstein_ai einstein_warnings)
 einstein_add_test(ai_random test_ai_random TIMEOUT 30 LABEL ai)
 
-add_executable(test_core_rules core_rules_test.cpp)
+add_executable(test_core_rules core_rules_test.cpp reference_rules.cpp)
 target_link_libraries(test_core_rules PRIVATE einstein_core einstein_warnings)
 einstein_add_test(core_rules test_core_rules TIMEOUT 60 LABEL core)
 

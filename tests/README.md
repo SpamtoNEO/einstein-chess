@@ -16,8 +16,12 @@ cmake -P tools/check_repo.cmake
 GUI 用例统一使用 `QT_QPA_PLATFORM=offscreen`。视觉型 GUI 用例带 `gui-visual` 标签，日常
 快速回归可以跳过；完整回归仍应运行全部用例。
 
-全部用例都是独立可执行程序，只共用 `test_support.h` 的 `expect()`/`finish()`，不引入
-Catch2 或 GTest。`test_support.h` 不依赖 Qt；Qt 辅助放在 `qt_wait.h`。
+全部用例都是独立可执行程序，共用 `test_support.h` 的 `expect()`/`finish()`，不引入
+Catch2 或 GTest。`game_fixture.h` 提供局面构造与比较，用例按需使用；`test_support.h`/
+`game_fixture.h` 不依赖 Qt，Qt 辅助放在 `qt_wait.h`。
+
+规则 oracle 在 `reference_rules.h`/`.cpp`，只被 `test_core_rules` 链接。它不 include
+`core/rules.h`，选子、方向、边界与结算都按规则文档手写，避免生产实现与 oracle 一起变化。
 
 ## 职责表
 
@@ -25,7 +29,7 @@ Catch2 或 GTest。`test_support.h` 不依赖 Qt；Qt 辅助放在 `qt_wait.h`�
 | --- | --- | --- | --- | --- |
 | `board_geometry` | 棋盘边缘格、窗口缩放、点击坐标、越界点击 | 几何表 | [`#board-remainder-click`](../docs/HISTORY.md#board-remainder-click) | 保留 |
 | `ai_random` | 随机档种子复现、异种子变化、布阵排列 | 固定种子 | [`#ai-shared-rng`](../docs/HISTORY.md#ai-shared-rng)、[`#seed-not-affecting-dice`](../docs/HISTORY.md#seed-not-affecting-dice) | 后续并入 `ai_level` |
-| `core_rules` | 合法着法、选子顺序、吃子、终局、结算 | 测试内 `reference_ordered_moves` 与 `brute_force_moves` | 无直接锚点 | 保留；oracle 后续独立 |
+| `core_rules` | 合法着法、选子顺序、吃子、终局、结算 | `reference_rules.h/.cpp` 手写 oracle | 无直接锚点 | 保留 |
 | `state_validation` | 状态字段组合合法性、非法快照拒绝 | 字段组合表 | [`#save-unchecked-state`](../docs/HISTORY.md#save-unchecked-state) | 保留 |
 | `game_state_guard` | `Game`/`Board` 误用、阶段错乱、异常 | 调用序列表 | [`#core-invariant-gaps`](../docs/HISTORY.md#core-invariant-gaps) | 保留 |
 | `game_seed` | 种子、掷骰计数、读档续局 | 固定种子序列 | [`#seed-not-affecting-dice`](../docs/HISTORY.md#seed-not-affecting-dice) | 保留 |
