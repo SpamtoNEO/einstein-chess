@@ -20,6 +20,7 @@ enum class SearchKind {
     Random,          ///< 均匀随机，作为基线。
     Expectiminimax,  ///< 固定深度 Expectiminimax。
     Mcts,            ///< 带机会节点的蒙特卡洛树搜索。
+    Graph,           ///< 有界可达状态图上的反向归纳。
 };
 
 /// @brief 叶节点估值来源。
@@ -30,7 +31,7 @@ enum class EvalKind {
 
 /// @brief 全部搜索算法，供命令行与测试遍历。
 inline constexpr std::array kSearchKinds = {SearchKind::Random, SearchKind::Expectiminimax,
-                                            SearchKind::Mcts};
+                                            SearchKind::Mcts, SearchKind::Graph};
 
 /// @brief 全部评估函数，供命令行与测试遍历。
 inline constexpr std::array kEvalKinds = {EvalKind::Race, EvalKind::Ntuple};
@@ -40,7 +41,7 @@ inline constexpr std::array kEvalKinds = {EvalKind::Race, EvalKind::Ntuple};
 /// @return 属于已定义枚举值时返回 true
 [[nodiscard]] constexpr bool is_valid_search_kind(SearchKind search) noexcept {
     return search == SearchKind::Random || search == SearchKind::Expectiminimax ||
-           search == SearchKind::Mcts;
+           search == SearchKind::Mcts || search == SearchKind::Graph;
 }
 
 /// @brief 判断评估值是否已定义。
@@ -68,6 +69,15 @@ struct MctsConfig {
     double exploration = 1.5;
 };
 
+/// @brief 有界可达状态图搜索参数。
+///
+/// 从当前局面展开 `max_nodes` 个图节点，未展开的边界用竞速表或 n-tuple 估值；
+/// 预算按节点数而不是墙钟，保证同一种子与配置下复现。
+struct GraphConfig {
+    /// 图节点上限（含根）；达到后新子节点直接按静态评估截断。
+    int max_nodes = 100000;
+};
+
 /// @brief 一次决策的完整配置：搜索算法、评估函数与各自参数。
 ///
 /// `weights_path` 为空时使用 `default_ntuple_weights_path()`；只有 `eval == Ntuple`
@@ -78,6 +88,7 @@ struct PlayerConfig {
     SearchConfig expectiminimax{};
     MctsConfig mcts{};
     std::string_view weights_path;
+    GraphConfig graph{};
 };
 
 /// @brief 判断组合是否受支持。

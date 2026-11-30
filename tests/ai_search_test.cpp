@@ -400,5 +400,23 @@ int main() {
         std::remove(kNtuplePath);
     }
 
+    // 13. 有界图搜索：小预算下仍应找到立即获胜，并在固定种子下复现。
+    {
+        core::GameState state = base_state(core::Side::Red, 1);
+        put(state, {3, 3}, core::Side::Red, 1);
+        put(state, {0, 4}, core::Side::Blue, 1);
+
+        ai::PlayerConfig config;
+        config.search = ai::SearchKind::Graph;
+        config.graph.max_nodes = 2000;
+        ai::set_random_seed(2026);
+        const core::Move first = ai::decide_move(state, config);
+        ai::set_random_seed(2026);
+        const core::Move second = ai::decide_move(state, config);
+        expect(first == second, "有界图搜索固定种子与配置复现同一着法");
+        expect(first == core::Move{{3, 3}, {4, 4}}, "有界图搜索找到立即获胜");
+        expect(core::rules::check_move(state, first.from, first.to).empty(), "有界图搜索着法合法");
+    }
+
     return test_support::finish();
 }

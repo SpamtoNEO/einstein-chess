@@ -108,6 +108,7 @@ int main() {
     expect(ai::parse_search_token("search") == ai::SearchKind::Expectiminimax,
            "search 解析为期望搜索");
     expect(ai::parse_search_token("mcts") == ai::SearchKind::Mcts, "mcts 解析为 MCTS");
+    expect(ai::parse_search_token("graph") == ai::SearchKind::Graph, "graph 解析为有界图搜索");
     expect(ai::parse_eval_token("RACE") == ai::EvalKind::Race, "race 解析为竞速表");
     expect(ai::parse_eval_token("ntuple") == ai::EvalKind::Ntuple, "ntuple 解析为 n-tuple");
     expect(!ai::parse_search_token("").has_value(), "空搜索 token 被拒绝");

@@ -4,6 +4,7 @@
 add_library(einstein_ai STATIC
     ai.cpp
     expectiminimax.cpp
+    graph.cpp
     mcts.cpp
     ntuple.cpp
     race_eval.cpp

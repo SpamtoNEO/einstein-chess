@@ -1,0 +1,23 @@
+/// @file src/ai/graph.h
+/// @brief 有界可达状态图上的反向归纳接口。
+
+#pragma once
+
+#include "config.h"
+#include "core/game_state.h"
+#include "core/types.h"
+
+namespace ai::detail {
+
+class NtupleWeights;
+
+/// @brief 用有界可达状态图搜索为当前回合方选择一步走法。
+/// @param state 当前对局状态
+/// @param config 图节点预算
+/// @param ntuple 可选的边界评估；为空时用竞速表
+/// @return 一步合法走法
+/// @throws std::invalid_argument 枚举不到任何合法着法
+[[nodiscard]] core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
+                                      const NtupleWeights* ntuple = nullptr);
+
+}  // namespace ai::detail

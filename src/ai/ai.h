@@ -105,7 +105,7 @@ inline constexpr auto kAllLevels = [] {
 
 /// @brief 搜索算法的小写 ASCII 标记。
 /// @param search 搜索算法
-/// @return `random`、`search`、`mcts` 之一；越界值返回空串
+/// @return `random`、`search`、`mcts`、`graph` 之一；越界值返回空串
 [[nodiscard]] std::string_view search_token(SearchKind search);
 
 /// @brief 评估函数的小写 ASCII 标记。

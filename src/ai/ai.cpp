@@ -25,6 +25,7 @@
 #include "core/rules.h"
 #include "core/types.h"
 #include "expectiminimax.h"
+#include "graph.h"
 #include "mcts.h"
 #include "ntuple.h"
 #include "race_eval.h"
@@ -148,6 +149,8 @@ std::string_view search_token(SearchKind search) {
             return "search";
         case SearchKind::Mcts:
             return "mcts";
+        case SearchKind::Graph:
+            return "graph";
         default:
             return {};
     }
@@ -177,6 +180,9 @@ std::optional<SearchKind> parse_search_token(std::string_view token) {
     if (token_equals(token, search_token(SearchKind::Mcts))) {
         return SearchKind::Mcts;
     }
+    if (token_equals(token, search_token(SearchKind::Graph))) {
+        return SearchKind::Graph;
+    }
     return std::nullopt;
 }
 
@@ -204,6 +210,9 @@ std::string player_name(const PlayerConfig& config) {
             break;
         case SearchKind::Mcts:
             name = "蒙特卡洛树搜索";
+            break;
+        case SearchKind::Graph:
+            name = "有界图搜索";
             break;
         default:
             name = "未知";
@@ -273,6 +282,16 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config)
                                              : std::string(config.weights_path);
                 const detail::NtupleWeights weights = detail::NtupleWeights::load(path);
                 return detail::choose_mcts(state, config.mcts, &weights);
+            }
+        case SearchKind::Graph:
+            if (config.eval == EvalKind::Race) {
+                return detail::choose_graph(state, config.graph);
+            } else {
+                const std::string path = config.weights_path.empty()
+                                             ? detail::default_ntuple_weights_path()
+                                             : std::string(config.weights_path);
+                const detail::NtupleWeights weights = detail::NtupleWeights::load(path);
+                return detail::choose_graph(state, config.graph, &weights);
             }
         default:
             throw std::invalid_argument("未知的 AI 搜索算法");
