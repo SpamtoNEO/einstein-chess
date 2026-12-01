@@ -44,6 +44,12 @@
 | [`#rng-restore-discard`](#rng-restore-discard)             | 读档用 discard 与掷骰分布不等价   |
 | [`#enum-underlying-type`](#enum-underlying-type)           | 枚举越界转换是未定义行为         |
 | [`#ci-format-tools`](#ci-format-tools)                     | CI 格式检查漏掉 tools            |
+| [`#ready-invariant-missing`](#ready-invariant-missing)     | 思考局面可以未就绪               |
+| [`#gui-layout-snapshot`](#gui-layout-snapshot)             | 布阵阶段快照消耗唯一告警         |
+| [`#cli-dice-not-shown`](#cli-dice-not-shown)               | 读档接续思考时不显示已掷骰点     |
+| [`#cli-plus-sign`](#cli-plus-sign)                         | CLI 参数解析接受前导加号         |
+| [`#prepare-new-game-rng`](#prepare-new-game-rng)           | 新局沿用上一局已消耗的随机流     |
+| [`#benchmark-error-denominator`](#benchmark-error-denominator) | 异常局稀释基准胜率           |
 
 ## 对局与存档
 
@@ -379,4 +385,63 @@
 - **修复**：`e264ad7`把 `tools` 加进格式检查文件集。
 - **回归**：CI 格式检查本身；无 CTest。
 - **来源**：`CODE_REVIEW2.md` CR-03（2026-12-01，基线 `8174715`）。
+
+### `#ready-invariant-missing` 思考局面可以未就绪
+
+- **现象**：`GameState` 在非布阵阶段把 `player1_ready`/`player2_ready` 留为 `false` 仍能通过
+  `validate_state`；读档、Botzone 最小状态和测试夹具都可能构造这种局面。
+- **触发**：手工构造思考阶段状态，或在 Botzone `move` 帧里只填棋盘、当前方和骰点。
+- **根因**：校验只检查布阵阶段的就绪标志，没有要求非布阵阶段双方都已就绪。
+- **修复**：`3cac8f8`在 `validate_state` 增加“非 LayOut 阶段双方必须就绪”，并修正
+  `botzone_protocol` 与测试夹具。
+- **回归**：`state_validation`、`game_state_guard`、`botzone_protocol`、`save_level`。
+- **来源**：`CODE_REVIEW3.md` L-06（2026-12-01，基线 `8174715`）。
+
+### `#gui-layout-snapshot` 布阵阶段快照消耗唯一告警
+
+- **现象**：GUI 在布阵阶段刷新时触发一次预期内的快照拒绝，真正异常时不再显示告警。
+- **触发**：进入布阵界面、触发一次重绘，再制造需要提示的异常。
+- **根因**：`snapshot_scene()` 依赖底层忙状态拒绝，没有在入口显式判断 `LayOut`。
+- **修复**：`3cac8f8`在 `GameWidget::snapshot_scene()` 开头对 `LayOut` 直接返回。
+- **回归**：`gui_game_widget` 的布阵阶段快照断言。
+- **来源**：`CODE_REVIEW3.md` L-07（2026-12-01，基线 `8174715`）。
+
+### `#cli-dice-not-shown` 读档接续思考时不显示已掷骰点
+
+- **现象**：从“电脑思考中”的存档续局，终端只提示输入，没有显示电脑已掷出的点数。
+- **触发**：读档进入 `Player2Thinking` 且 `current_dice` 有值。
+- **根因**：骰点提示只在人类掷骰分支打印，读档路径绕过了该分支。
+- **修复**：`3cac8f8`在人类回合判断后补一次“你掷出了”提示，覆盖读档接续。
+- **回归**：`cli_session`、`cli_lifecycle` 的思考阶段输出断言。
+- **来源**：`CODE_REVIEW3.md` L-11（2026-12-01，基线 `8174715`）。
+
+### `#cli-plus-sign` CLI 参数解析接受前导加号
+
+- **现象**：`--seed +7`、`--games +20` 被接受，与文档只承诺十进制/`0x` 不一致；
+  带空白的 `+ 7` 又被当成参数错误。
+- **触发**：给整数参数加前导 `+`。
+- **根因**：`parse_int_array` 用 `std::istringstream` 逐 token 读取，接受 `+` 和部分空白。
+- **修复**：`3cac8f8`改用 `std::from_chars`，要求完整消费、拒绝前导 `+`、尾随字符与溢出。
+- **回归**：`cli_input` 的加号/尾随字符用例。
+- **来源**：`CODE_REVIEW3.md` L-13（2026-12-01，基线 `8174715`）。
+
+### `#prepare-new-game-rng` 新局沿用上一局已消耗的随机流
+
+- **现象**：同一个 `core::Game` 对象开始新局后，第一掷不是种子起点的骰序；
+  `rng_state()` 的 `rolls` 仍保留上一局计数，与实际引擎状态不一致。
+- **触发**：一局结束后调用 `prepare_new_game()` 再掷骰。
+- **根因**：`prepare_new_game` 重置了 `GameState`，但没有清零 `roll_count_`，也没有把
+  `gen_` 重新播种到 `seed_`。
+- **修复**：`3cac8f8`在状态重置后清零 `roll_count_` 并 `gen_.seed(seed_)`。
+- **回归**：`game_seed` 的“新局第一掷与同种子新局一致”。
+- **来源**：`CODE_REVIEW1.md` P3-5（2026-12-01，基线 `8174715`）。
+
+### `#benchmark-error-denominator` 异常局稀释基准胜率
+
+- **现象**：`einstein_benchmark` 的胜率和平均手数固定除以 40；出现异常局时指标被低估。
+- **触发**：对局循环因异常提前结束，`errors > 0`。
+- **根因**：统计分母写死 `kGameCount`，没有按实际完成局数计算。
+- **修复**：`3cac8f8`改用 `a_wins + b_wins + draws`，完成局数为 0 时输出 0。
+- **回归**：`ai_benchmark` 的 40 局输出（正常路径）；异常路径由 runner 的 errors 计数覆盖。
+- **来源**：`CODE_REVIEW1.md` P3-8（2026-12-01，基线 `8174715`）。
 
