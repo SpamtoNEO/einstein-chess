@@ -50,7 +50,7 @@ void write_bytes(const char* path, const std::vector<std::uint8_t>& bytes) {
 
 bool load_throws(const char* path) {
     try {
-        static_cast<void>(ai::detail::NtupleWeights::load(path));
+        [[maybe_unused]] ai::detail::NtupleWeights ignored = ai::detail::NtupleWeights::load(path);
         return false;
     } catch (const std::runtime_error&) {
         return true;
@@ -394,7 +394,8 @@ int main() {
         }
         bool load_rejected = false;
         try {
-            static_cast<void>(ai::detail::NtupleWeights::load(kNtuplePath));
+            [[maybe_unused]] ai::detail::NtupleWeights ignored =
+                ai::detail::NtupleWeights::load(kNtuplePath);
         } catch (const std::runtime_error&) {
             load_rejected = true;
         }

@@ -185,7 +185,7 @@ void Game::restore_rng_state(RngState rng) {
     // std::uniform_int_distribution 可能消耗 1 或 2 个引擎输出，discard(rolls)
     // 并不等于掷 rolls 次；这里按同一 draw_dice 重放，才能得到存档时的骰序位置。
     for (std::uint64_t i = 0; i < rng.rolls; ++i) {
-        static_cast<void>(draw_dice());
+        [[maybe_unused]] int ignored = draw_dice();
     }
 }
 
