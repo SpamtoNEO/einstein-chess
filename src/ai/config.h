@@ -64,6 +64,7 @@ struct SearchConfig {
 /// 预算按固定模拟次数计算，不读墙钟：同一局面在同一种子下必须给出同一决策。
 struct MctsConfig {
     /// 每次决策执行的模拟次数；默认值在桌面端约 200~400 ms。
+    /// 预算上限由调用方负责：没有硬上限，极大值会按 `playouts` 预留节点池。
     int playouts = 4000;
     /// 叶节点的 Expectiminimax 修正深度；至少为 1。
     int leaf_search_depth = 3;
