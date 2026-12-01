@@ -19,7 +19,7 @@ inline constexpr std::uint64_t kFnv1aPrime = 1099511628211ULL;
 
 /// @brief 标准 FNV-1a 64 位累加器。
 class Fnv1a64 {
- public:
+public:
     /// @brief 处理一个字节。
     /// @param byte 输入字节
     void update(std::uint8_t byte) noexcept {
@@ -39,9 +39,11 @@ class Fnv1a64 {
 
     /// @brief 当前哈希值。
     /// @return 64 位 FNV-1a 结果
-    [[nodiscard]] std::uint64_t value() const noexcept { return hash_; }
+    [[nodiscard]] std::uint64_t value() const noexcept {
+        return hash_;
+    }
 
- private:
+private:
     std::uint64_t hash_{kFnv1aOffsetBasis};
 };
 
