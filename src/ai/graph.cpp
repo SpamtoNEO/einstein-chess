@@ -46,11 +46,12 @@ struct StateKey {
     std::array<CellCode, core::Board::kCellCount> cells{};
     CellCode side = 0;
     CellCode dice = 0;
-
-    bool operator==(const StateKey& other) const noexcept {
-        return cells == other.cells && side == other.side && dice == other.dice;
-    }
 };
+
+/// @brief 比较两个紧凑局面键。
+inline bool operator==(const StateKey& a, const StateKey& b) noexcept {
+    return a.cells == b.cells && a.side == b.side && a.dice == b.dice;
+}
 
 /// @brief 枚举与棋盘结构的哈希；混合所有格子和行棋信息。
 struct StateKeyHash {
