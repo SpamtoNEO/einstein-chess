@@ -1,4 +1,4 @@
-#构建、测试与环境说明
+# 构建、测试与环境说明
 
 本文是完整的构建参考。如果只想尽快把程序跑起来，先看 [使用说明](../README.md) 的“快速开始”一节；需要排查 Qt6、生成器、并行度或测试问题时再回到这里。
 
@@ -11,14 +11,14 @@
   - `SQLite3`：已集成 amalgamation 源码（3.54.1），无需外部安装
   - `nlohmann/json`：单头文件（3.12.0），已内置，仅 Botzone 适配层使用
 
-**平台支持**：core、AI、storage、CLI 与 Botzone 都是可移植的 C++17 代码；唯一的平台分支在 CLI 启动时把 Windows 控制台切到 UTF-8 代码页（`src/ui/cli/main_cli.cpp` 中的 `#ifdef _WIN32`，使用 `SetConsoleOutputCP` / `SetConsoleCP`）。GUI 依赖 Qt6。SQLite 与 JSON 均为可移植的 amalgamation/单头文件源码，因此工程在源码层面不排斥 Linux、macOS 或 MSVC，任何满足 C++17 的编译器与 Qt6 环境都可尝试构建。需要说明的是，当前仓库只在 Windows + MSYS2 UCRT64（GCC 16.2.0 / Qt 6.11.2）上实测过，其他平台尚未验证；GitHub Actions 也只在同一环境上跑完整与无 GUI 两套构建，并额外跑 clang-format 与文档检查。
+**平台支持**：core、AI、storage、CLI 与 Botzone 都是可移植的 C++17 代码；唯一的平台分支在 CLI 启动时把 Windows 控制台切到 UTF-8 代码页（`src/ui/cli/main_cli.cpp` 中的 `#ifdef _WIN32`，使用 `SetConsoleOutputCP` / `SetConsoleCP`）。GUI 依赖 Qt6。SQLite 与 JSON 均为可移植的 amalgamation/单头文件源码，因此工程在源码层面不排斥 Linux、macOS 或 MSVC，任何满足 C++17 的编译器与 Qt6 环境都可尝试构建。需要说明的是，当前仓库只在 Windows + MSYS2 UCRT64（GCC 16.2.0 / Qt 6.11.2）上实测过，其他平台尚未验证；GitHub Actions 也只在同一环境上跑三套构建（Release GUI、Release no-GUI、Debug no-GUI），并额外跑 clang-format 与文档检查。
 
 ## 从零构建
 
 ```bash
-# 1. 配置（单配置生成器用 - DCMAKE_BUILD_TYPE；VS / Xcode 等多配置生成器改用 -- config）
+# 1. 配置（单配置生成器用 -DCMAKE_BUILD_TYPE；VS / Xcode 等多配置生成器改用 --config）
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-# 2. 构建（并发数按机器核数 / 内存调整）
+# 2. 构建（并发数按机器核数/内存调整）
 cmake --build build --parallel 8
 # 3. 运行回归测试（可选，测试目标默认随构建一起编译）
 ctest --test-dir build --output-on-failure
