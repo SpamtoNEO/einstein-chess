@@ -65,6 +65,7 @@ cmake --build build --parallel 8
 | 取舍 | [设计取舍](docs/DESIGN.md)           | 十四项有意为之的设计与重新考虑的条件 |
 | 性能 | [AI 性能基准](docs/BENCHMARK.md)     | 单步延迟、随机基线胜率与测量局限     |
 | 棋力 | [AI 棋力匹配](docs/MATCH.md)         | 配对协议、胜率、置信区间与局限       |
+| 实验 | [实验台账](docs/EXPERIMENTS.md)      | 已尝试方向、负结果与复现等级         |
 | 学习 | [n-tuple 评估](docs/NTUPLE.md)       | 编码、tuple 布局、训练与权重格式     |
 | 协议 | [Botzone 协议](docs/BOTZONE.md)      | 单行 JSON、严格校验与错误处理        |
 | 缺陷 | [缺陷台账](docs/HISTORY.md)          | 已修复缺陷的现象、根因、修复与回归   |
@@ -76,7 +77,7 @@ cmake --build build --parallel 8
 .
 ├── .clang-format         # 格式基线，CI 用它做 --dry-run 检查
 ├── .github/workflows/    # CI：构建、测试与格式检查
-├── docs/                 # 规则、使用、构建、架构、存档、取舍、性能、棋力、n-tuple、协议、缺陷台账
+├── docs/                 # 规则、使用、构建、架构、存档、取舍、性能、棋力、实验、n-tuple、协议、缺陷台账
 ├── src/
 │   ├── core/             # 纯 C++：棋盘、规则、局面校验、对局对象
 │   ├── ai/               # AI 档位、搜索与评估实现，只依赖 core
