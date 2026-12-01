@@ -71,6 +71,9 @@ int main() {
 
     // 1. 默认档必须是期望搜索档；档位列表、元数据表与解析接口必须一致。
     expect(ai::kDefaultLevel == ai::Level::Search, "默认档指向期望搜索档");
+    expect(ai::kBotzoneConfig.expectiminimax.max_depth == 4,
+           "Botzone 配置使用 depth 4，避免超过 1 秒硬限制");
+    expect(ai::is_valid_player_config(ai::kBotzoneConfig), "Botzone 配置是合法组合");
     expect(ai::kAllLevels.size() == ai::kLevelPresets.size(), "档位列表与预设表长度一致");
     for (std::size_t i = 0; i < ai::kLevelPresets.size(); ++i) {
         const ai::LevelPreset& info = ai::kLevelPresets[i];

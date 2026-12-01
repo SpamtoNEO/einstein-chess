@@ -67,10 +67,10 @@ inline constexpr std::array kLevelPresets = {
 };
 
 /// @brief Botzone 等无人值守调用使用的强默认配置。
-/// @note 档位预设服务 GUI，延迟更保守；这里取 1 秒内实测可完成的最大配置。
-///       `SearchConfig` 默认深度 5 在桌面端约 0.4 s，depth 6 约 9 s，不能直接拉满。
+/// @note 档位预设服务 GUI；Botzone 受 1 秒硬限制，使用 depth 4（p95 约 30 ms）。
+///       depth 5 的 p95 约 1.4 s，不能用于无人值守对局。
 inline constexpr PlayerConfig kBotzoneConfig{
-    SearchKind::Expectiminimax, EvalKind::Race, {}, MctsConfig{}, {}, GraphConfig{}};
+    SearchKind::Expectiminimax, EvalKind::Race, SearchConfig{4}, MctsConfig{}, {}, GraphConfig{}};
 
 /// @brief 未显式指定档位时使用的 AI。
 /// @note 默认档取当前匹配赛最强的一档；切换需附 200 局以上配对结果，不能按算法新旧决定。

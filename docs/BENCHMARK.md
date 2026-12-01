@@ -84,7 +84,7 @@ cmake --build build-bench --target einstein_benchmark --parallel 8
 
 ## 解读
 
-- 当前深度 4 的期望搜索在最大分支的 fallback 局面上 p95 不到 20 ms；GUI 预设使用深度 5，单步约 0.39 s，另有三段过渡延迟（默认值见 `src/ui/gui/views/game_widget.h`），因此 AI 计算会被“思考中”节奏掩盖，但仍能感知到一次短暂停顿。
+- 当前深度 4 的期望搜索在最大分支的 fallback 局面上 p95 不到 20 ms；GUI 预设使用深度 5，单步中位数约 0.3 s、p95 约 1.4 s，另有三段过渡延迟（默认值见 `src/ui/gui/views/game_widget.h`），因此大多数回合会被“思考中”节奏掩盖，复杂局面会出现一次可感知的停顿。Botzone 的 `kBotzoneConfig` 固定 depth 4，避免超过 1 秒硬限制。
 - 期望搜索档对随机基线 40 局全胜，说明评估和搜索方向明显优于随机；但 40 局样本有统计噪声，不能外推成“对任何对手 100% 胜率”。
 - 固定种子下多次重复的胜负一致，耗时只在小范围内波动；这说明 benchmark 本身是稳定的，但机器负载、编译器和 CPU 变化仍会影响绝对耗时。
 
