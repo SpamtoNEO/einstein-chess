@@ -133,10 +133,12 @@ LegalMoveList collect_legal_moves(const RulesView& view) {
         for (const auto& step : *steps) {
             const int nx = static_cast<int>(from->x) + step.first;
             const int ny = static_cast<int>(from->y) + step.second;
-            const Pos to{static_cast<std::size_t>(nx), static_cast<std::size_t>(ny)};
-            if (!view.board.is_in_bounds(to)) {
+            // 先把负坐标挡掉，避免负 int 转 size_t 后再依赖 is_in_bounds 的上界判断。
+            if (nx < 0 || ny < 0 || nx >= static_cast<int>(core::Board::kSize) ||
+                ny >= static_cast<int>(core::Board::kSize)) {
                 continue;
             }
+            const Pos to{static_cast<std::size_t>(nx), static_cast<std::size_t>(ny)};
             moves.push({*from, to});
         }
     }

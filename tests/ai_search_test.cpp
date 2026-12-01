@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <exception>
 #include <fstream>
 #include <iostream>
@@ -18,6 +19,7 @@
 #include <vector>
 
 #include "ai/ai.h"
+#include "ai/fnv1a.h"
 #include "ai/ntuple.h"
 #include "core/board.h"
 #include "core/game.h"
@@ -367,6 +369,37 @@ int main() {
             save_rejected = true;
         }
         expect(save_rejected, "n-tuple 保存拒绝非有限权重");
+
+        // 再构造一个 checksum 正确、但权重含 NaN 的文件，确认加载端也会拒绝。
+        std::vector<std::uint8_t> nan_bytes;
+        {
+            std::ifstream input(kNtuplePath, std::ios::binary);
+            nan_bytes.assign(std::istreambuf_iterator<char>(input),
+                             std::istreambuf_iterator<char>());
+        }
+        expect(!nan_bytes.empty(), "n-tuple 权重文件可读");
+        const std::size_t payload_size = nan_bytes.size() - sizeof(std::uint64_t);
+        const std::size_t weight_offset =
+            payload_size - ai::detail::kNtupleWeightCount * sizeof(float);
+        const float nan_weight = std::nanf("");
+        std::memcpy(nan_bytes.data() + weight_offset, &nan_weight, sizeof(float));
+        const std::uint64_t checksum = ai::detail::fnv1a64(nan_bytes.data(), payload_size);
+        for (std::size_t i = 0; i < sizeof(std::uint64_t); ++i) {
+            nan_bytes[payload_size + i] = static_cast<std::uint8_t>(checksum >> (8 * i));
+        }
+        {
+            std::ofstream output(kNtuplePath, std::ios::binary | std::ios::trunc);
+            output.write(reinterpret_cast<const char*>(nan_bytes.data()),
+                         static_cast<std::streamsize>(nan_bytes.size()));
+        }
+        bool load_rejected = false;
+        try {
+            static_cast<void>(ai::detail::NtupleWeights::load(kNtuplePath));
+        } catch (const std::runtime_error&) {
+            load_rejected = true;
+        }
+        expect(load_rejected, "n-tuple 加载拒绝校验和正确但含 NaN 的权重");
+        loaded.save(kNtuplePath);
 
         ai::PlayerConfig config;
         config.search = ai::SearchKind::Mcts;

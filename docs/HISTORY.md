@@ -50,6 +50,7 @@
 | [`#cli-plus-sign`](#cli-plus-sign)                         | CLI 参数解析接受前导加号         |
 | [`#prepare-new-game-rng`](#prepare-new-game-rng)           | 新局沿用上一局已消耗的随机流     |
 | [`#benchmark-error-denominator`](#benchmark-error-denominator) | 异常局稀释基准胜率           |
+| [`#collect-negative-cast`](#collect-negative-cast)         | 负坐标先转 `size_t` 再判越界     |
 
 ## 对局与存档
 
@@ -84,6 +85,17 @@
 - **修复**：`aee4b6a` 为五个入口补齐阶段检查，并新增 `game_state_guard` 覆盖非法调用。
 - **回归**：`game_state_guard`。
 - **来源**：外部评审记录（2026-11-25）第 2 条。
+
+### `#collect-negative-cast` 负坐标先转 `size_t` 再判越界
+
+- **现象**：没有用户可见异常；但候选着法生成依赖 `is_in_bounds` 拒绝超大值，代码读者
+  需要跨函数才能确认负坐标不会被当成合法格子。
+- **触发**：蓝方棋子在 `x=0` 向左、或红方棋子在 `y=0` 向上生成候选着法时，`nx`/`ny` 为负。
+- **根因**：`collect_legal_moves` 先把负 `int` 转成 `size_t` 再构造 `Pos`，安全性依赖
+  `is_in_bounds` 的上界比较。
+- **修复**：先在整数域检查 `nx`/`ny` 是否落在 `[0, Board::kSize)`，再构造 `Pos`。
+- **回归**：`core_rules` 的合法着法全集与顺序断言。
+- **来源**：CODE_REVIEW1 P3-6。
 
 ### `#seed-not-affecting-dice` `--seed` 只影响 AI，骰子仍随机
 

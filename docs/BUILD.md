@@ -1,4 +1,4 @@
-# 构建、测试与环境说明
+#构建、测试与环境说明
 
 本文是完整的构建参考。如果只想尽快把程序跑起来，先看 [使用说明](../README.md) 的“快速开始”一节；需要排查 Qt6、生成器、并行度或测试问题时再回到这里。
 
@@ -16,9 +16,9 @@
 ## 从零构建
 
 ```bash
-# 1. 配置（单配置生成器用 -DCMAKE_BUILD_TYPE；VS / Xcode 等多配置生成器改用 --config）
+# 1. 配置（单配置生成器用 - DCMAKE_BUILD_TYPE；VS / Xcode 等多配置生成器改用 -- config）
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-# 2. 构建（并发数按机器核数/内存调整）
+# 2. 构建（并发数按机器核数 / 内存调整）
 cmake --build build --parallel 8
 # 3. 运行回归测试（可选，测试目标默认随构建一起编译）
 ctest --test-dir build --output-on-failure
@@ -120,10 +120,13 @@ GitHub Actions 工作流位于 `.github/workflows/ci.yml`：
 
 - `windows-ucrt64`：Windows + MSYS2 UCRT64，安装 GCC、CMake、Ninja 与 Qt6，完整构建并跑全部用例（31 个，见 `tests/CMakeLists.txt`）；
 - `windows-ucrt64-nogui`：同一环境但不装 Qt，`-DEINSTEIN_BUILD_GUI=OFF`，跑除 `gui` 标签外的全部用例；
-- `format`：Ubuntu + Python，固定 `clang-format==23.1.1`，对 `src/`、`tests/`、`benchmarks/` 下受跟踪的 C++ 文件做 `--dry-run --Werror`；
+- `windows-ucrt64-debug`：同一环境但不装 Qt，`-DCMAKE_BUILD_TYPE=Debug`、`-DEINSTEIN_BUILD_GUI=OFF`，跑同一套非 GUI 用例，覆盖 Debug 断言；
+- `format`：Ubuntu + Python，固定 `clang-format==23.1.1`，对 `src/`、`tests/`、`benchmarks/`、`tools/` 下受跟踪的 C++ 文件做 `--dry-run --Werror`；
 - `docs`：Ubuntu + CMake，运行 `cmake -P tools/check_repo.cmake`，检查文件头、脚本头、注释语法、头文件保护、文本卫生、禁词、缺陷锚点、相对链接与测试数口径。
 
-CI 只构建 Release；Debug 配置不在流水线里，本地用 `-DCMAKE_BUILD_TYPE=Debug` 自行验证（断言与优化级别不同，行为应保持一致）。
+CI 跑两套 Release（含 GUI、不含 GUI）和一套 Debug（不含 GUI）；三套都执行 `ctest`。Actions 当前使用
+`@v4`/`@v5`/`@v2` 主版本标签，没有固定提交 SHA；这是为了跟随安全修复与降低维护成本的取舍，若要做
+可复现的供应链审计，应再固定 SHA。
 
 测试数量以 `tests/CMakeLists.txt` 为准；CI 的 Qt 版本由 MSYS2 包管理器决定，不固定小版本。
 
