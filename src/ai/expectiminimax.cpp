@@ -1,12 +1,16 @@
 /// @file src/ai/expectiminimax.cpp
-/// @brief 固定深度的 Expectiminimax 搜索实现。
+/// @brief Expectiminimax 搜索实现：固定深度，或按节点预算的迭代加深。
 ///
 /// 己方/对方是 MAX/MIN 节点，掷骰是 CHANCE 节点（1..kDiceFaceCount 等概率），叶节点用竞速
 /// 胜率评估。搜索只读传入局面，CHANCE 节点只改自己的副本。
+///
+/// 迭代加深的预算按**节点数**而不是墙钟累计：同一局面在同一种子与同一预算下必定给出同一
+/// 决策。`time_budget_ms > 0` 时才读墙钟，作为慢机器的兜底。
 
 #include "expectiminimax.h"
 
 #include <algorithm>
+#include <chrono>
 #include <limits>
 #include <random>
 #include <stdexcept>
@@ -31,6 +35,41 @@ namespace {
 // 终局值略高于/低于任何 [0,1] 的胜率，并让"更早获胜/更晚失败"更优。
 constexpr double kTerminalEpsilon = 1.0e-6;
 
+// 每累计这么多个节点检查一次墙钟（只在 time_budget_ms > 0 时启用），避免每次取样。
+constexpr long long kTimeCheckMask = 255;
+
+/// @brief 一次决策内的节点计数与停机条件。
+///
+/// 计数与预算都不依赖墙钟，因此节点的展开顺序固定、中断点固定；`aborted` 一旦置位，
+/// 上层必须丢弃本次迭代的结果，不能把半棵子树的值当成完整值使用。
+struct SearchContext {
+    long long nodes = 0;
+    long long node_budget = 0;     ///< <=0 表示不限
+    long long time_budget_ms = 0;  ///< <=0 表示不设墙钟兜底
+    std::chrono::steady_clock::time_point start{};
+    bool aborted = false;
+
+    [[nodiscard]] bool should_stop() {
+        if (aborted) {
+            return true;
+        }
+        if (node_budget > 0 && nodes >= node_budget) {
+            aborted = true;
+            return true;
+        }
+        if (time_budget_ms > 0 && (nodes & kTimeCheckMask) == 0) {
+            const long long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                          std::chrono::steady_clock::now() - start)
+                                          .count();
+            if (elapsed >= time_budget_ms) {
+                aborted = true;
+                return true;
+            }
+        }
+        return false;
+    }
+};
+
 double leaf_value(const core::GameState& state, core::Side root, const NtupleWeights* ntuple) {
     if (ntuple != nullptr) {
         return ntuple->value(state, root);
@@ -49,10 +88,15 @@ double terminal_value(core::Side winner, core::Side root, int depth) {
     return -kTerminalEpsilon * static_cast<double>(depth);
 }
 
-}  // namespace
+double chance_node_impl(const core::GameState& state, int depth, core::Side root,
+                        const NtupleWeights* ntuple, TranspositionTable* tt, SearchContext& ctx);
 
-double search_move_node(const core::GameState& state, int depth, core::Side root,
-                        const NtupleWeights* ntuple, TranspositionTable* tt) {
+double move_node_impl(const core::GameState& state, int depth, core::Side root,
+                      const NtupleWeights* ntuple, TranspositionTable* tt, SearchContext& ctx) {
+    ++ctx.nodes;
+    if (ctx.should_stop()) {
+        return 0.0;
+    }
     if (depth <= 0) {
         return leaf_value(state, root, ntuple);
     }
@@ -75,7 +119,10 @@ double search_move_node(const core::GameState& state, int depth, core::Side root
         if (child.winner != core::Side::None) {
             value = terminal_value(child.winner, root, depth);
         } else {
-            value = search_chance_node(child, depth - 1, root, ntuple, tt);
+            value = chance_node_impl(child, depth - 1, root, ntuple, tt, ctx);
+        }
+        if (ctx.aborted) {
+            return 0.0;
         }
         if (maximizing) {
             best = std::max(best, value);
@@ -86,8 +133,12 @@ double search_move_node(const core::GameState& state, int depth, core::Side root
     return best;
 }
 
-double search_chance_node(const core::GameState& state, int depth, core::Side root,
-                          const NtupleWeights* ntuple, TranspositionTable* tt) {
+double chance_node_impl(const core::GameState& state, int depth, core::Side root,
+                        const NtupleWeights* ntuple, TranspositionTable* tt, SearchContext& ctx) {
+    ++ctx.nodes;
+    if (ctx.should_stop()) {
+        return 0.0;
+    }
     if (depth <= 0) {
         return leaf_value(state, root, ntuple);
     }
@@ -101,12 +152,15 @@ double search_chance_node(const core::GameState& state, int depth, core::Side ro
     }
 
     // 骰子对双方公开，但当前方要先知道点数才能选子，因此 CHANCE 在走子节点之前。
-    // 复用同一个副本逐点设置；search_move_node 只读，不会修改它。
+    // 复用同一个副本逐点设置；move_node_impl 只读，不会修改它。
     core::GameState with_dice = state;
     double sum = 0.0;
     for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
         with_dice.current_dice = dice;
-        sum += search_move_node(with_dice, depth, root, ntuple, tt);
+        sum += move_node_impl(with_dice, depth, root, ntuple, tt, ctx);
+        if (ctx.aborted) {
+            return 0.0;
+        }
     }
     const double value = sum / static_cast<double>(core::kDiceFaceCount);
     if (tt != nullptr) {
@@ -115,8 +169,22 @@ double search_chance_node(const core::GameState& state, int depth, core::Side ro
     return value;
 }
 
-core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
-                                 const NtupleWeights* ntuple) {
+}  // namespace
+
+double search_move_node(const core::GameState& state, int depth, core::Side root,
+                        const NtupleWeights* ntuple, TranspositionTable* tt) {
+    SearchContext ctx;
+    return move_node_impl(state, depth, root, ntuple, tt, ctx);
+}
+
+double search_chance_node(const core::GameState& state, int depth, core::Side root,
+                          const NtupleWeights* ntuple, TranspositionTable* tt) {
+    SearchContext ctx;
+    return chance_node_impl(state, depth, root, ntuple, tt, ctx);
+}
+
+SearchOutcome choose_expectiminimax(const core::GameState& state, const SearchOptions& options,
+                                    const NtupleWeights* ntuple) {
     // 置换表是本次决策的局部缓存；不跨手复用，避免把上一局的深度/视角带进来。
     TranspositionTable table;
 
@@ -124,36 +192,80 @@ core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
     if (moves.empty()) {
         throw std::invalid_argument("局面没有合法着法可走");
     }
+
+    SearchOutcome outcome;
+    outcome.move = moves[0];
     if (moves.size() == 1) {
-        return moves[0];
+        // 唯一着法无需搜索：不消耗预算，也不改变对外语义。
+        return outcome;
     }
 
     // 根节点行棋方必须取 current_side：Botzone 适配层会把 player1_side 固定为红方。
     const core::Side root = state.current_side;
-    const int depth = std::max(1, max_depth);
-    double best = -std::numeric_limits<double>::infinity();
-    std::vector<core::Move> best_moves;
+    const int max_depth = std::max(1, options.max_depth);
+    const bool limited = options.node_budget > 0 || options.time_budget_ms > 0;
+    const int min_depth = limited ? std::clamp(options.min_depth, 1, max_depth) : max_depth;
 
-    for (const core::Move& move : moves) {
-        const core::GameState child = core::detail::apply_legal_move_and_settle(state, move);
-        double value = 0.0;
-        if (child.winner != core::Side::None) {
-            value = terminal_value(child.winner, root, depth);
-        } else {
-            value = search_chance_node(child, depth - 1, root, ntuple, &table);
+    SearchContext ctx;
+    ctx.node_budget = options.node_budget;
+    ctx.time_budget_ms = options.time_budget_ms;
+    ctx.start = std::chrono::steady_clock::now();
+
+    // 固定深度模式只跑一轮；迭代加深模式逐层加深，只有完整搜完的层才覆盖结果。
+    for (int depth = min_depth; depth <= max_depth; ++depth) {
+        double best = -std::numeric_limits<double>::infinity();
+        std::vector<core::Move> best_moves;
+        bool complete = true;
+
+        for (const core::Move& move : moves) {
+            const core::GameState child = core::detail::apply_legal_move_and_settle(state, move);
+            double value = 0.0;
+            if (child.winner != core::Side::None) {
+                value = terminal_value(child.winner, root, depth);
+            } else {
+                value = chance_node_impl(child, depth - 1, root, ntuple, &table, ctx);
+                if (ctx.aborted) {
+                    complete = false;
+                    break;
+                }
+            }
+
+            if (best_moves.empty() || value > best + kMoveTieEpsilon) {
+                best = value;
+                best_moves.clear();
+                best_moves.push_back(move);
+            } else if (value > best - kMoveTieEpsilon) {
+                best_moves.push_back(move);
+            }
         }
 
-        if (best_moves.empty() || value > best + kMoveTieEpsilon) {
-            best = value;
-            best_moves.clear();
-            best_moves.push_back(move);
-        } else if (value > best - kMoveTieEpsilon) {
-            best_moves.push_back(move);
+        if (!complete) {
+            // 本层没搜完：丢弃，回退到上一次完整的结果；若连起始层都没完成，
+            // 用已算出的部分着法兜底（仍然确定：中断点由节点数决定）。
+            if (!best_moves.empty() && outcome.stats.depth_reached == 0) {
+                outcome.move = pick_tied_move(state, best_moves, root);
+            }
+            break;
+        }
+
+        // 竞速评估只返回胜率，必胜/必败时大量着法同分；统一按同一套同分偏好选一个。
+        outcome.move = pick_tied_move(state, best_moves, root);
+        outcome.stats.depth_reached = depth;
+        if (!limited) {
+            break;
         }
     }
 
-    // 竞速评估只返回胜率，必胜/必败时大量着法同分；统一按同一套同分偏好选一个。
-    return pick_tied_move(state, best_moves, root);
+    outcome.stats.nodes = ctx.nodes;
+    return outcome;
+}
+
+core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
+                                 const NtupleWeights* ntuple) {
+    SearchOptions options;
+    options.min_depth = std::max(1, max_depth);
+    options.max_depth = std::max(1, max_depth);
+    return choose_expectiminimax(state, options, ntuple).move;
 }
 
 }  // namespace ai::detail

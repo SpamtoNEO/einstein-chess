@@ -548,5 +548,104 @@ int main() {
         expect(table.size() == first_size, "置换表第二次搜索不重复插入");
     }
 
+    // 15. 迭代加深：预算充足时到达最大深度，并与固定深度结果一致。
+    {
+        core::GameState state = base_state(core::Side::Red, 2);
+        put(state, {3, 3}, core::Side::Red, 1);
+        put(state, {2, 2}, core::Side::Red, 2);
+        put(state, {0, 4}, core::Side::Blue, 1);
+        put(state, {1, 4}, core::Side::Blue, 2);
+
+        ai::detail::SearchOptions options;
+        options.min_depth = 1;
+        options.max_depth = 4;
+        const ai::detail::SearchOutcome outcome = ai::detail::choose_expectiminimax(state, options);
+        expect(outcome.stats.depth_reached == 4, "预算充足时到达最大深度");
+        expect(outcome.stats.nodes > 0, "迭代加深统计到节点数");
+        expect(outcome.move == ai::detail::choose_expectiminimax(state, 4, nullptr),
+               "预算充足时与固定深度结果一致");
+    }
+
+    // 16. 节点预算耗尽：停在较浅的完整层，仍返回合法着法。
+    {
+        core::GameState state = base_state(core::Side::Red, 2);
+        put(state, {3, 3}, core::Side::Red, 1);
+        put(state, {2, 2}, core::Side::Red, 2);
+        put(state, {0, 4}, core::Side::Blue, 1);
+        put(state, {1, 4}, core::Side::Blue, 2);
+
+        ai::detail::SearchOptions options;
+        options.min_depth = 1;
+        options.max_depth = 6;
+        options.node_budget = 50;
+        const ai::detail::SearchOutcome outcome = ai::detail::choose_expectiminimax(state, options);
+        expect(outcome.stats.nodes <= 50, "节点数不超过预算");
+        expect(outcome.stats.depth_reached < 6, "预算耗尽时达不到最大深度");
+        expect(outcome.stats.depth_reached >= 1, "预算耗尽时至少完成第一层");
+        expect(
+            core::rules::check_move(state.rules_view(), outcome.move.from, outcome.move.to).empty(),
+            "预算耗尽时返回合法着法");
+    }
+
+    // 17. 节点预算口径确定：同样输入两次调用得到同样的节点数与着法。
+    {
+        core::GameState state = base_state(core::Side::Red, 2);
+        put(state, {3, 3}, core::Side::Red, 1);
+        put(state, {2, 2}, core::Side::Red, 2);
+        put(state, {0, 4}, core::Side::Blue, 1);
+        put(state, {1, 4}, core::Side::Blue, 2);
+
+        ai::detail::SearchOptions options;
+        options.min_depth = 1;
+        options.max_depth = 8;
+        options.node_budget = 5000;
+        const ai::detail::SearchOutcome first = ai::detail::choose_expectiminimax(state, options);
+        const ai::detail::SearchOutcome second = ai::detail::choose_expectiminimax(state, options);
+        expect(first.stats.nodes == second.stats.nodes, "节点预算耗尽的节点数确定");
+        expect(first.stats.depth_reached == second.stats.depth_reached, "节点预算耗尽的深度确定");
+        expect(first.move == second.move, "节点预算耗尽的着法确定");
+    }
+
+    // 18. 墙钟兜底：预算内无法搜完时也必须正常返回合法着法。
+    {
+        core::GameState state = base_state(core::Side::Red, 2);
+        put(state, {3, 3}, core::Side::Red, 1);
+        put(state, {2, 2}, core::Side::Red, 2);
+        put(state, {0, 4}, core::Side::Blue, 1);
+        put(state, {1, 4}, core::Side::Blue, 2);
+
+        ai::detail::SearchOptions options;
+        options.min_depth = 1;
+        options.max_depth = 8;
+        options.time_budget_ms = 1;
+        const ai::detail::SearchOutcome outcome = ai::detail::choose_expectiminimax(state, options);
+        expect(outcome.stats.nodes > 0, "墙钟兜底时仍然展开过节点");
+        expect(outcome.stats.depth_reached >= 1, "墙钟兜底时至少完成第一层");
+        expect(
+            core::rules::check_move(state.rules_view(), outcome.move.from, outcome.move.to).empty(),
+            "墙钟兜底时返回合法着法");
+    }
+
+    // 19. 搜索配置校验：深度阶梯与预算的取值范围。
+    {
+        ai::PlayerConfig config;
+        expect(ai::is_valid_player_config(config), "默认搜索配置合法");
+
+        config.expectiminimax.min_depth = 0;
+        expect(!ai::is_valid_player_config(config), "拒绝 min_depth 小于 1");
+        config.expectiminimax.min_depth = 3;
+        config.expectiminimax.max_depth = 2;
+        expect(!ai::is_valid_player_config(config), "拒绝 min_depth 大于 max_depth");
+        config.expectiminimax.min_depth = 1;
+        config.expectiminimax.max_depth = 0;
+        expect(!ai::is_valid_player_config(config), "拒绝 max_depth 小于 1");
+        config.expectiminimax.max_depth = 5;
+        config.expectiminimax.node_budget = -1;
+        expect(!ai::is_valid_player_config(config), "拒绝负数节点预算");
+        config.expectiminimax.node_budget = 0;
+        config.expectiminimax.time_budget_ms = -1;
+        expect(!ai::is_valid_player_config(config), "拒绝负数墙钟预算");
+    }
+
     return test_support::finish();
 }

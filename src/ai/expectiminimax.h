@@ -1,5 +1,5 @@
 /// @file src/ai/expectiminimax.h
-/// @brief 固定深度的 Expectiminimax 搜索接口。
+/// @brief Expectiminimax 搜索接口：固定深度，或按节点预算迭代加深。
 
 #pragma once
 
@@ -10,6 +10,29 @@ namespace ai::detail {
 
 class NtupleWeights;
 class TranspositionTable;
+
+/// @brief 一次搜索的深度与预算。
+///
+/// `node_budget` 与 `time_budget_ms` 都 <= 0 时是固定深度搜索；否则从 `min_depth`
+/// 起逐层加深，任一层没搜完就退回上一层的结果。
+struct SearchOptions {
+    int min_depth = 1;             ///< 迭代加深的起始深度
+    int max_depth = 5;             ///< 固定深度，或迭代加深的上限
+    long long node_budget = 0;     ///< 节点预算；<=0 表示不限
+    long long time_budget_ms = 0;  ///< 墙钟兜底（毫秒）；<=0 表示不设
+};
+
+/// @brief 一次决策的搜索统计。只读输出，不参与决策。
+struct SearchStats {
+    long long nodes = 0;    ///< 实际进入搜索的节点数
+    int depth_reached = 0;  ///< 完整搜完的最深层数；0 表示连起始深度都没搜完
+};
+
+/// @brief 一次决策的结果：着法 + 统计。
+struct SearchOutcome {
+    core::Move move{};    ///< 选定的着法
+    SearchStats stats{};  ///< 搜索统计
+};
 
 /// @brief 走子节点的 Expectiminimax 值。
 /// @param state 当前对局状态
@@ -35,7 +58,17 @@ class TranspositionTable;
                                         const NtupleWeights* ntuple = nullptr,
                                         TranspositionTable* tt = nullptr);
 
-/// @brief 用 Expectiminimax 为当前回合方选择一步走法。
+/// @brief 按深度与预算为当前回合方选择一步走法。
+/// @param state 当前对局状态
+/// @param options 深度与预算；预算都 <=0 时为固定深度搜索
+/// @param ntuple 可选的 n-tuple 叶节点评估；为空时用竞速表
+/// @return 选定的着法与本次搜索统计
+/// @throws std::invalid_argument 枚举不到任何合法着法
+[[nodiscard]] SearchOutcome choose_expectiminimax(const core::GameState& state,
+                                                  const SearchOptions& options,
+                                                  const NtupleWeights* ntuple = nullptr);
+
+/// @brief 固定深度版的便捷入口，等价于只设 `max_depth` 的 `SearchOptions`。
 /// @param state 当前对局状态
 /// @param max_depth 搜索深度，按 ply 计；小于 1 时按 1 处理
 /// @param ntuple 可选的 n-tuple 叶节点评估；为空时用竞速表

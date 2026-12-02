@@ -122,6 +122,16 @@ void require_thinking_phase(const core::GameState& state) {
     }
 }
 
+// 把配置里的深度与预算原样交给搜索；两种模式由预算字段是否为零决定。
+detail::SearchOptions to_search_options(const SearchConfig& config) {
+    detail::SearchOptions options;
+    options.min_depth = config.min_depth;
+    options.max_depth = config.max_depth;
+    options.node_budget = config.node_budget;
+    options.time_budget_ms = config.time_budget_ms;
+    return options;
+}
+
 // 随机档的走子策略：在全部合法着法中均匀随机挑一步，不考虑吃子、位置或胜负。
 // 合法着法枚举交给 core::rules，AI 不复制规则，换实现也不会产生非法着法。
 core::Move choose_random_move(const core::GameState& state) {
@@ -293,15 +303,17 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config)
             return choose_random_move(state);
         case SearchKind::Expectiminimax:
             if (config.eval == EvalKind::Race) {
-                return detail::choose_expectiminimax(state, config.expectiminimax.max_depth,
-                                                     nullptr);
+                return detail::choose_expectiminimax(
+                           state, to_search_options(config.expectiminimax), nullptr)
+                    .move;
             } else {
                 const std::string path = config.weights_path.empty()
                                              ? detail::default_ntuple_weights_path()
                                              : std::string(config.weights_path);
                 const detail::NtupleWeights weights = detail::NtupleWeights::load(path);
-                return detail::choose_expectiminimax(state, config.expectiminimax.max_depth,
-                                                     &weights);
+                return detail::choose_expectiminimax(
+                           state, to_search_options(config.expectiminimax), &weights)
+                    .move;
             }
         case SearchKind::Mcts:
             if (config.eval == EvalKind::Race) {
