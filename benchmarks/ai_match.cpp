@@ -274,6 +274,15 @@ struct ParamSpec {
 void apply_depth(ai::PlayerConfig& config, double value) {
     config.expectiminimax.max_depth = static_cast<int>(value);
 }
+void apply_min_depth(ai::PlayerConfig& config, double value) {
+    config.expectiminimax.min_depth = static_cast<int>(value);
+}
+void apply_node_budget(ai::PlayerConfig& config, double value) {
+    config.expectiminimax.node_budget = static_cast<long long>(value);
+}
+void apply_time_budget_ms(ai::PlayerConfig& config, double value) {
+    config.expectiminimax.time_budget_ms = static_cast<long long>(value);
+}
 void apply_playouts(ai::PlayerConfig& config, double value) {
     config.mcts.playouts = static_cast<int>(value);
 }
@@ -288,8 +297,11 @@ void apply_max_nodes(ai::PlayerConfig& config, double value) {
 }
 
 /// @brief 可覆盖参数表；键名全局唯一，改这里即改命令行契约。
-inline constexpr std::array<ParamSpec, 5> kParamSpecs{{
+inline constexpr std::array<ParamSpec, 8> kParamSpecs{{
     {"depth", ai::SearchKind::Expectiminimax, true, 1.0, 10.0, &apply_depth},
+    {"min_depth", ai::SearchKind::Expectiminimax, true, 1.0, 10.0, &apply_min_depth},
+    {"node_budget", ai::SearchKind::Expectiminimax, true, 0.0, 1000000000.0, &apply_node_budget},
+    {"time_budget_ms", ai::SearchKind::Expectiminimax, true, 0.0, 10000.0, &apply_time_budget_ms},
     {"playouts", ai::SearchKind::Mcts, true, 1.0, 1000000.0, &apply_playouts},
     {"leaf_search_depth", ai::SearchKind::Mcts, true, 0.0, 8.0, &apply_leaf_search_depth},
     {"exploration", ai::SearchKind::Mcts, false, 0.0, 10.0, &apply_exploration},
@@ -708,7 +720,14 @@ void print_usage(std::ostream& out) {
         case ai::SearchKind::Random:
             break;
         case ai::SearchKind::Expectiminimax:
-            out << "(depth=" << config.expectiminimax.max_depth << ')';
+            if (config.expectiminimax.node_budget > 0 || config.expectiminimax.time_budget_ms > 0) {
+                out << "(id=" << config.expectiminimax.min_depth << ".."
+                    << config.expectiminimax.max_depth
+                    << ",nodes=" << config.expectiminimax.node_budget
+                    << ",ms=" << config.expectiminimax.time_budget_ms << ')';
+            } else {
+                out << "(depth=" << config.expectiminimax.max_depth << ')';
+            }
             break;
         case ai::SearchKind::Mcts:
             out << "(playouts=" << config.mcts.playouts << ",leaf=" << config.mcts.leaf_search_depth
