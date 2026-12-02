@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <limits>
-#include <optional>
 #include <random>
 #include <stdexcept>
 #include <vector>
@@ -117,12 +116,9 @@ double search_chance_node(const core::GameState& state, int depth, core::Side ro
 }
 
 core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
-                                 const NtupleWeights* ntuple, bool use_tt) {
-    std::optional<TranspositionTable> table;
-    if (use_tt) {
-        table.emplace();
-    }
-    TranspositionTable* tt = table.has_value() ? &*table : nullptr;
+                                 const NtupleWeights* ntuple) {
+    // 置换表是本次决策的局部缓存；不跨手复用，避免把上一局的深度/视角带进来。
+    TranspositionTable table;
 
     const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
     if (moves.empty()) {
@@ -144,7 +140,7 @@ core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
         if (child.winner != core::Side::None) {
             value = terminal_value(child.winner, root, depth);
         } else {
-            value = search_chance_node(child, depth - 1, root, ntuple, tt);
+            value = search_chance_node(child, depth - 1, root, ntuple, &table);
         }
 
         if (best_moves.empty() || value > best + kMoveTieEpsilon) {

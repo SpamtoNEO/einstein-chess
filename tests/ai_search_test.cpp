@@ -506,17 +506,6 @@ int main() {
         another.board.setup_custom(core::Side::Red, {1, 2, 3, 4, 5, 6});
         tiny.store(another, 3, 0.75);
         expect(tiny.size() == 1, "置换表达到上限后停止插入");
-
-        ai::PlayerConfig without_tt;
-        without_tt.expectiminimax = ai::SearchConfig{4, false};
-        ai::PlayerConfig with_tt;
-        with_tt.expectiminimax = ai::SearchConfig{4, true};
-        ai::set_random_seed(2026);
-        const core::Move plain = ai::decide_move(state, without_tt);
-        ai::set_random_seed(2026);
-        const core::Move cached = ai::decide_move(state, with_tt);
-        expect(plain == cached, "置换表开关不改变固定种子着法");
-        expect(ai::SearchConfig{}.use_tt, "置换表默认开启");
     }
 
     // 14b. 深度键必须完整：255/256/270 不能互相覆盖或命中。

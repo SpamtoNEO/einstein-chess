@@ -294,14 +294,14 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config)
         case SearchKind::Expectiminimax:
             if (config.eval == EvalKind::Race) {
                 return detail::choose_expectiminimax(state, config.expectiminimax.max_depth,
-                                                     nullptr, config.expectiminimax.use_tt);
+                                                     nullptr);
             } else {
                 const std::string path = config.weights_path.empty()
                                              ? detail::default_ntuple_weights_path()
                                              : std::string(config.weights_path);
                 const detail::NtupleWeights weights = detail::NtupleWeights::load(path);
                 return detail::choose_expectiminimax(state, config.expectiminimax.max_depth,
-                                                     &weights, config.expectiminimax.use_tt);
+                                                     &weights);
             }
         case SearchKind::Mcts:
             if (config.eval == EvalKind::Race) {
