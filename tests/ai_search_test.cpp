@@ -21,6 +21,7 @@
 #include "ai/ai.h"
 #include "ai/fnv1a.h"
 #include "ai/ntuple.h"
+#include "ai/transposition.h"
 #include "core/board.h"
 #include "core/game.h"
 #include "core/game_state.h"
@@ -471,6 +472,49 @@ int main() {
         expect(first == core::Move{{3, 3}, {4, 4}}, "有界图搜索找到立即获胜");
         expect(core::rules::check_move(state.rules_view(), first.from, first.to).empty(),
                "有界图搜索着法合法");
+    }
+
+    // 14. 置换表只缓存机会节点：键含深度与行棋方，不含骰点。
+    {
+        core::GameState state = base_state(core::Side::Red, 1);
+        put(state, {3, 3}, core::Side::Red, 1);
+        put(state, {0, 4}, core::Side::Blue, 1);
+
+        ai::detail::TranspositionTable table(2);
+        table.store(state, 3, 0.25);
+        double value = 0.0;
+        expect(table.lookup(state, 3, value) && std::fabs(value - 0.25) < 1e-12,
+               "置换表命中同一局面与深度");
+        expect(!table.lookup(state, 2, value), "置换表不命中不同深度");
+        expect(!table.lookup(state, 0, value), "置换表不缓存叶子层");
+
+        core::GameState other_side = state;
+        other_side.current_side = core::Side::Blue;
+        other_side.phase = core::Phase::Player2Thinking;
+        expect(!table.lookup(other_side, 3, value), "置换表不命中不同行棋方");
+
+        // 骰点不参与机会节点键：同一棋盘/行棋方/深度应复用。
+        core::GameState other_dice = state;
+        other_dice.current_dice = 4;
+        expect(table.lookup(other_dice, 3, value), "置换表忽略骰点");
+
+        ai::detail::TranspositionTable tiny(1);
+        tiny.store(state, 3, 0.5);
+        core::GameState another = state;
+        another.board = core::Board{};
+        another.board.setup_custom(core::Side::Red, {1, 2, 3, 4, 5, 6});
+        tiny.store(another, 3, 0.75);
+        expect(tiny.size() == 1, "置换表达到上限后停止插入");
+
+        ai::PlayerConfig without_tt;
+        without_tt.expectiminimax = ai::SearchConfig{4, false};
+        ai::PlayerConfig with_tt;
+        with_tt.expectiminimax = ai::SearchConfig{4, true};
+        ai::set_random_seed(2026);
+        const core::Move plain = ai::decide_move(state, without_tt);
+        ai::set_random_seed(2026);
+        const core::Move cached = ai::decide_move(state, with_tt);
+        expect(plain == cached, "置换表开关不改变固定种子着法");
     }
 
     return test_support::finish();

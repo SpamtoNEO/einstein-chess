@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <random>
 #include <stdexcept>
 #include <vector>
@@ -22,6 +23,7 @@
 #include "core/types.h"
 #include "ntuple.h"
 #include "race_eval.h"
+#include "transposition.h"
 
 namespace ai::detail {
 
@@ -51,7 +53,7 @@ double terminal_value(core::Side winner, core::Side root, int depth) {
 }  // namespace
 
 double search_move_node(const core::GameState& state, int depth, core::Side root,
-                        const NtupleWeights* ntuple) {
+                        const NtupleWeights* ntuple, TranspositionTable* tt) {
     if (depth <= 0) {
         return leaf_value(state, root, ntuple);
     }
@@ -74,7 +76,7 @@ double search_move_node(const core::GameState& state, int depth, core::Side root
         if (child.winner != core::Side::None) {
             value = terminal_value(child.winner, root, depth);
         } else {
-            value = search_chance_node(child, depth - 1, root, ntuple);
+            value = search_chance_node(child, depth - 1, root, ntuple, tt);
         }
         if (maximizing) {
             best = std::max(best, value);
@@ -86,12 +88,17 @@ double search_move_node(const core::GameState& state, int depth, core::Side root
 }
 
 double search_chance_node(const core::GameState& state, int depth, core::Side root,
-                          const NtupleWeights* ntuple) {
+                          const NtupleWeights* ntuple, TranspositionTable* tt) {
     if (depth <= 0) {
         return leaf_value(state, root, ntuple);
     }
     if (state.winner != core::Side::None) {
         return terminal_value(state.winner, root, depth);
+    }
+
+    double cached = 0.0;
+    if (tt != nullptr && tt->lookup(state, depth, cached)) {
+        return cached;
     }
 
     // 骰子对双方公开，但当前方要先知道点数才能选子，因此 CHANCE 在走子节点之前。
@@ -100,13 +107,23 @@ double search_chance_node(const core::GameState& state, int depth, core::Side ro
     double sum = 0.0;
     for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
         with_dice.current_dice = dice;
-        sum += search_move_node(with_dice, depth, root, ntuple);
+        sum += search_move_node(with_dice, depth, root, ntuple, tt);
     }
-    return sum / static_cast<double>(core::kDiceFaceCount);
+    const double value = sum / static_cast<double>(core::kDiceFaceCount);
+    if (tt != nullptr) {
+        tt->store(state, depth, value);
+    }
+    return value;
 }
 
 core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
-                                 const NtupleWeights* ntuple) {
+                                 const NtupleWeights* ntuple, bool use_tt) {
+    std::optional<TranspositionTable> table;
+    if (use_tt) {
+        table.emplace();
+    }
+    TranspositionTable* tt = table.has_value() ? &*table : nullptr;
+
     const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
     if (moves.empty()) {
         throw std::invalid_argument("局面没有合法着法可走");
@@ -127,7 +144,7 @@ core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
         if (child.winner != core::Side::None) {
             value = terminal_value(child.winner, root, depth);
         } else {
-            value = search_chance_node(child, depth - 1, root, ntuple);
+            value = search_chance_node(child, depth - 1, root, ntuple, tt);
         }
 
         if (best_moves.empty() || value > best + kMoveTieEpsilon) {
