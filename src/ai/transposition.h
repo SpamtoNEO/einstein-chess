@@ -38,11 +38,18 @@ public:
     /// @brief 当前表项数。
     [[nodiscard]] std::size_t size() const noexcept;
 
+    /// @brief 累计命中次数，供测试和诊断使用。
+    [[nodiscard]] std::size_t hits() const noexcept;
+
+    /// @brief 累计未命中次数，供测试和诊断使用。
+    [[nodiscard]] std::size_t misses() const noexcept;
+
 private:
     struct Key {
         std::array<std::uint8_t, core::Board::kCellCount> cells{};
         std::uint8_t side = 0;
-        std::uint8_t depth = 0;
+        /// 完整剩余深度；不能用 uint8_t 截断，否则 depth>=255 会撞键。
+        std::uint32_t depth = 0;
     };
 
     struct KeyHash {
@@ -57,6 +64,8 @@ private:
 
     std::unordered_map<Key, double, KeyHash, KeyEqual> entries_;
     std::size_t max_entries_ = 0;
+    mutable std::size_t hits_ = 0;
+    mutable std::size_t misses_ = 0;
 };
 
 }  // namespace ai::detail

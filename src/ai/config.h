@@ -57,8 +57,8 @@ struct SearchConfig {
     /// 搜索深度，按 ply（走子手数）计：1 只看当前这一步。
     /// 默认 5（约 0.4s）；`ai_benchmark` 显式使用深度 4，以保持性能基准口径。
     int max_depth = 5;
-    /// 是否启用机会节点的置换表；默认关闭，实验通过后另行开启。
-    bool use_tt = false;
+    /// 是否启用机会节点的置换表；默认开启，关闭仅用于消融与调试。
+    bool use_tt = true;
 };
 
 /// @brief 蒙特卡洛树搜索参数。

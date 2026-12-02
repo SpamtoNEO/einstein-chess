@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "ai/ai.h"
+#include "ai/expectiminimax.h"
 #include "ai/fnv1a.h"
 #include "ai/ntuple.h"
 #include "ai/transposition.h"
@@ -515,6 +516,47 @@ int main() {
         ai::set_random_seed(2026);
         const core::Move cached = ai::decide_move(state, with_tt);
         expect(plain == cached, "置换表开关不改变固定种子着法");
+        expect(ai::SearchConfig{}.use_tt, "置换表默认开启");
+    }
+
+    // 14b. 深度键必须完整：255/256/270 不能互相覆盖或命中。
+    {
+        core::GameState state = base_state(core::Side::Red, 1);
+        put(state, {3, 3}, core::Side::Red, 1);
+        put(state, {0, 4}, core::Side::Blue, 1);
+
+        ai::detail::TranspositionTable table;
+        double value = 0.0;
+        table.store(state, 255, 0.255);
+        table.store(state, 256, 0.256);
+        table.store(state, 270, 0.270);
+        expect(table.lookup(state, 255, value) && std::fabs(value - 0.255) < 1e-12,
+               "置换表深度 255 独立");
+        expect(table.lookup(state, 256, value) && std::fabs(value - 0.256) < 1e-12,
+               "置换表深度 256 独立");
+        expect(table.lookup(state, 270, value) && std::fabs(value - 0.270) < 1e-12,
+               "置换表深度 270 独立");
+    }
+
+    // 14c. 真实搜索命中：第二次调用必须命中，且与无表结果一致。
+    {
+        core::GameState state = base_state(core::Side::Red, 1);
+        put(state, {3, 3}, core::Side::Red, 1);
+        put(state, {0, 4}, core::Side::Blue, 1);
+
+        ai::detail::TranspositionTable table(4096);
+        const double plain_value = ai::detail::search_chance_node(state, 3, core::Side::Red);
+        const double first_value =
+            ai::detail::search_chance_node(state, 3, core::Side::Red, nullptr, &table);
+        const std::size_t first_hits = table.hits();
+        const std::size_t first_size = table.size();
+        const double second_value =
+            ai::detail::search_chance_node(state, 3, core::Side::Red, nullptr, &table);
+
+        expect(std::fabs(first_value - plain_value) < 1e-12, "置换表不改变机会节点根值");
+        expect(std::fabs(second_value - plain_value) < 1e-12, "置换表第二次搜索根值一致");
+        expect(table.hits() > first_hits, "置换表第二次搜索发生命中");
+        expect(table.size() == first_size, "置换表第二次搜索不重复插入");
     }
 
     return test_support::finish();

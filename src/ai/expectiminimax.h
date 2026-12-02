@@ -42,6 +42,6 @@ class TranspositionTable;
 /// @throws std::invalid_argument 枚举不到任何合法着法
 [[nodiscard]] core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
                                                const NtupleWeights* ntuple = nullptr,
-                                               bool use_tt = false);
+                                               bool use_tt = true);
 
 }  // namespace ai::detail

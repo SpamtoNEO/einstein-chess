@@ -3,7 +3,6 @@
 
 #include "transposition.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
@@ -31,8 +30,10 @@ bool TranspositionTable::lookup(const core::GameState& state, int depth, double&
     const Key key = make_key(state, depth);
     const auto it = entries_.find(key);
     if (it == entries_.end()) {
+        ++misses_;
         return false;
     }
+    ++hits_;
     value = it->second;
     return true;
 }
@@ -56,6 +57,14 @@ std::size_t TranspositionTable::size() const noexcept {
     return entries_.size();
 }
 
+std::size_t TranspositionTable::hits() const noexcept {
+    return hits_;
+}
+
+std::size_t TranspositionTable::misses() const noexcept {
+    return misses_;
+}
+
 TranspositionTable::Key TranspositionTable::make_key(const core::GameState& state, int depth) {
     Key key{};
     std::size_t index = 0;
@@ -72,7 +81,7 @@ TranspositionTable::Key TranspositionTable::make_key(const core::GameState& stat
         }
     }
     key.side = static_cast<std::uint8_t>(state.current_side);
-    key.depth = static_cast<std::uint8_t>(std::clamp(depth, 1, 255));
+    key.depth = static_cast<std::uint32_t>(depth);
     return key;
 }
 
@@ -82,7 +91,9 @@ std::size_t TranspositionTable::KeyHash::operator()(const Key& key) const noexce
         hash_byte(hash, cell);
     }
     hash_byte(hash, key.side);
-    hash_byte(hash, key.depth);
+    for (int shift = 0; shift < 32; shift += 8) {
+        hash_byte(hash, static_cast<std::uint8_t>((key.depth >> shift) & 0xFFU));
+    }
     return static_cast<std::size_t>(hash);
 }
 
