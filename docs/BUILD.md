@@ -72,7 +72,7 @@ ctest --test-dir build --output-on-failure
 
 ## 测试
 
-默认构建注册 31 个用例（清单、标签与超时以 `tests/CMakeLists.txt` 为准），测试可执行文件与产品可执行文件一样输出到 `build/bin/`，并由 CTest 在各自的工作目录中运行：
+默认构建注册 32 个用例（清单、标签与超时以 `tests/CMakeLists.txt` 为准），测试可执行文件与产品可执行文件一样输出到 `build/bin/`，并由 CTest 在各自的工作目录中运行：
 
 | 用例                | 覆盖内容                                   | 标签      | 超时（秒） |
 | ------------------- | ------------------------------------------ | --------- | ---------: |
@@ -118,7 +118,7 @@ ctest --test-dir build --output-on-failure
 
 GitHub Actions 工作流位于 `.github/workflows/ci.yml`：
 
-- `windows-ucrt64`：Windows + MSYS2 UCRT64，安装 GCC、CMake、Ninja 与 Qt6，完整构建并跑全部用例（31 个，见 `tests/CMakeLists.txt`）；
+- `windows-ucrt64`：Windows + MSYS2 UCRT64，安装 GCC、CMake、Ninja 与 Qt6，完整构建并跑全部用例（32 个，见 `tests/CMakeLists.txt`）；
 - `windows-ucrt64-nogui`：同一环境但不装 Qt，`-DEINSTEIN_BUILD_GUI=OFF`，跑除 `gui` 标签外的全部用例；
 - `windows-ucrt64-debug`：同一环境但不装 Qt，`-DCMAKE_BUILD_TYPE=Debug`、`-DEINSTEIN_BUILD_GUI=OFF`，跑同一套非 GUI 用例，覆盖 Debug 断言；
 - `format`：Ubuntu + Python，固定 `clang-format==23.1.1`，对 `src/`、`tests/`、`benchmarks/`、`tools/` 下受跟踪的 C++ 文件做 `--dry-run --Werror`；

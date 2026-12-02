@@ -35,7 +35,7 @@ Catch2 或 GTest。`game_fixture.h` 提供局面构造与比较，用例按需�
 | `game_seed` | 种子、掷骰计数、读档续局 | 固定种子序列 | [`#seed-not-affecting-dice`](../docs/HISTORY.md#seed-not-affecting-dice) | 保留 |
 | `ai_search` | 各搜索档合法着法、战术、固定种子复现 | 战术局面 + 固定种子 | [`#win-rate-truncated`](../docs/HISTORY.md#win-rate-truncated) | 保留；后续按行为拆分 |
 | `ai_level` | 档位元数据、token、预设、`PlayerConfig`、随机源复用 | `kLevelPresets` 表与 token 往返；固定种子 | 无直接锚点 | 保留；吸收 `ai_random` 的种子/布阵断言 |
-| `ai_match` | 配对、播种、红蓝互换、非法组合 | 局记录表 | 无直接锚点 | 保留 |
+| `ai_match` | 配对、播种、红蓝互换、非法组合、双方布局与逐手耗时条数 | 局记录表 | 无直接锚点 | 保留 |
 | `ntuple_train_depth` | 训练器 `--depth` 影响训练轨迹 | depth 1/2 权重 SHA-256 | [`#ntuple-train-depth-ignored`](../docs/HISTORY.md#ntuple-train-depth-ignored) | 保留 |
 | `ntuple_train_validation` | 训练器帮助/非法浮点参数 | 退出码 + 输出不存在 | [`#ntuple-invalid-float`](../docs/HISTORY.md#ntuple-invalid-float) | 保留 |
 | `botzone_protocol` | 请求/响应帧、布局、非法帧、AI 着法 | JSON 金样本 | [`#botzone-invalid-piece`](../docs/HISTORY.md#botzone-invalid-piece)、[`#botzone-int-truncation`](../docs/HISTORY.md#botzone-int-truncation) | 保留 |
@@ -57,6 +57,7 @@ Catch2 或 GTest。`game_fixture.h` 提供局面构造与比较，用例按需�
 | `cli_broken_db` | saves 表损坏、读档失败 | 损坏库 fixture | [`#cli-db-open-crash`](../docs/HISTORY.md#cli-db-open-crash) | 保留 |
 | `cli_endgame` | 人类一步获胜后的终局展示 | 固定终局存档 | 无 | 保留 |
 | `cli_eof_after_ai` | 电脑一手终结后 stdin 结束仍展示终局 | 固定 AI 终局存档 + EOF | [`#cli-eof-after-ai`](../docs/HISTORY.md#cli-eof-after-ai) | 保留（补缺口） |
+| `match_cli` | 匹配工具参数表、布阵来源、镜像自检、CSV 报告往返 | 退出码 + 输出关键字 + CSV 结构 | 无 | 新增 |
 | `cli_input` | 纯解析边界、整行数字 | 输入/输出表 | 无 | 保留 |
 
 ## 已确认的缺口

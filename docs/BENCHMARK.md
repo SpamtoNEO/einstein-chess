@@ -25,17 +25,24 @@ cmake -S . -B build-bench -G "MinGW Makefiles" \
   -DEINSTEIN_BUILD_GUI=OFF \
   -DEINSTEIN_BUILD_TESTS=OFF
 cmake --build build-bench --target einstein_benchmark --parallel 8
-./build-bench/bin/einstein_benchmark
+./build-bench/bin/einstein_benchmark                       # 默认 depth 4、每局面 20 次
+./build-bench/bin/einstein_benchmark --depth 6 --repeats 100   # 生产口径的延迟画像
 ```
 
-`build-bench/` 是临时目录，不必提交；benchmark 源码在 `benchmarks/ai_benchmark.cpp`。
+`build-bench/` 是临时目录，不必提交；benchmark 源码在 `benchmarks/ai_benchmark.cpp`。选项：
+
+| 参数        | 含义                                   | 默认 |
+| ----------- | -------------------------------------- | ---- |
+| `--depth D` | 搜索深度，1~10；不受 `SearchConfig` 默认值影响 | 4 |
+| `--repeats N` | 每个局面的采样次数，至少 5           | 20   |
+| `--help`    | 打印帮助并退出                         | 否   |
 
 ## 测量方法
 
 ### 单步延迟
 
-对四种合法局面各测 20 次，先跑一次 warmup，再用 `std::chrono::steady_clock` 记录每次
-`ai::decide_move(state, config)` 的墙钟耗时；基准显式设置 depth 4，不受 `SearchConfig`
+对四种合法局面各测 `--repeats` 次（默认 20），先跑一次 warmup，再用 `std::chrono::steady_clock` 记录每次
+`ai::decide_move(state, config)` 的墙钟耗时；基准显式设置深度，不受 `SearchConfig`
 当前默认值影响：
 
 - **opening**：6v6 初始布阵，骰点 5，恰好选中 5 号，只有一枚可选子；
@@ -64,7 +71,7 @@ cmake --build build-bench --target einstein_benchmark --parallel 8
 | midgame  |   6.09 |          6.45 |   5.77 |   6.51 |
 | endgame  |   0.60 |          0.76 |   0.58 |   0.78 |
 
-每个局面只采样 20 次，这里的 p95 等于次大值，不是 5% 尾部分位；它能反映长尾，但不能当成分位数估计。
+每个局面只采样 20 次，这里的 p95 等于次大值，不是 5% 尾部分位；它能反映长尾，但不能当成分位数估计。要拿到可当预算依据的 p95，用 `--repeats 100` 以上重跑（100 次时 p95 是第 95 个样本，仍是最近秩近似；对 1 秒硬限这种“偶尔一次超时”的判定，建议 `--repeats 200` 并单进程独占）。
 
 哈希标准化后本轮只重跑一次 Release 采样；此前三次重复的范围仅作历史参考（opening 4.90–6.57、fallback 16.28–19.12、midgame 5.41–6.57、endgame 0.55–0.68）。
 
@@ -84,7 +91,7 @@ cmake --build build-bench --target einstein_benchmark --parallel 8
 
 ## 解读
 
-- 当前深度 4 的期望搜索在最大分支的 fallback 局面上 p95 不到 20 ms；GUI 预设使用深度 5，单步中位数约 0.3 s、p95 约 1.4 s，另有三段过渡延迟（默认值见 `src/ui/gui/views/game_widget.h`），因此大多数回合会被“思考中”节奏掩盖，复杂局面会出现一次可感知的停顿。Botzone 的 `kBotzoneConfig` 固定 depth 4，避免超过 1 秒硬限制。
+- 当前深度 4 的期望搜索在最大分支的 fallback 局面上 p95 不到 20 ms；GUI 预设使用深度 5，单步中位数约 0.3 s、p95 约 1.4 s，另有三段过渡延迟（默认值见 `src/ui/gui/views/game_widget.h`），因此大多数回合会被“思考中”节奏掩盖，复杂局面会出现一次可感知的停顿。Botzone 的 `kBotzoneConfig` 固定 depth 4，避免超过 1 秒硬限制。判断更深档位能否进 Botzone 时，先用 `--depth 6 --repeats 200` 量出真实 p95，再用匹配赛验证棋力。
 - 期望搜索档对随机基线 40 局全胜，说明评估和搜索方向明显优于随机；但 40 局样本有统计噪声，不能外推成“对任何对手 100% 胜率”。
 - 固定种子下多次重复的胜负一致，耗时只在小范围内波动；这说明 benchmark 本身是稳定的，但机器负载、编译器和 CPU 变化仍会影响绝对耗时。
 

@@ -316,6 +316,18 @@ add_test(NAME cli_eof_after_ai
 set_tests_properties(cli_eof_after_ai PROPERTIES
                      TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_ENDGAME_WORK_DIR})
 
+# 匹配工具用例：参数表校验、布阵来源、镜像自检、逐手耗时与 CSV 报告的往返。
+# depth=2 的 4 局对局毫秒级完成，不需要大样本；独立工作目录避免留下 CSV。
+set(MATCH_CLI_WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/match_cli)
+file(MAKE_DIRECTORY ${MATCH_CLI_WORK_DIR})
+add_test(NAME match_cli
+         COMMAND ${CMAKE_COMMAND}
+                 -DEXE=$<TARGET_FILE:einstein_match>
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/match_cli_test.cmake
+)
+set_tests_properties(match_cli PROPERTIES
+                     TIMEOUT 60 LABELS cli WORKING_DIRECTORY ${MATCH_CLI_WORK_DIR})
+
 # CLI 纯解析单测：不启动进程、不依赖 Qt/SQLite，专门覆盖参数与整行数字的边界。
 add_executable(test_cli_input cli_input_test.cpp)
 target_include_directories(test_cli_input PRIVATE ${CMAKE_SOURCE_DIR}/src/ui/cli)
