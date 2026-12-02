@@ -1,12 +1,16 @@
 /// @file benchmarks/match_runner.h
-/// @brief 两方 AI 的配对自对弈执行器：固定种子、交换红蓝、记录每局结果。
+/// @brief 两方 AI 的配对自对弈执行器：固定种子、交换红蓝、记录每局结果与单步耗时。
 ///
 /// 职责：只跑一批对局并记录结果，不打印、不做统计推断、不读写存档。
 /// 对局推进：复用 core::Game 的布阵、掷骰、走子结算与阶段校验，不复制状态机。
 /// 线程：内部调用 ai::set_random_seed，使用进程级全局随机源，同一进程内不能并发调用。
 /// 默认：期望搜索（竞速表）对期望搜索（竞速表）、200 局、8
-/// 个内置布阵、配对并交换红蓝、每组重新播种。 前置：布局必须是 1~6 的排列；run_match
-/// 在开赛前统一校验。
+/// 个内置布阵、配对并交换红蓝、每局重新播种。
+///
+/// 布阵按“玩家”绑定而不是按颜色：`layouts_a` 始终提交给 A 方，`layouts_b` 始终提交给
+/// B 方，A 方换边不影响各自使用哪套布阵。配对模式下同组两局共用一套 (A, B) 布阵。
+///
+/// 前置：布阵必须是 1~6 的排列；run_match 在开赛前统一校验。
 
 #pragma once
 
@@ -60,7 +64,7 @@ inline constexpr std::array<Layout, 8> kDefaultLayouts{{
 /// @brief AI 随机源的播种粒度。
 enum class SeedPolicy {
     Once,     ///< 整批只播种一次，随机流从批次开始连续推进。
-    PerGame,  ///< 每个配对组重新播种，单局结果不依赖批次内的先后顺序。
+    PerGame,  ///< 每局用本组种子重新播种，同组两局从同一随机状态开始。
 };
 
 /// @brief 一局对局的结果与复现信息。
@@ -69,13 +73,15 @@ struct GameRecord {
     int group = 0;                         ///< 配对组号；未配对时等于局号
     std::uint32_t ai_seed = 0;             ///< 本局生效的 AI 随机种子
     std::uint32_t dice_seed = 0;           ///< 本局骰子随机源的种子
-    std::size_t layout_index = 0;          ///< layouts 中的下标
+    std::size_t layout_a_index = 0;        ///< A 方布阵在 layouts_a 中的下标
+    std::size_t layout_b_index = 0;        ///< B 方布阵在 layouts_b 中的下标
     core::Side a_side = core::Side::None;  ///< A 方本局阵营
     core::Side winner = core::Side::None;  ///< 胜者；和棋或异常为 None
     int plies = 0;                         ///< 实际走子手数
     bool aborted = false;                  ///< 异常中断；error 说明原因
     bool hit_ply_limit = false;            ///< 达到 max_plies 仍未终局
     std::string error;                     ///< 异常原因；正常为空
+    std::vector<double> move_ms;           ///< 每手 AI 决策耗时（毫秒），按手序排列
 };
 
 /// @brief 一批对局的配置；默认值与 einstein_match 命令行保持一致。
@@ -85,7 +91,8 @@ struct MatchConfig {
     int games = kDefaultGames;               ///< 总局数；paired 为 true 时必须是偶数
     std::uint32_t ai_seed = kDefaultSeed;    ///< AI 随机源的基准种子
     std::uint32_t dice_seed = kDefaultSeed;  ///< 骰子随机源的基准种子
-    Layouts layouts{kDefaultLayouts.begin(), kDefaultLayouts.end()};  ///< 参与轮换的布阵
+    Layouts layouts_a{kDefaultLayouts.begin(), kDefaultLayouts.end()};  ///< A 方布阵
+    Layouts layouts_b{kDefaultLayouts.begin(), kDefaultLayouts.end()};  ///< B 方布阵
     int max_plies = kDefaultMaxPlies;              ///< 单局手数上限；达到上限记为和棋
     bool paired = true;                            ///< true 时同组两局共用种子与布阵并交换红蓝
     SeedPolicy seed_policy = SeedPolicy::PerGame;  ///< AI 随机源播种粒度
@@ -127,6 +134,16 @@ struct MatchResult {
     return "none";
 }
 
+/// @brief 某一方在本组使用的布阵。
+/// @param layouts 该方的布阵集合；调用方保证非空
+/// @param group 配对组号
+/// @return 该组对应的布阵，下标为 group % layouts.size()
+[[nodiscard]] inline std::pair<const Layout&, std::size_t> pick_layout(const Layouts& layouts,
+                                                                       int group) {
+    const std::size_t index = static_cast<std::size_t>(group) % layouts.size();
+    return {layouts[index], index};
+}
+
 /// @brief 按配置跑完一批对局。
 /// @param config 批次配置
 /// @return 汇总与逐局记录
@@ -143,22 +160,24 @@ struct MatchResult {
     if (!ai::is_valid_player_config(config.a) || !ai::is_valid_player_config(config.b)) {
         throw std::invalid_argument("AI 搜索/评估组合非法");
     }
-    if (config.layouts.empty()) {
-        throw std::invalid_argument("至少需要一个布阵");
+    if (config.layouts_a.empty() || config.layouts_b.empty()) {
+        throw std::invalid_argument("双方各需要至少一个布阵");
     }
     if (config.paired && config.games % 2 != 0) {
         throw std::invalid_argument("配对模式要求对局数为偶数");
     }
-    for (std::size_t i = 0; i < config.layouts.size(); ++i) {
-        if (!is_valid_layout(config.layouts[i])) {
-            throw std::invalid_argument("布阵 " + std::to_string(i) + " 不是 1~6 的排列");
+    for (const Layouts* layouts : {&config.layouts_a, &config.layouts_b}) {
+        for (std::size_t i = 0; i < layouts->size(); ++i) {
+            if (!is_valid_layout((*layouts)[i])) {
+                throw std::invalid_argument("布阵 " + std::to_string(i) + " 不是 1~6 的排列");
+            }
         }
     }
 
     MatchResult result;
     result.games.reserve(static_cast<std::size_t>(config.games));
 
-    // Once 用于复现“整批一条随机流”的基准口径；PerGame 让每组从同一种子重新开始。
+    // Once 用于复现“整批一条随机流”的基准口径；PerGame 让每一局都从同一种子重新开始。
     if (config.seed_policy == SeedPolicy::Once) {
         ai::set_random_seed(config.ai_seed);
     }
@@ -173,21 +192,23 @@ struct MatchResult {
             ai::set_random_seed(ai_seed);
         }
 
-        const std::size_t layout_index = static_cast<std::size_t>(group) % config.layouts.size();
-        const Layout& layout = config.layouts[layout_index];
+        const auto [layout_a, layout_a_index] = pick_layout(config.layouts_a, group);
+        const auto [layout_b, layout_b_index] = pick_layout(config.layouts_b, group);
         const core::Side a_side = (index % 2 == 0) ? core::Side::Red : core::Side::Blue;
         const core::Side b_side = (a_side == core::Side::Red) ? core::Side::Blue : core::Side::Red;
 
         // 复用 core::Game 的门面：布阵、掷骰、走子结算与阶段校验都走同一份实现。
         core::Game game(dice_seed);
         game.prepare_new_game(core::Side::Red);
-        game.submit_layout(core::Side::Red, layout);
-        game.submit_layout(core::Side::Blue, layout);
+        game.submit_layout(a_side, layout_a);
+        game.submit_layout(b_side, layout_b);
 
         int plies = 0;
         bool aborted = false;
         bool hit_ply_limit = false;
         std::string error;
+        std::vector<double> move_ms;
+        move_ms.reserve(static_cast<std::size_t>(config.max_plies));
         while (plies < config.max_plies) {
             const core::GameState& state = game.get_state();
             if (state.phase == core::Phase::GameOver) {
@@ -226,7 +247,13 @@ struct MatchResult {
                 const core::GameState& thinking = game.get_state();
                 const ai::PlayerConfig& spec =
                     (thinking.current_side == a_side) ? config.a : config.b;
+                // 只计 AI 决策本身：掷骰、枚举与落子都不该算进思考预算。
+                const auto thinking_start = std::chrono::steady_clock::now();
                 const core::Move move = ai::decide_move(thinking, spec);
+                const auto thinking_end = std::chrono::steady_clock::now();
+                const std::chrono::duration<double, std::milli> elapsed =
+                    thinking_end - thinking_start;
+                move_ms.push_back(elapsed.count());
                 game.make_move(move.from, move.to);
                 ++plies;
             } catch (const std::exception& exception) {
@@ -245,13 +272,15 @@ struct MatchResult {
         record.group = group;
         record.ai_seed = (config.seed_policy == SeedPolicy::Once) ? config.ai_seed : ai_seed;
         record.dice_seed = dice_seed;
-        record.layout_index = layout_index;
+        record.layout_a_index = layout_a_index;
+        record.layout_b_index = layout_b_index;
         record.a_side = a_side;
         record.winner = final_state.winner;
         record.plies = plies;
         record.aborted = aborted;
         record.hit_ply_limit = hit_ply_limit;
         record.error = std::move(error);
+        record.move_ms = std::move(move_ms);
 
         result.total_plies += plies;
         if (aborted) {

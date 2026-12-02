@@ -9,12 +9,14 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <exception>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,9 +29,9 @@
 
 namespace {
 
-/// 单步延迟与对随机基线使用的固定搜索深度；刻意不跟随默认档（默认 5）。
+/// 单步延迟与对随机基线使用的默认搜索深度；刻意不跟随默认档（默认 5）。
 constexpr int kSearchDepth = 4;
-/// 每种局面的重复次数；p95 在 20 个样本里只等于次大值，仅作粗略参考。
+/// 每种局面的默认重复次数；p95 在 20 个样本里只等于次大值，加大重复次数才能看清尾巴。
 constexpr int kLatencyRepeats = 20;
 /// 自对弈总局数；红蓝各一半，降低先手偏差。
 constexpr int kGameCount = 40;
@@ -37,6 +39,11 @@ constexpr int kGameCount = 40;
 constexpr int kMaxPlies = 160;
 /// 固定随机种子，保证同一次构建下可复现。
 constexpr unsigned int kRandomSeed = 0x5EED2026u;
+
+/// 延迟重复次数的下限：少于这个数 p95 与 max 几乎等价，没有参考价值。
+constexpr int kMinRepeats = 5;
+/// 搜索深度上限，与 `--param-a depth` 的表驱动范围保持一致。
+constexpr int kMaxDepth = 10;
 
 /// 在棋盘上放置一枚棋子；这里只摆坐标，局面合法性由 main 统一校验。
 void put_piece(core::GameState& state, std::size_t x, std::size_t y, core::Side side, int id) {
@@ -124,17 +131,87 @@ double percentile(const std::vector<double>& sorted, double fraction) {
     return sorted[index];
 }
 
-/// 测量一个局面的单步搜索延迟，并立即打印统计结果。
-LatencyStats measure_latency(const core::GameState& state, std::string_view name) {
-    ai::PlayerConfig config;
-    config.expectiminimax.max_depth = kSearchDepth;
+/// 命令行选项；默认值就是基准口径（depth 4、20 次重复），不改动默认行为。
+struct Options {
+    int depth = kSearchDepth;       ///< 搜索深度
+    int repeats = kLatencyRepeats;  ///< 每个局面的重复次数
+    bool help = false;              ///< 显示帮助
+};
 
+/// 解析十进制整数。
+[[nodiscard]] bool parse_int(std::string_view text, int& value) {
+    int parsed = 0;
+    const auto result = std::from_chars(text.data(), text.data() + text.size(), parsed);
+    if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) {
+        return false;
+    }
+    value = parsed;
+    return true;
+}
+
+/// 打印命令行说明。
+void print_usage(std::ostream& out) {
+    out << "用法: einstein_benchmark [选项]\n"
+        << "\n"
+        << "  --depth <1-" << kMaxDepth << ">     每个局面使用的搜索深度（默认 " << kSearchDepth
+        << "）\n"
+        << "  --repeats <整数>      每个局面的重复次数，至少 " << kMinRepeats << "（默认 "
+        << kLatencyRepeats << "）\n"
+        << "  --help                显示本说明\n"
+        << "\n"
+        << "输出四个局面的单步延迟与一拍自对弈；时间只在同一台机器、同样并行度下可比。\n";
+}
+
+/// 解析命令行；失败时把原因写入 error 并返回空。
+[[nodiscard]] std::optional<Options> parse_options(int argc, char** argv, std::string& error) {
+    Options options;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        if (arg == "--help" || arg == "-h") {
+            options.help = true;
+            return options;
+        }
+        if (arg == "--depth") {
+            if (i + 1 >= argc) {
+                error = "--depth 缺少值";
+                return std::nullopt;
+            }
+            int value = 0;
+            if (!parse_int(argv[++i], value) || value < 1 || value > kMaxDepth) {
+                error = "--depth 必须在 1 到 " + std::to_string(kMaxDepth) + " 之间";
+                return std::nullopt;
+            }
+            options.depth = value;
+            continue;
+        }
+        if (arg == "--repeats") {
+            if (i + 1 >= argc) {
+                error = "--repeats 缺少值";
+                return std::nullopt;
+            }
+            int value = 0;
+            if (!parse_int(argv[++i], value) || value < kMinRepeats) {
+                error = "--repeats 不能小于 " + std::to_string(kMinRepeats);
+                return std::nullopt;
+            }
+            options.repeats = value;
+            continue;
+        }
+        error = "未知参数: " + std::string(arg);
+        return std::nullopt;
+    }
+    return options;
+}
+
+/// 测量一个局面的单步搜索延迟，并立即打印统计结果。
+LatencyStats measure_latency(const core::GameState& state, std::string_view name,
+                             const ai::PlayerConfig& config, int repeats) {
     // 先跑一次，排除首次分配/缓存冷启动对样本的干扰。
     [[maybe_unused]] const core::Move warmup = ai::decide_move(state, config);
 
     std::vector<double> samples;
-    samples.reserve(kLatencyRepeats);
-    for (int i = 0; i < kLatencyRepeats; ++i) {
+    samples.reserve(static_cast<std::size_t>(repeats));
+    for (int i = 0; i < repeats; ++i) {
         const auto start = std::chrono::steady_clock::now();
         [[maybe_unused]] const core::Move move = ai::decide_move(state, config);
         const auto end = std::chrono::steady_clock::now();
@@ -157,15 +234,16 @@ LatencyStats measure_latency(const core::GameState& state, std::string_view name
 }
 
 /// 期望搜索档与随机档的配对赛；红蓝各一半，骰子序列固定，AI 随机流从批次开始连续推进。
-benchmark::MatchResult run_self_play() {
+benchmark::MatchResult run_self_play(int depth) {
     benchmark::MatchConfig config;
     config.a = ai::PlayerConfig{ai::SearchKind::Expectiminimax, ai::EvalKind::Race, {}, {}, {}};
-    config.a.expectiminimax.max_depth = kSearchDepth;
+    config.a.expectiminimax.max_depth = depth;
     config.b = ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Race, {}, {}, {}};
     config.games = kGameCount;
     config.ai_seed = kRandomSeed;
     config.dice_seed = 0xD1CE0000u;
-    config.layouts = {benchmark::Layout{1, 2, 3, 4, 5, 6}};
+    config.layouts_a = {benchmark::Layout{1, 2, 3, 4, 5, 6}};
+    config.layouts_b = {benchmark::Layout{1, 2, 3, 4, 5, 6}};
     config.max_plies = kMaxPlies;
     config.paired = false;
     config.seed_policy = benchmark::SeedPolicy::Once;
@@ -174,7 +252,19 @@ benchmark::MatchResult run_self_play() {
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    std::string error;
+    const auto parsed = parse_options(argc, argv, error);
+    if (!parsed.has_value()) {
+        std::cerr << "参数错误: " << error << "\n";
+        print_usage(std::cerr);
+        return 2;
+    }
+    if (parsed->help) {
+        print_usage(std::cout);
+        return 0;
+    }
+
     try {
         const core::GameState opening = make_opening_state();
         const core::GameState fallback = make_fallback_state();
@@ -185,15 +275,19 @@ int main() {
         core::require_valid_state(midgame);
         core::require_valid_state(endgame);
 
-        std::cout << "AI 基准: depth=" << kSearchDepth << ", repeats=" << kLatencyRepeats << "\n";
-        measure_latency(opening, "opening");
-        measure_latency(fallback, "fallback");
-        measure_latency(midgame, "midgame");
-        measure_latency(endgame, "endgame");
+        ai::PlayerConfig config;
+        config.search = ai::SearchKind::Expectiminimax;
+        config.expectiminimax.max_depth = parsed->depth;
+
+        std::cout << "AI 基准: depth=" << parsed->depth << ", repeats=" << parsed->repeats << "\n";
+        measure_latency(opening, "opening", config, parsed->repeats);
+        measure_latency(fallback, "fallback", config, parsed->repeats);
+        measure_latency(midgame, "midgame", config, parsed->repeats);
+        measure_latency(endgame, "endgame", config, parsed->repeats);
 
         std::cout << "\n自我对弈: 期望搜索对随机, games=" << kGameCount
                   << ", max_plies=" << kMaxPlies << "\n";
-        const benchmark::MatchResult stats = run_self_play();
+        const benchmark::MatchResult stats = run_self_play(parsed->depth);
         const int finished = stats.a_wins + stats.b_wins + stats.draws;
         const double win_rate = finished == 0 ? 0.0
                                               : 100.0 * static_cast<double>(stats.a_wins) /
@@ -206,8 +300,8 @@ int main() {
                   << " errors=" << stats.errors << " win_rate=" << win_rate
                   << "% avg_plies=" << average_plies << " total_ms=" << stats.elapsed_ms << "\n";
         return stats.errors == 0 ? 0 : 1;
-    } catch (const std::exception& error) {
-        std::cerr << "基准测试失败: " << error.what() << "\n";
+    } catch (const std::exception& exception) {
+        std::cerr << "基准测试失败: " << exception.what() << "\n";
         return 1;
     }
 }

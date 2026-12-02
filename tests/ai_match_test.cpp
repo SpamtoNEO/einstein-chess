@@ -1,5 +1,5 @@
 /// @file tests/ai_match_test.cpp
-/// @brief 棋力匹配执行器的配对、复现与参数校验。
+/// @brief 棋力匹配执行器的配对、复现、布阵绑定与参数校验。
 ///
 /// 这里只验证执行器契约，不评价两方棋力；棋力比较由 einstein_match 输出。
 
@@ -24,7 +24,8 @@ benchmark::MatchConfig make_config() {
     config.games = 4;
     config.ai_seed = 123;
     config.dice_seed = 456;
-    config.layouts = {benchmark::Layout{1, 2, 3, 4, 5, 6}, benchmark::Layout{6, 5, 4, 3, 2, 1}};
+    config.layouts_a = {benchmark::Layout{1, 2, 3, 4, 5, 6}, benchmark::Layout{6, 5, 4, 3, 2, 1}};
+    config.layouts_b = {benchmark::Layout{1, 2, 3, 4, 5, 6}, benchmark::Layout{6, 5, 4, 3, 2, 1}};
     config.max_plies = 160;
     config.paired = true;
     config.seed_policy = benchmark::SeedPolicy::PerGame;
@@ -56,10 +57,11 @@ int main() {
     expect(first.games[2].group == 1 && first.games[3].group == 1, "后两局属于同一配对组");
     expect(first.games[0].dice_seed == first.games[1].dice_seed, "同组共用骰子种子");
     expect(first.games[0].ai_seed == first.games[1].ai_seed, "同组共用 AI 种子");
-    expect(first.games[0].layout_index == first.games[1].layout_index, "同组共用布阵");
+    expect(first.games[0].layout_a_index == first.games[1].layout_a_index, "同组共用 A 方布阵");
+    expect(first.games[0].layout_b_index == first.games[1].layout_b_index, "同组共用 B 方布阵");
     expect(first.games[0].a_side == core::Side::Red, "偶数局 A 方执红");
     expect(first.games[1].a_side == core::Side::Blue, "奇数局 A 方执蓝");
-    expect(first.games[2].layout_index == 1 && first.games[3].layout_index == 1,
+    expect(first.games[2].layout_a_index == 1 && first.games[3].layout_a_index == 1,
            "第二组轮换到第二个布阵");
     expect(first.games[0].ai_seed == config.ai_seed, "第一组使用基准种子");
     expect(first.games[2].ai_seed == config.ai_seed + 1, "第二组种子递增");
@@ -75,7 +77,27 @@ int main() {
         expect(first.games[i].aborted == second.games[i].aborted, "同配置重跑中断标记一致");
     }
 
-    // 3. Once 只播种一次，逐局记录都指向同一个基准种子。
+    // 3. 逐手耗时：每走一手记一条，且都是非负数。
+    for (const benchmark::GameRecord& game : first.games) {
+        expect(game.move_ms.size() == static_cast<std::size_t>(game.plies), "逐手耗时条数等于手数");
+        for (const double ms : game.move_ms) {
+            expect(ms >= 0.0, "逐手耗时非负");
+        }
+    }
+
+    // 4. 布阵按玩家绑定：A、B 使用不同集合时，各自只轮换自己的集合。
+    benchmark::MatchConfig bound = make_config();
+    bound.layouts_a = {benchmark::Layout{1, 2, 3, 4, 5, 6}, benchmark::Layout{6, 5, 4, 3, 2, 1}};
+    bound.layouts_b = {benchmark::Layout{2, 1, 4, 3, 6, 5}};
+    const benchmark::MatchResult bound_result = benchmark::run_match(bound);
+    expect(bound_result.errors == 0, "不同布阵集合不产生异常");
+    for (const benchmark::GameRecord& game : bound_result.games) {
+        expect(game.layout_b_index == 0, "B 方只有一个布阵，始终用它");
+    }
+    expect(bound_result.games[0].layout_a_index == 0 && bound_result.games[2].layout_a_index == 1,
+           "A 方布阵按组独立轮换");
+
+    // 5. Once 只播种一次，逐局记录都指向同一个基准种子。
     benchmark::MatchConfig once = make_config();
     once.seed_policy = benchmark::SeedPolicy::Once;
     const benchmark::MatchResult once_result = benchmark::run_match(once);
@@ -84,7 +106,7 @@ int main() {
         expect(game.ai_seed == once.ai_seed, "整批播种的逐局记录使用基准种子");
     }
 
-    // 4. 非法配置在开赛前拒绝，而不是跑出半批结果。
+    // 6. 非法配置在开赛前拒绝，而不是跑出半批结果。
     benchmark::MatchConfig bad = config;
     bad.games = 3;
     expect_invalid(bad, "配对模式拒绝奇数局数");
@@ -98,11 +120,15 @@ int main() {
     expect_invalid(bad, "拒绝零手数上限");
 
     bad = config;
-    bad.layouts.clear();
-    expect_invalid(bad, "拒绝空布阵集合");
+    bad.layouts_a.clear();
+    expect_invalid(bad, "拒绝空的 A 方布阵");
 
     bad = config;
-    bad.layouts = {benchmark::Layout{1, 1, 2, 3, 4, 5}};
+    bad.layouts_b.clear();
+    expect_invalid(bad, "拒绝空的 B 方布阵");
+
+    bad = config;
+    bad.layouts_a = {benchmark::Layout{1, 1, 2, 3, 4, 5}};
     expect_invalid(bad, "拒绝重复编号的布阵");
 
     bad = config;
