@@ -67,10 +67,17 @@ inline constexpr std::array kLevelPresets = {
 };
 
 /// @brief Botzone 等无人值守调用使用的强默认配置。
-/// @note 档位预设服务 GUI；Botzone 受 1 秒硬限制，使用 depth 4（p95 约 30 ms）。
-///       depth 5 的 p95 约 1.4 s，不能用于无人值守对局。
-inline constexpr PlayerConfig kBotzoneConfig{
-    SearchKind::Expectiminimax, EvalKind::Race, SearchConfig{4}, MctsConfig{}, {}, GraphConfig{}};
+/// @note 用节点预算做迭代加深：每步最多 500k 节点，实测单步 p99 约 260 ms，远低于 1 秒硬限制；
+///       节点计数与机器无关，同一局面永远给出同一着法。`max_depth` 8 只是保险，
+///       `min_depth` 4 保证预算被意外耗尽时仍有一手完整的浅层着法。
+/// @note 2026-12 的 2000 局配对：500k 预算对固定 depth4 得 51.90%（95% CI 49.71%~54.08%），
+///       点估计为正、区间跨 50；对固定 depth5 为 51.50%。没有更差，且对强敌能用满时间。
+inline constexpr PlayerConfig kBotzoneConfig{SearchKind::Expectiminimax,
+                                             EvalKind::Race,
+                                             SearchConfig{8, 4, 500000, 0},
+                                             MctsConfig{},
+                                             {},
+                                             GraphConfig{}};
 
 /// @brief 未显式指定档位时使用的 AI。
 /// @note 默认档取当前匹配赛最强的一档；切换需附 200 局以上配对结果，不能按算法新旧决定。
