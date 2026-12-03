@@ -1,8 +1,10 @@
 /// @file tests/dice_widget_test.cpp
 /// @brief 骰子控件回归：合法点数画点，非法点数画错误标记。
 ///
-/// 直接渲染到 QImage 后统计深红色像素，不依赖系统字体或截图比对。“没有骰子”
-/// 允许整帧空白；0 与 7 这类非法值必须画出可见的错误标记，不能退化成空白骰面。
+/// 直接渲染到 QImage 后统计深灰色像素，不依赖系统字体或截图比对。
+/// 骰面是浅色、描边是中灰，只有骰点和非法点数的问号用这种深灰，因此像素统计
+/// 恰好能把“画了点/问号”与“只有骰身”区分开。“没有骰子”只画虚线占位框，
+/// 不该出现深灰像素；0 与 7 这类非法值必须画出可见标记，不能退化成空骰面。
 
 #include "components/dice_widget.h"
 
@@ -30,14 +32,17 @@ QImage render_dice(std::optional<int> value) {
     return image;
 }
 
-/// @brief 统计接近骰点深红色（#c0392b）的像素数，抗锯齿边缘也算在内。
-int count_red_pixels(const QImage& image) {
+/// @brief 统计接近骰点深灰（#151B24）的像素数，只数实心核心，抗锯齿边缘不算。
+///
+/// 骰身描边是中灰（#2B3547，红通道约 43），在“红通道 < 35”这一条上被排除，
+/// 所以这个统计只覆盖骰点和非法点数的问号。
+int count_dark_pixels(const QImage& image) {
     int count = 0;
     for (int y = 0; y < image.height(); ++y) {
         for (int x = 0; x < image.width(); ++x) {
             const QColor color = image.pixelColor(x, y);
-            if (color.alpha() > 0 && color.red() > 150 && color.green() < 120 &&
-                color.blue() < 120 && color.red() > color.green() + 60) {
+            if (color.alpha() > 200 && color.red() < 35 && color.green() < 45 &&
+                color.blue() < 60) {
                 ++count;
             }
         }
@@ -50,15 +55,15 @@ int count_red_pixels(const QImage& image) {
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
 
-    // 没有点数时允许整帧空白，这是“本回合还没掷骰”的正常状态。
-    expect(count_red_pixels(render_dice(std::nullopt)) == 0, "没有骰子时不画红色标记");
+    // 没有点数时只画虚线占位框，不能出现骰点。
+    expect(count_dark_pixels(render_dice(std::nullopt)) == 0, "没有骰子时不画骰点");
 
     // 合法点数必须有可见骰点。
-    expect(count_red_pixels(render_dice(3)) > 0, "合法点数画出骰点");
+    expect(count_dark_pixels(render_dice(3)) > 0, "合法点数画出骰点");
 
     // 非法点数必须留下可见标记，否则和“没有骰子”难以区分。
-    expect(count_red_pixels(render_dice(0)) > 0, "非法点数 0 画出错误标记");
-    expect(count_red_pixels(render_dice(7)) > 0, "非法点数 7 画出错误标记");
+    expect(count_dark_pixels(render_dice(0)) > 0, "非法点数 0 画出错误标记");
+    expect(count_dark_pixels(render_dice(7)) > 0, "非法点数 7 画出错误标记");
 
     return test_support::finish();
 }

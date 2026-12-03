@@ -9,11 +9,13 @@
 #include "board_widget.h"
 
 #include <QFont>
+#include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
-#include <QRadialGradient>
 #include <algorithm>
 #include <cstddef>
+
+#include "theme.h"
 
 namespace gui {
 
@@ -91,42 +93,55 @@ void BoardWidget::paintEvent(QPaintEvent*) {
     const int offset_x = geometry.offset_x;
     const int offset_y = geometry.offset_y;
 
-    // 第一层：每个格子按 (row + col) 的奇偶交替填色，得到经典棋盘纹；
+    // 第一层：棋盘格。深浅两色只差一档明度，棋盘纹既不抢眼又足以分辨格子。
     // 这里的 row/col 就是 Pos.x / Pos.y，屏幕位置按 (列→横、行→纵) 摆放。
     for (int row = 0; row < kSide; ++row) {
         for (int col = 0; col < kSide; ++col) {
-            QColor cell_color = ((row + col) % 2 == 0) ? QColor("#ecf0f1") : QColor("#bdc3c7");
+            const QColor cell_color = ((row + col) % 2 == 0) ? theme::color(theme::kCellLight)
+                                                             : theme::color(theme::kCellDark);
             painter.fillRect(offset_x + col * cell_size, offset_y + row * cell_size, cell_size,
                              cell_size, cell_color);
         }
     }
 
-    // 区域填充不描边，只靠 alpha=50 的半透明色叠在格子之上。
-    painter.setPen(Qt::NoPen);
+    // 第二层：红/蓝初始区。先把区域格子拼成一条路径再 simplified()，
+    // 得到的是“并集的外轮廓”——相邻格共享的边被合并掉，既不会重复叠色，
+    // 也不会在区域内部画出多余的描边。格子表来自 core::Board，顺序变了这里自动跟随。
+    auto draw_zone = [&](const auto& cells, QRgb rgb) {
+        QPainterPath path;
+        for (const core::Pos& cell : cells) {
+            path.addRect(cell_rect(geometry, cell));
+        }
+        const QPainterPath outline = path.simplified();
 
-    // 第二层：红/蓝初始区。整片区域装进一个 QPainterPath，只调用一次 fillPath：
-    // 相邻格共享的边在路径内部互相抵消，覆盖率按并集算，不会出现两次 alpha 叠加的接缝。
-    // 格子表来自 core::Board，表的顺序变了这里自动跟随。
-    QPainterPath red_region;
-    for (const core::Pos& cell : core::Board::kRedStartPositions) {
-        red_region.addRect(cell_rect(geometry, cell));
-    }
-    painter.fillPath(red_region, QColor(231, 76, 60, 50));
+        QColor fill = theme::color(rgb);
+        fill.setAlpha(32);
+        painter.fillPath(outline, fill);
 
-    QPainterPath blue_region;
-    for (const core::Pos& cell : core::Board::kBlueStartPositions) {
-        blue_region.addRect(cell_rect(geometry, cell));
-    }
-    painter.fillPath(blue_region, QColor(52, 152, 219, 50));
+        QColor stroke = theme::color(rgb);
+        stroke.setAlpha(90);
+        painter.setPen(QPen(stroke, 1));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPath(outline);
+    };
+    draw_zone(core::Board::kRedStartPositions, theme::kRed);
+    draw_zone(core::Board::kBlueStartPositions, theme::kBlue);
 
-    // 第三层：6 横 + 6 纵的网格线（i 取 0~5，四条边也算在内），灰线 1 像素。
-    painter.setPen(QPen(QColor("#95a5a6"), 1));
+    // 第三层：6 横 + 6 纵的网格线（i 取 0~5，四条边也算在内）。
+    // 网格与棋盘外框都关掉抗锯齿：线宽只有 1 像素，开抗锯齿会糊成两条浅灰。
+    painter.setRenderHint(QPainter::Antialiasing, false);
+    painter.setPen(QPen(theme::color(theme::kGridLine), 1));
     for (int i = 0; i <= kSide; ++i) {
         painter.drawLine(offset_x, offset_y + i * cell_size, offset_x + board_size,
                          offset_y + i * cell_size);
         painter.drawLine(offset_x + i * cell_size, offset_y, offset_x + i * cell_size,
                          offset_y + board_size);
     }
+    // 棋盘外框：把棋盘从页面底色里“抬”出来，边界才清楚。
+    painter.setPen(QPen(theme::color(theme::kLine), 1));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRect(offset_x, offset_y, board_size - 1, board_size - 1);
+    painter.setRenderHint(QPainter::Antialiasing, true);
 
     // 第四层：棋子。按行、列顺序遍历，棋子彼此不重叠，所以绘制顺序不影响遮挡关系。
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
@@ -141,71 +156,74 @@ void BoardWidget::paintEvent(QPaintEvent*) {
             const QRect piece_rect = piece_rect_at(offset_x, offset_y, cell_size,
                                                    static_cast<int>(x), static_cast<int>(y));
 
-            // 投影：向右下偏移 3 像素的半透明黑圆，先画，大部分随后被实体圆盖住。
+            // 投影：向下偏移一点点，先画，随后被实体圆盖住大半，只剩一道浅影。
             painter.setPen(Qt::NoPen);
-            painter.setBrush(QColor(0, 0, 0, 60));
-            painter.drawEllipse(piece_rect.translated(3, 3));
+            painter.setBrush(QColor(0, 0, 0, 90));
+            painter.drawEllipse(piece_rect.translated(0, std::max(2, cell_size / 36)));
 
-            // 径向渐变：圆心刻意偏左上 1/4 格，让亮部落在左上、暗部沉到右下，形成球面受光感。
-            // 红蓝各用一组同色系深浅值，阵营差异一眼可辨。
-            QRadialGradient gradient(
-                piece_rect.center() - QPoint(piece_rect.width() / 4, piece_rect.height() / 4),
-                piece_rect.width());
-            if (piece.side == core::Side::Red) {
-                gradient.setColorAt(0.0, QColor("#ff7675"));
-                gradient.setColorAt(1.0, QColor("#c0392b"));
-            } else {
-                gradient.setColorAt(0.0, QColor("#74b9ff"));
-                gradient.setColorAt(1.0, QColor("#2980b9"));
-            }
+            // 棋子本体：上亮下暗的竖向渐变，再压一圈同色系深色描边。
+            // 比径向高光更像一枚扁平棋片，缩放到任意格子尺寸都不会失真。
+            const bool is_red = piece.side == core::Side::Red;
+            QLinearGradient gradient(piece_rect.topLeft(), piece_rect.bottomLeft());
+            gradient.setColorAt(0.0, theme::color(is_red ? theme::kRedLight : theme::kBlueLight));
+            gradient.setColorAt(1.0, theme::color(is_red ? theme::kRed : theme::kBlue));
             painter.setBrush(gradient);
-            painter.drawEllipse(piece_rect);
-
-            // 高光：偏左上 1/5 处、半径 1/6 格的白色半透明小圆，与渐变亮部叠加成反光点。
-            painter.setBrush(QColor(255, 255, 255, 100));
-            painter.drawEllipse(
-                piece_rect.center() - QPoint(piece_rect.width() / 5, piece_rect.height() / 5),
-                piece_rect.width() / 6, piece_rect.height() / 6);
+            painter.setPen(QPen(theme::color(is_red ? theme::kRedDark : theme::kBlueDark), 1.5));
+            painter.drawEllipse(piece_rect.adjusted(1, 1, -1, -1));
 
             // 编号：白色加粗，字号取 1/3 格宽，在棋子矩形内居中。
-            painter.setPen(Qt::white);
+            // 先画一层淡淡的暗色作为阴影，编号压在上亮渐变上也不会糊。
             QFont font = painter.font();
-            font.setPixelSize(cell_size / 3);
+            font.setPixelSize(std::max(10, cell_size / 3));
             font.setBold(true);
             painter.setFont(font);
+            painter.setPen(QColor(0, 0, 0, 110));
+            painter.drawText(piece_rect.translated(0, 1), Qt::AlignCenter,
+                             QString::number(piece.id));
+            painter.setPen(Qt::white);
             painter.drawText(piece_rect, Qt::AlignCenter, QString::number(piece.id));
         }
     }
 
-    // 第五层：高亮圈。矩形与棋子共用 piece_rect_at，只在这里按圈的类型做外扩。
+    // 第五层：高亮。矩形与棋子共用 piece_rect_at，只在这里按类型做外扩。
     auto rect_for = [&](core::Pos pos) {
         return piece_rect_at(offset_x, offset_y, cell_size, static_cast<int>(pos.x),
                              static_cast<int>(pos.y));
     };
 
-    // 无填充画刷让圈内保持透明；绿色虚线、线宽 3 表示本回合可选中的己方棋子。
+    const QColor accent = theme::color(theme::kAccent);
+
+    // 可动棋子：琥珀色虚线整圈，表示“这枚现在可以被选中”。
     painter.setBrush(Qt::NoBrush);
-    painter.setPen(QPen(QColor("#2ecc71"), 3, Qt::DashLine));
+    painter.setPen(QPen(accent, 2, Qt::DashLine));
     for (const auto& pos : selectable_pieces_) {
-        // 外扩 4 像素，圈住棋子外缘而不压到棋子本体。
-        QRect rect = rect_for(pos).adjusted(-4, -4, 4, 4);
-        painter.drawEllipse(rect);
+        // 外扩 3 像素，圈住棋子外缘而不压到棋子本体。
+        painter.drawEllipse(rect_for(pos).adjusted(-3, -3, 3, 3));
     }
 
-    // 可达落点沿用上面那支绿虚线画笔（此处没有再 setPen），所以两者样式天然一致。
-    // 注意：若把上面的 setPen 连同 selectable_pieces_ 循环一起删掉，这里的圈会沿用画
-    //       棋子编号时的白色实线画笔，与可动圈样式不一致。
+    // 可达落点分两种画法：空格画一个小实心点，有子的格子画实线圈（表示吃子）。
+    // 点比圈轻，玩家一眼就能分辨“走”和“吃”。
     for (const auto& target : reachable_targets_) {
-        QRect rect = rect_for(target).adjusted(-4, -4, 4, 4);
-        painter.drawEllipse(rect);
+        const QRect target_rect = rect_for(target);
+        if (current_state_.board.at(target).side != core::Side::None) {
+            painter.setPen(QPen(accent, 2));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawEllipse(target_rect.adjusted(-3, -3, 3, 3));
+        } else {
+            painter.setPen(Qt::NoPen);
+            QColor dot = accent;
+            dot.setAlpha(170);
+            painter.setBrush(dot);
+            const int radius = std::max(3, cell_size / 10);
+            painter.drawEllipse(target_rect.center(), radius, radius);
+        }
     }
 
-    // 已选中：金色实线、线宽 4、只外扩 2 像素，比可达圈更内收；
-    // 同一格既是选中又是可落时，靠「实线 + 金色」与虚线圈区分开。画在最后，层级最高。
+    // 已选中：琥珀实线粗圈，画在最后，层级最高。
     if (selected_pos_) {
-        painter.setPen(QPen(QColor("#f1c40f"), 4));
-        QRect rect = rect_for(*selected_pos_).adjusted(-2, -2, 2, 2);
-        painter.drawEllipse(rect);
+        painter.setPen(QPen(accent, 3));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawEllipse(rect_for(*selected_pos_).adjusted(-2, -2, 2, 2));
     }
 }
 

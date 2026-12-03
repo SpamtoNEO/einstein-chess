@@ -13,6 +13,8 @@
 #include <algorithm>
 #include <optional>
 
+#include "theme.h"
+
 namespace gui {
 
 DiceWidget::DiceWidget(QWidget* parent) : QWidget(parent) {
@@ -31,32 +33,47 @@ void DiceWidget::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
 
-    // 没有点数就整帧不画，控件退化为一块空白，视觉上等价于「本回合还没掷骰」。
+    // 短边减 20 像素后按差值居中，保证圆角与投影不会顶到控件边框。
+    const int size = std::min(width(), height()) - 20;
+    if (size <= 0) {
+        return;
+    }
+    const QRect dice_rect((width() - size) / 2, (height() - size) / 2, size, size);
+    const int radius = size / 6;
+
+    // 没有点数时画一个虚线占位框：右侧面板不会出现一块莫名其妙的空白，
+    // 玩家也能看出“这里是一颗还没掷的骰子”，而不是控件坏了。
+    // 只描边不填充，面板底色直接透出来，不会读成一颗“已经掷出的骰子”。
     if (!current_dice_.has_value()) {
+        painter.setPen(QPen(QColor(255, 255, 255, 46), 2, Qt::DashLine));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(dice_rect, radius, radius);
+
+        QFont placeholder_font = painter.font();
+        placeholder_font.setPixelSize(size / 3);
+        placeholder_font.setBold(true);
+        painter.setFont(placeholder_font);
+        painter.setPen(theme::color(theme::kTextLow));
+        painter.drawText(dice_rect, Qt::AlignCenter, QStringLiteral("?"));
         return;
     }
 
     int dice_val = *current_dice_;
-    // 短边减 20 像素后按差值居中，保证圆角与投影不会顶到控件边框。
-    int size = std::min(width(), height()) - 20;
-    int x = (width() - size) / 2;
-    int y = (height() - size) / 2;
 
-    QRect dice_rect(x, y, size, size);
-
-    // 先画右下偏移 3 像素的半透明黑影，再让骰身把它盖住，得到「浮起」的立体感。
+    // 先画向下偏移 3 像素的半透明黑影，再让骰身把它盖住，得到「浮起」的立体感。
     painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(0, 0, 0, 50));
-    painter.drawRoundedRect(dice_rect.translated(3, 3), size / 5, size / 5);
+    painter.setBrush(QColor(0, 0, 0, 70));
+    painter.drawRoundedRect(dice_rect.translated(0, 3), radius, radius);
 
-    // 圆角半径取 size/5，与阴影保持一致；白色骰身配灰色描边。
-    painter.setPen(QPen(QColor("#95a5a6"), 2));
-    painter.setBrush(Qt::white);
-    painter.drawRoundedRect(dice_rect, size / 5, size / 5);
+    // 浅色骰身配深色描边；骰点用近黑的深蓝灰而不是红色，
+    // 避免“红点”被误读成红方阵营。
+    painter.setPen(QPen(theme::color(theme::kLine), 2));
+    painter.setBrush(QColor("#E9EEF6"));
+    painter.drawRoundedRect(dice_rect, radius, radius);
 
-    // 画点之前改用无边框画刷，否则每个点都会带一圈灰边。
+    // 画点之前改用无边框画刷，否则每个点都会带一圈描边。
     painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor("#c0392b"));
+    painter.setBrush(theme::color(theme::kBg1));
 
     // 点阵几何：r 是点的半径（size/10），offset 是点中心到骰面中心的横纵位移（size/4）。
     // 所有点数都用 (-offset, 0, +offset) 的组合表达：1 点在正中，2、3 沿主对角线，
@@ -106,8 +123,8 @@ void DiceWidget::paintEvent(QPaintEvent*) {
             draw_dot(offset, offset);
             break;
         default:
-            // 问号用与骰点相同的深红色，视觉上仍属于“骰子”而不是独立浮层。
-            painter.setPen(QColor("#c0392b"));
+            // 问号用与骰点相同的颜色，视觉上仍属于“骰子”而不是独立浮层。
+            painter.setPen(theme::color(theme::kBg1));
             QFont font = painter.font();
             font.setBold(true);
             font.setPixelSize(size / 2);
