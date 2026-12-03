@@ -33,6 +33,7 @@
 #include "core/rules.h"
 #include "core/types.h"
 #include "menu_input.h"
+#include "parse/args.h"
 #include "parse/integer.h"
 #include "storage/save_manager.h"
 
@@ -330,39 +331,58 @@ int main(int argc, char* argv[]) {
     // --db <path>：显式指定存档库；不指定时仍跟随当前工作目录。
     std::string db_path(storage::kDefaultDbPath);
     std::optional<std::uint32_t> cli_seed;
-    for (int i = 1; i < argc; ++i) {
-        const std::string_view arg = argv[i];
-        if (arg == "--seed") {
-            if (i + 1 >= argc) {
-                std::cerr << "--seed 需要一个 0.." << std::numeric_limits<unsigned int>::max()
-                          << " 的整数\n";
-                return 2;
-            }
-            const std::string_view seed_text = argv[++i];
-            const auto seed = parse::uint32(seed_text);
+    constexpr std::array<parse::OptionSpec, 2> kOptionSpecs{{
+        {"--seed", true, "<n>"},
+        {"--db", true, "<路径>"},
+    }};
+    parse::Args args(argc, argv, kOptionSpecs);
+    parse::Args::Option option;
+    while (true) {
+        const parse::Args::Status status = args.next(option);
+        if (status == parse::Args::Status::Done) {
+            break;
+        }
+        const std::string_view name = option.name;
+        if (status == parse::Args::Status::Positional) {
+            std::cerr << "多余的参数: " << option.value << "\n";
+            return 2;
+        }
+        if (status == parse::Args::Status::Unknown) {
+            std::cerr << "未知参数: " << name << "（可用: " << args.usage() << "）\n";
+            return 2;
+        }
+        if (status == parse::Args::Status::UnexpectedValue) {
+            std::cerr << "--db 与 --seed 都不接受 =值 的写法\n";
+            return 2;
+        }
+        if (status == parse::Args::Status::MissingValue && name == "--seed") {
+            std::cerr << "--seed 需要一个 0.." << std::numeric_limits<unsigned int>::max()
+                      << " 的整数\n";
+            return 2;
+        }
+        if (status == parse::Args::Status::MissingValue) {
+            std::cerr << "--db 需要一个存档文件路径\n";
+            return 2;
+        }
+        if (name == "--seed") {
+            const auto seed = parse::uint32(option.value);
             if (!seed) {
                 std::cerr << "--seed 需要一个 0.." << std::numeric_limits<unsigned int>::max()
-                          << " 的整数，收到: " << std::string(seed_text) << "\n";
+                          << " 的整数，收到: " << std::string(option.value) << "\n";
                 return 2;
             }
             cli_seed = static_cast<std::uint32_t>(*seed);
-        } else if (arg == "--db") {
-            if (i + 1 >= argc) {
-                std::cerr << "--db 需要一个存档文件路径\n";
-                return 2;
-            }
-            try {
-                db_path = argv_to_utf8(argv[++i]);
-            } catch (const std::exception& e) {
-                std::cerr << "--db 的路径无法转换为 UTF-8: " << e.what() << "\n";
-                return 2;
-            }
-            if (db_path.empty()) {
-                std::cerr << "--db 的路径不能为空\n";
-                return 2;
-            }
-        } else {
-            std::cerr << "未知参数: " << arg << "（可用: --seed <n>, --db <路径>）\n";
+            continue;
+        }
+        // 走到这里只剩 --db。
+        try {
+            db_path = argv_to_utf8(std::string(option.value));
+        } catch (const std::exception& exception) {
+            std::cerr << "--db 的路径无法转换为 UTF-8: " << exception.what() << "\n";
+            return 2;
+        }
+        if (db_path.empty()) {
+            std::cerr << "--db 的路径不能为空\n";
             return 2;
         }
     }

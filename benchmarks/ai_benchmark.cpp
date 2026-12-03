@@ -27,6 +27,7 @@
 #include "core/types.h"
 #include "core/validation.h"
 #include "match_runner.h"
+#include "parse/args.h"
 #include "parse/integer.h"
 
 namespace {
@@ -170,72 +171,91 @@ void print_usage(std::ostream& out) {
         << "输出四个局面的单步延迟与一拍自对弈；时间只在同一台机器、同样并行度下可比。\n";
 }
 
+/// 本工具接受的选项清单；`parse::Args` 用它判定未知选项并拼用法提示。
+constexpr std::array<parse::OptionSpec, 7> kOptionSpecs{{
+    {"--help", false, ""},
+    {"-h", false, ""},
+    {"--depth", true, "<n>"},
+    {"--repeats", true, "<n>"},
+    {"--min-depth", true, "<n>"},
+    {"--node-budget", true, "<n>"},
+    {"--no-self-play", false, ""},
+}};
+
 /// 解析命令行；失败时把原因写入 error 并返回空。
 [[nodiscard]] std::optional<Options> parse_options(int argc, char** argv, std::string& error) {
     Options options;
-    for (int i = 1; i < argc; ++i) {
-        const std::string_view arg = argv[i];
-        if (arg == "--help" || arg == "-h") {
+    parse::Args args(argc, argv, kOptionSpecs);
+    parse::Args::Option option;
+    while (true) {
+        const parse::Args::Status status = args.next(option);
+        if (status == parse::Args::Status::Done) {
+            break;
+        }
+        if (status == parse::Args::Status::Positional) {
+            error = "多余的参数: " + std::string(option.value);
+            return std::nullopt;
+        }
+        if (status == parse::Args::Status::Unknown) {
+            error = "未知参数: " + std::string(option.name) + "（可用: " + args.usage() + "）";
+            return std::nullopt;
+        }
+        if (status == parse::Args::Status::MissingValue) {
+            error = std::string(option.name) + " 缺少值";
+            return std::nullopt;
+        }
+        if (status == parse::Args::Status::UnexpectedValue) {
+            error = std::string(option.name) + " 不接受值";
+            return std::nullopt;
+        }
+
+        const std::string_view name = option.name;
+        const std::string_view value = option.value;
+        if (name == "--help" || name == "-h") {
             options.help = true;
             return options;
         }
-        if (arg == "--depth") {
-            if (i + 1 >= argc) {
-                error = "--depth 缺少值";
-                return std::nullopt;
-            }
-            int value = 0;
-            if (!parse_int(argv[++i], value) || value < 1 || value > kMaxDepth) {
+        if (name == "--depth") {
+            int depth = 0;
+            if (!parse_int(value, depth) || depth < 1 || depth > kMaxDepth) {
                 error = "--depth 必须在 1 到 " + std::to_string(kMaxDepth) + " 之间";
                 return std::nullopt;
             }
-            options.depth = value;
+            options.depth = depth;
             continue;
         }
-        if (arg == "--repeats") {
-            if (i + 1 >= argc) {
-                error = "--repeats 缺少值";
-                return std::nullopt;
-            }
-            int value = 0;
-            if (!parse_int(argv[++i], value) || value < kMinRepeats) {
+        if (name == "--repeats") {
+            int repeats = 0;
+            if (!parse_int(value, repeats) || repeats < kMinRepeats) {
                 error = "--repeats 不能小于 " + std::to_string(kMinRepeats);
                 return std::nullopt;
             }
-            options.repeats = value;
+            options.repeats = repeats;
             continue;
         }
-        if (arg == "--min-depth") {
-            if (i + 1 >= argc) {
-                error = "--min-depth 缺少值";
-                return std::nullopt;
-            }
-            int value = 0;
-            if (!parse_int(argv[++i], value) || value < 1 || value > kMaxDepth) {
+        if (name == "--min-depth") {
+            int depth = 0;
+            if (!parse_int(value, depth) || depth < 1 || depth > kMaxDepth) {
                 error = "--min-depth 必须在 1 到 " + std::to_string(kMaxDepth) + " 之间";
                 return std::nullopt;
             }
-            options.min_depth = value;
+            options.min_depth = depth;
             continue;
         }
-        if (arg == "--node-budget") {
-            if (i + 1 >= argc) {
-                error = "--node-budget 缺少值";
-                return std::nullopt;
-            }
-            int value = 0;
-            if (!parse_int(argv[++i], value) || value < 0) {
+        if (name == "--node-budget") {
+            int budget = 0;
+            if (!parse_int(value, budget) || budget < 0) {
                 error = "--node-budget 不能为负";
                 return std::nullopt;
             }
-            options.node_budget = value;
+            options.node_budget = budget;
             continue;
         }
-        if (arg == "--no-self-play") {
+        if (name == "--no-self-play") {
             options.no_self_play = true;
             continue;
         }
-        error = "未知参数: " + std::string(arg);
+        error = "未知参数: " + std::string(name) + "（可用: " + args.usage() + "）";
         return std::nullopt;
     }
     return options;

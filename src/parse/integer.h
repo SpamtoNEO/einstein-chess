@@ -81,4 +81,41 @@ template <std::size_t N>
     return values;
 }
 
+/// @brief 严格解析恰好 N 个用固定分隔符连写的整数，如 `1-2-3-4-5-6`。
+/// @param text 待解析的整段文本
+/// @param separator 分隔符；两侧都不允许出现空白或空段
+/// @return 恰好读满 N 个整数时返回数组，否则返回 `std::nullopt`
+/// @note 与 `integers` 分开是因为分隔符与符号冲突：`1-2-3` 若按"空格+符号"解析会变成
+///       `1`、`-2`、`-3`。本函数按分隔符切段、每段独立解析；分隔符同时充当符号时无法
+///       区分，因此它只适合非负整数（布阵文本 `1-2-3-4-5-6` 正是这种）。
+template <std::size_t N>
+[[nodiscard]] std::optional<std::array<int, N>> separated_integers(std::string_view text,
+                                                                   char separator) {
+    std::array<int, N> values{};
+    std::size_t pos = 0;
+    for (std::size_t index = 0; index < N; ++index) {
+        const std::size_t end = text.find(separator, pos);
+        const std::size_t stop = (end == std::string_view::npos) ? text.size() : end;
+        if (stop == pos) {
+            return std::nullopt;
+        }
+
+        const char* const first = text.data() + pos;
+        const char* const last = text.data() + stop;
+        const auto result = std::from_chars(first, last, values[index]);
+        if (result.ec != std::errc{} || result.ptr != last) {
+            return std::nullopt;
+        }
+        pos = (end == std::string_view::npos) ? text.size() : end + 1;
+
+        if (index + 1 == N && end != std::string_view::npos) {
+            return std::nullopt;
+        }
+        if (index + 1 < N && end == std::string_view::npos) {
+            return std::nullopt;
+        }
+    }
+    return values;
+}
+
 }  // namespace parse

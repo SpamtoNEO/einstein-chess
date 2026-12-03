@@ -69,11 +69,31 @@ void test_integers_6() {
     expect(!parse::integers<6>("1 2 3 4 5 6 7").has_value(), "integers 拒绝 7 个整数");
 }
 
+void test_separated_6() {
+    const auto normal = parse::separated_integers<6>("1-2-3-4-5-6", '-');
+    expect(normal.has_value() && (*normal)[0] == 1 && (*normal)[5] == 6,
+           "separated_integers 接受用横线分隔的 6 个整数");
+    expect(!parse::separated_integers<6>("1-2-3-4-5", '-').has_value(),
+           "separated_integers 拒绝个数不足");
+    expect(!parse::separated_integers<6>("1-2-3-4-5-6-7", '-').has_value(),
+           "separated_integers 拒绝多余段");
+    expect(!parse::separated_integers<6>("1--2-3-4-5-6", '-').has_value(),
+           "separated_integers 拒绝空段");
+    expect(!parse::separated_integers<6>("1-2-3-4-5-x", '-').has_value(),
+           "separated_integers 拒绝非整数段");
+    expect(!parse::separated_integers<6>(" 1-2-3-4-5-6", '-').has_value(),
+           "separated_integers 拒绝前导空格");
+    // 分隔符与负号同形，首段 "-1" 会被当成空段；这类语法只服务非负整数。
+    expect(!parse::separated_integers<6>("-1-2-3-4-5-6", '-').has_value(),
+           "separated_integers 不接受负号，因为分隔符与符号同形");
+}
+
 }  // namespace
 
 int main() {
     test_uint32();
     test_integers_4();
     test_integers_6();
+    test_separated_6();
     return test_support::finish();
 }

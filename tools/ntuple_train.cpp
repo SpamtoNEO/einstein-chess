@@ -29,6 +29,7 @@
 #include "core/game_state.h"
 #include "core/rules.h"
 #include "core/types.h"
+#include "parse/args.h"
 
 namespace {
 
@@ -107,77 +108,126 @@ void print_usage() {
               << "  --help                  显示本说明\n";
 }
 
+/// 本工具接受的选项清单；`parse::Args` 用它判定未知选项并拼用法提示。
+constexpr std::array<parse::OptionSpec, 12> kOptionSpecs{{
+    {"--help", false, ""},
+    {"--no-augment", false, ""},
+    {"--games", true, "<局数>"},
+    {"--seed", true, "<n>"},
+    {"--depth", true, "<n>"},
+    {"--epsilon", true, "<实数>"},
+    {"--epochs", true, "<轮数>"},
+    {"--lr", true, "<实数>"},
+    {"--l2", true, "<实数>"},
+    {"--max-plies", true, "<手数>"},
+    {"--validation-every", true, "<N>"},
+    {"--output", true, "<路径>"},
+}};
+
 std::optional<Options> parse_options(int argc, char** argv) {
     Options options;
-    for (int i = 1; i < argc; ++i) {
-        const std::string_view argument = argv[i];
-        if (argument == "--help") {
+    parse::Args args(argc, argv, kOptionSpecs);
+    parse::Args::Option option;
+    while (true) {
+        const parse::Args::Status status = args.next(option);
+        if (status == parse::Args::Status::Done) {
+            break;
+        }
+        if (status == parse::Args::Status::Positional) {
+            std::cerr << "参数错误: 多余的参数 " << option.value << "\n";
+            return std::nullopt;
+        }
+        if (status == parse::Args::Status::Unknown) {
+            std::cerr << "参数错误: 未知选项 " << option.name << "（可用: " << args.usage()
+                      << "）\n";
+            return std::nullopt;
+        }
+        if (status == parse::Args::Status::UnexpectedValue) {
+            std::cerr << "参数错误: " << option.name << " 不接受值\n";
+            return std::nullopt;
+        }
+        if (status == parse::Args::Status::MissingValue) {
+            std::cerr << "参数错误: " << option.name << " 需要一个值\n";
+            return std::nullopt;
+        }
+
+        const std::string_view name = option.name;
+        const std::string_view value = option.value;
+        if (name == "--help") {
             options.help = true;
             return options;
         }
-        if (argument == "--no-augment") {
+        if (name == "--no-augment") {
             options.augment = false;
             continue;
         }
-        if (i + 1 >= argc) {
-            std::cerr << "参数错误: " << argument << " 需要一个值\n";
-            return std::nullopt;
-        }
-        const std::string_view value = argv[++i];
-        if (argument == "--games") {
+        if (name == "--games") {
             if (!parse_int(value, options.games) || options.games <= 0) {
                 std::cerr << "参数错误: --games 必须是正整数\n";
                 return std::nullopt;
             }
-        } else if (argument == "--seed") {
+            continue;
+        }
+        if (name == "--seed") {
             if (!parse_uint32(value, options.seed)) {
                 std::cerr << "参数错误: --seed 必须是 0~4294967295 的整数\n";
                 return std::nullopt;
             }
-        } else if (argument == "--depth") {
+            continue;
+        }
+        if (name == "--depth") {
             if (!parse_int(value, options.depth) || options.depth < 1 || options.depth > 8) {
                 std::cerr << "参数错误: --depth 必须在 1~8 之间\n";
                 return std::nullopt;
             }
-        } else if (argument == "--epsilon") {
+            continue;
+        }
+        if (name == "--epsilon") {
             if (!parse_double(value, options.epsilon) || options.epsilon < 0.0 ||
                 options.epsilon > 1.0) {
                 std::cerr << "参数错误: --epsilon 必须在 0~1 之间\n";
                 return std::nullopt;
             }
-        } else if (argument == "--epochs") {
+            continue;
+        }
+        if (name == "--epochs") {
             if (!parse_int(value, options.epochs) || options.epochs <= 0) {
                 std::cerr << "参数错误: --epochs 必须是正整数\n";
                 return std::nullopt;
             }
-        } else if (argument == "--lr") {
+            continue;
+        }
+        if (name == "--lr") {
             if (!parse_double(value, options.learning_rate) || options.learning_rate <= 0.0) {
                 std::cerr << "参数错误: --lr 必须是正数\n";
                 return std::nullopt;
             }
-        } else if (argument == "--l2") {
+            continue;
+        }
+        if (name == "--l2") {
             if (!parse_double(value, options.l2) || options.l2 < 0.0) {
                 std::cerr << "参数错误: --l2 必须是非负数\n";
                 return std::nullopt;
             }
-        } else if (argument == "--max-plies") {
+            continue;
+        }
+        if (name == "--max-plies") {
             if (!parse_int(value, options.max_plies) || options.max_plies <= 0) {
                 std::cerr << "参数错误: --max-plies 必须是正整数\n";
                 return std::nullopt;
             }
-        } else if (argument == "--validation-every") {
+            continue;
+        }
+        if (name == "--validation-every") {
             if (!parse_int(value, options.validation_every) || options.validation_every <= 0) {
                 std::cerr << "参数错误: --validation-every 必须是正整数\n";
                 return std::nullopt;
             }
-        } else if (argument == "--output") {
-            options.output = std::string(value);
-            if (options.output.empty()) {
-                std::cerr << "参数错误: --output 不能为空\n";
-                return std::nullopt;
-            }
-        } else {
-            std::cerr << "参数错误: 未知选项 " << argument << "\n";
+            continue;
+        }
+        options.output = std::string(value);
+        if (options.output.empty()) {
+            std::cerr << "参数错误: --output 不能为空\n";
             return std::nullopt;
         }
     }

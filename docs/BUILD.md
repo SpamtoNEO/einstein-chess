@@ -72,7 +72,7 @@ ctest --test-dir build --output-on-failure
 
 ## 测试
 
-默认构建注册 33 个用例（清单、标签与超时以 `tests/CMakeLists.txt` 为准），测试可执行文件与产品可执行文件一样输出到 `build/bin/`，并由 CTest 在各自的工作目录中运行：
+默认构建注册 34 个用例（清单、标签与超时以 `tests/CMakeLists.txt` 为准），测试可执行文件与产品可执行文件一样输出到 `build/bin/`，并由 CTest 在各自的工作目录中运行：
 
 | 用例                | 覆盖内容                                   | 标签      | 超时（秒） |
 | ------------------- | ------------------------------------------ | --------- | ---------: |
@@ -101,6 +101,7 @@ ctest --test-dir build --output-on-failure
 | `gui_start_guard`   | 开局异常不穿出回调，错误文案交给界面       | `gui`     |         30 |
 | `parse_integer`     | 整行文本的严格整数解析边界                 | `cli`     |         30 |
 | `menu_input`        | 菜单编号的 1..N 范围校验                   | `cli`     |         30 |
+| `parse_args`        | `parse::Args` 的切词、缺值与用法提示       | `cli`     |         30 |
 | `cli_lifecycle`     | EOF 与主动退出、`--db` 落盘                | `cli`     |         30 |
 | `cli_session`       | 菜单交互与中途 EOF                         | `cli`     |         30 |
 | `cli_args`          | 未知参数与缺值参数                         | `cli`     |         30 |
@@ -119,7 +120,7 @@ ctest --test-dir build --output-on-failure
 
 GitHub Actions 工作流位于 `.github/workflows/ci.yml`：
 
-- `windows-ucrt64`：Windows + MSYS2 UCRT64，安装 GCC、CMake、Ninja 与 Qt6，完整构建并跑全部用例（33 个，见 `tests/CMakeLists.txt`）；
+- `windows-ucrt64`：Windows + MSYS2 UCRT64，安装 GCC、CMake、Ninja 与 Qt6，完整构建并跑全部用例（34 个，见 `tests/CMakeLists.txt`）；
 - `windows-ucrt64-nogui`：同一环境但不装 Qt，`-DEINSTEIN_BUILD_GUI=OFF`，跑除 `gui` 标签外的全部用例；
 - `windows-ucrt64-debug`：同一环境但不装 Qt，`-DCMAKE_BUILD_TYPE=Debug`、`-DEINSTEIN_BUILD_GUI=OFF`，跑同一套非 GUI 用例，覆盖 Debug 断言；
 - `format`：Ubuntu + Python，固定 `clang-format==23.1.1`，对 `src/`、`tests/`、`benchmarks/`、`tools/` 下受跟踪的 C++ 文件做 `--dry-run --Werror`；

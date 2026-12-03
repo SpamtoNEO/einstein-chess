@@ -336,3 +336,7 @@ einstein_add_test(parse_integer test_parse_integer TIMEOUT 30 LABEL cli)
 add_executable(test_menu_input menu_input_test.cpp)
 target_link_libraries(test_menu_input PRIVATE einstein_parse)
 einstein_add_test(menu_input test_menu_input TIMEOUT 30 LABEL cli)
+
+add_executable(test_parse_args parse_args_test.cpp)
+target_link_libraries(test_parse_args PRIVATE einstein_parse)
+einstein_add_test(parse_args test_parse_args TIMEOUT 30 LABEL cli)

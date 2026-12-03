@@ -43,6 +43,7 @@
 #include "ai/ntuple.h"
 #include "core/types.h"
 #include "match_runner.h"
+#include "parse/args.h"
 #include "parse/integer.h"
 
 namespace {
@@ -90,30 +91,11 @@ struct LayoutSource {
 /// @param layout 解析结果
 /// @return 恰好 6 个 1~6 的整数时返回 true
 [[nodiscard]] bool parse_layout_text(std::string_view text, Layout& layout) {
-    std::size_t index = 0;
-    std::size_t offset = 0;
-    while (offset <= text.size()) {
-        const std::size_t dash = text.find('-', offset);
-        const std::size_t end = (dash == std::string_view::npos) ? text.size() : dash;
-        if (index >= layout.size() || end == offset) {
-            return false;
-        }
-        const std::string_view token = text.substr(offset, end - offset);
-        int value = 0;
-        const auto result = std::from_chars(token.data(), token.data() + token.size(), value);
-        if (result.ec != std::errc{} || result.ptr != token.data() + token.size()) {
-            return false;
-        }
-        layout[index] = value;
-        ++index;
-        if (dash == std::string_view::npos) {
-            break;
-        }
-        offset = dash + 1;
-    }
-    if (index != layout.size()) {
+    const auto values = parse::separated_integers<core::Board::kChessCount>(text, '-');
+    if (!values.has_value()) {
         return false;
     }
+    layout = *values;
     return benchmark::is_valid_layout(layout);
 }
 
@@ -529,191 +511,162 @@ void print_usage(std::ostream& out) {
         << "同一配对组的两局共用骰序与 (A, B) 布阵，并交换红蓝；A 方在偶数局执红。\n";
 }
 
+/// @brief 本工具接受的选项清单；`parse::Args` 用它判定未知选项并拼用法提示。
+constexpr std::array<parse::OptionSpec, 19> kOptionSpecs{{
+    {"--help", false, ""},           {"-h", false, ""},
+    {"--a", true, "<档位>"},         {"--b", true, "<档位>"},
+    {"--search-a", true, "<算法>"},  {"--search-b", true, "<算法>"},
+    {"--eval-a", true, "<评估>"},    {"--eval-b", true, "<评估>"},
+    {"--weights-a", true, "<路径>"}, {"--weights-b", true, "<路径>"},
+    {"--param-a", true, "<键=值>"},  {"--param-b", true, "<键=值>"},
+    {"--games", true, "<n>"},        {"--seed", true, "<n>"},
+    {"--layouts-a", true, "<来源>"}, {"--layouts-b", true, "<来源>"},
+    {"--max-plies", true, "<n>"},    {"--csv", true, "<路径>"},
+    {"--report", true, "<CSV...>"},
+}};
+
 /// @brief 解析命令行；失败时把原因写入 error 并返回空。
+/// @note 切分与"缺少值/未知参数"的判定交给 `parse::Args`，取值是否合法仍由本工具决定。
 [[nodiscard]] std::optional<Options> parse_options(int argc, char** argv, std::string& error) {
     Options options;
-    for (int i = 1; i < argc; ++i) {
-        const std::string_view arg = argv[i];
-        if (arg == "--help" || arg == "-h") {
+    parse::Args args(argc, argv, kOptionSpecs);
+    parse::Args::Option option;
+    while (true) {
+        const parse::Args::Status status = args.next(option);
+        if (status == parse::Args::Status::Done) {
+            break;
+        }
+        if (status == parse::Args::Status::Positional) {
+            error = "多余的参数: " + std::string(option.value);
+            return std::nullopt;
+        }
+        if (status == parse::Args::Status::Unknown) {
+            error = "未知参数: " + std::string(option.name) + "（可用: " + args.usage() + "）";
+            return std::nullopt;
+        }
+        if (status == parse::Args::Status::MissingValue) {
+            error = std::string(option.name) + " 缺少值";
+            return std::nullopt;
+        }
+        if (status == parse::Args::Status::UnexpectedValue) {
+            error = std::string(option.name) + " 不接受值";
+            return std::nullopt;
+        }
+
+        const std::string_view name = option.name;
+        const std::string_view value = option.value;
+        if (name == "--help" || name == "-h") {
             options.help = true;
             return options;
         }
-        if (arg == "--a" || arg == "--b") {
-            if (i + 1 >= argc) {
-                error = std::string(arg) + " 缺少值";
-                return std::nullopt;
-            }
-            const auto preset = parse_level(argv[++i]);
+        if (name == "--a" || name == "--b") {
+            const auto preset = parse_level(value);
             if (!preset.has_value()) {
-                error = std::string(arg) + " 只接受 " + level_tokens();
+                error = std::string(name) + " 只接受 " + level_tokens();
                 return std::nullopt;
             }
-            if (arg == "--a") {
-                options.a = *preset;
-            } else {
-                options.b = *preset;
-            }
+            (name == "--a" ? options.a : options.b) = *preset;
             continue;
         }
-        if (arg == "--search-a" || arg == "--search-b") {
-            if (i + 1 >= argc) {
-                error = std::string(arg) + " 缺少值";
-                return std::nullopt;
-            }
-            const auto kind = ai::parse_search_token(argv[++i]);
+        if (name == "--search-a" || name == "--search-b") {
+            const auto kind = ai::parse_search_token(value);
             if (!kind.has_value()) {
-                error = std::string(arg) + " 只接受 " + search_choices();
+                error = std::string(name) + " 只接受 " + search_choices();
                 return std::nullopt;
             }
-            if (arg == "--search-a") {
-                options.a.search = *kind;
-            } else {
-                options.b.search = *kind;
-            }
+            (name == "--search-a" ? options.a.search : options.b.search) = *kind;
             continue;
         }
-        if (arg == "--eval-a" || arg == "--eval-b") {
-            if (i + 1 >= argc) {
-                error = std::string(arg) + " 缺少值";
-                return std::nullopt;
-            }
-            const auto kind = ai::parse_eval_token(argv[++i]);
+        if (name == "--eval-a" || name == "--eval-b") {
+            const auto kind = ai::parse_eval_token(value);
             if (!kind.has_value()) {
-                error = std::string(arg) + " 只接受 " + eval_choices();
+                error = std::string(name) + " 只接受 " + eval_choices();
                 return std::nullopt;
             }
-            if (arg == "--eval-a") {
-                options.a.eval = *kind;
-            } else {
-                options.b.eval = *kind;
-            }
+            (name == "--eval-a" ? options.a.eval : options.b.eval) = *kind;
             continue;
         }
-        if (arg == "--weights-a" || arg == "--weights-b") {
-            if (i + 1 >= argc) {
-                error = std::string(arg) + " 缺少值";
+        if (name == "--weights-a" || name == "--weights-b") {
+            if (value.empty()) {
+                error = std::string(name) + " 需要一个文件路径";
                 return std::nullopt;
             }
-            std::string path = argv[++i];
-            if (path.empty()) {
-                error = std::string(arg) + " 需要一个文件路径";
-                return std::nullopt;
-            }
-            if (arg == "--weights-a") {
-                options.weights_a = std::move(path);
-            } else {
-                options.weights_b = std::move(path);
-            }
+            (name == "--weights-a" ? options.weights_a : options.weights_b) = std::string(value);
             continue;
         }
-        if (arg == "--param-a" || arg == "--param-b") {
-            if (i + 1 >= argc) {
-                error = std::string(arg) + " 缺少值";
+        if (name == "--param-a" || name == "--param-b") {
+            if (value.empty()) {
+                error = std::string(name) + " 需要一个 键=值";
                 return std::nullopt;
             }
-            std::string item = argv[++i];
-            if (item.empty()) {
-                error = std::string(arg) + " 需要一个 键=值";
-                return std::nullopt;
-            }
-            if (arg == "--param-a") {
-                options.params_a.push_back(std::move(item));
-            } else {
-                options.params_b.push_back(std::move(item));
-            }
+            (name == "--param-a" ? options.params_a : options.params_b).emplace_back(value);
             continue;
         }
-        if (arg == "--games") {
-            if (i + 1 >= argc) {
-                error = "--games 缺少值";
-                return std::nullopt;
-            }
-            int value = 0;
-            if (!parse_int(argv[++i], value) || value <= 0) {
+        if (name == "--games") {
+            int value_int = 0;
+            if (!parse_int(value, value_int) || value_int <= 0) {
                 error = "--games 需要一个正整数";
                 return std::nullopt;
             }
-            if (value % 2 != 0) {
+            if (value_int % 2 != 0) {
                 error = "--games 必须是偶数";
                 return std::nullopt;
             }
-            if (value > kMaxGames) {
+            if (value_int > kMaxGames) {
                 error = "--games 不能超过 " + std::to_string(kMaxGames);
                 return std::nullopt;
             }
-            options.games = value;
+            options.games = value_int;
             continue;
         }
-        if (arg == "--seed") {
-            if (i + 1 >= argc) {
-                error = "--seed 缺少值";
-                return std::nullopt;
-            }
-            std::uint32_t value = 0;
-            if (!parse_seed(argv[++i], value)) {
+        if (name == "--seed") {
+            std::uint32_t seed = 0;
+            if (!parse_seed(value, seed)) {
                 error = "--seed 需要一个 32 位无符号整数";
                 return std::nullopt;
             }
-            options.seed = value;
+            options.seed = seed;
             continue;
         }
-        if (arg == "--layouts-a" || arg == "--layouts-b") {
-            if (i + 1 >= argc) {
-                error = std::string(arg) + " 缺少值";
-                return std::nullopt;
-            }
+        if (name == "--layouts-a" || name == "--layouts-b") {
             LayoutSource source;
-            if (!parse_layout_source(argv[++i], source, error)) {
+            if (!parse_layout_source(value, source, error)) {
                 return std::nullopt;
             }
-            if (arg == "--layouts-a") {
-                options.layouts_a = source;
-            } else {
-                options.layouts_b = source;
-            }
+            (name == "--layouts-a" ? options.layouts_a : options.layouts_b) = source;
             continue;
         }
-        if (arg == "--max-plies") {
-            if (i + 1 >= argc) {
-                error = "--max-plies 缺少值";
-                return std::nullopt;
-            }
-            int value = 0;
-            if (!parse_int(argv[++i], value) || value <= 0) {
+        if (name == "--max-plies") {
+            int value_int = 0;
+            if (!parse_int(value, value_int) || value_int <= 0) {
                 error = "--max-plies 需要一个正整数";
                 return std::nullopt;
             }
-            if (value > kMaxPlies) {
+            if (value_int > kMaxPlies) {
                 error = "--max-plies 不能超过 " + std::to_string(kMaxPlies);
                 return std::nullopt;
             }
-            options.max_plies = value;
+            options.max_plies = value_int;
             continue;
         }
-        if (arg == "--csv") {
-            if (i + 1 >= argc) {
-                error = "--csv 缺少值";
-                return std::nullopt;
-            }
-            options.csv_path = argv[++i];
+        if (name == "--csv") {
+            options.csv_path = std::string(value);
             if (options.csv_path.empty()) {
                 error = "--csv 需要一个文件路径";
                 return std::nullopt;
             }
             continue;
         }
-        if (arg == "--report") {
+        if (name == "--report") {
             // 报告模式接受多个 CSV 路径，遇到下一个选项就停止。
-            while (i + 1 < argc && std::string_view(argv[i + 1]).substr(0, 2) != "--") {
-                options.report_paths.emplace_back(argv[++i]);
-            }
-            if (options.report_paths.empty()) {
-                error = "--report 至少需要一个 CSV 路径";
-                return std::nullopt;
+            options.report_paths.emplace_back(value);
+            std::string_view extra;
+            while (args.take_positional(extra)) {
+                options.report_paths.emplace_back(extra);
             }
             continue;
         }
-        error = "未知参数: " + std::string(arg);
+        error = "未知参数: " + std::string(name) + "（可用: " + args.usage() + "）";
         return std::nullopt;
     }
     for (const std::string& item : options.params_a) {

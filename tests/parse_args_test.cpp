@@ -1,0 +1,129 @@
+/// @file tests/parse_args_test.cpp
+/// @brief `parse::Args` 的单元测试：两种写法、缺值、未知选项、位置参数与用法提示。
+///
+/// 不启动任何进程；四个命令行工具的真实文案由各自的 cli 用例覆盖，这里只盯切分规则。
+
+#include <array>
+#include <string>
+#include <vector>
+
+#include "parse/args.h"
+#include "test_support.h"
+
+using test_support::expect;
+
+namespace {
+
+constexpr std::array<parse::OptionSpec, 3> kSpecs{{
+    {"--seed", true, "<n>"},
+    {"--db", true, "<路径>"},
+    {"--no-augment", false, ""},
+}};
+
+/// 把字符串字面量列表变成可传给 Args 的 argv（可写、以 '\0' 结尾）。
+/// @note 前面补一个程序名，与真实 `main` 的 `argv[0]` 对齐。
+std::vector<char*> make_argv(std::vector<std::string>& storage) {
+    storage.insert(storage.begin(), "einstein_test");
+    std::vector<char*> argv;
+    argv.reserve(storage.size());
+    for (std::string& item : storage) {
+        argv.push_back(item.data());
+    }
+    return argv;
+}
+
+void test_scan() {
+    std::vector<std::string> storage{"--seed", "42", "--db", "save.db"};
+    std::vector<char*> argv = make_argv(storage);
+    parse::Args args(static_cast<int>(argv.size()), argv.data(), kSpecs);
+
+    parse::Args::Option option;
+    expect(args.next(option) == parse::Args::Status::Option, "读出 --seed");
+    expect(option.name == "--seed" && option.value == "42", "--seed 带上了值");
+
+    expect(args.next(option) == parse::Args::Status::Option, "读出 --db");
+    expect(option.name == "--db" && option.value == "save.db", "--db 带上了值");
+
+    expect(args.next(option) == parse::Args::Status::Done, "参数读完返回 Done");
+}
+
+void test_inline_value() {
+    std::vector<std::string> storage{"--seed=7", "--db=a b"};
+    std::vector<char*> argv = make_argv(storage);
+    parse::Args args(static_cast<int>(argv.size()), argv.data(), kSpecs);
+
+    parse::Args::Option option;
+    expect(args.next(option) == parse::Args::Status::Option, "接受 --seed=7");
+    expect(option.name == "--seed" && option.value == "7", "--seed=7 的值是 7");
+
+    expect(args.next(option) == parse::Args::Status::Option, "接受 --db= 带空格的值");
+    expect(option.name == "--db" && option.value == "a b", "--db= 保住空格");
+}
+
+void test_flag_and_positional() {
+    std::vector<std::string> storage{"--no-augment", "extra"};
+    std::vector<char*> argv = make_argv(storage);
+    parse::Args args(static_cast<int>(argv.size()), argv.data(), kSpecs);
+
+    parse::Args::Option option;
+    expect(args.next(option) == parse::Args::Status::Option, "读出无值选项");
+    expect(!option.has_value, "无值选项 has_value 为 false");
+
+    expect(args.next(option) == parse::Args::Status::Positional, "识别位置参数");
+    expect(option.value == "extra", "位置参数的值正确");
+
+    std::string_view value;
+    std::vector<std::string> more{"first", "second"};
+    std::vector<char*> more_argv = make_argv(more);
+    parse::Args pos(static_cast<int>(more_argv.size()), more_argv.data(), kSpecs);
+    expect(pos.take_positional(value) && value == "first", "take_positional 取第一个");
+    expect(pos.take_positional(value) && value == "second", "take_positional 取第二个");
+    expect(!pos.take_positional(value), "位置参数耗尽后返回 false");
+}
+
+void test_errors() {
+    std::vector<std::string> unknown_storage{"--bogus"};
+    std::vector<char*> unknown_argv = make_argv(unknown_storage);
+    parse::Args unknown(static_cast<int>(unknown_argv.size()), unknown_argv.data(), kSpecs);
+    parse::Args::Option option;
+    expect(unknown.next(option) == parse::Args::Status::Unknown, "未知选项返回 Unknown");
+    expect(option.name == "--bogus", "Unknown 时仍报告名字");
+
+    std::vector<std::string> missing_storage{"--db"};
+    std::vector<char*> missing_argv = make_argv(missing_storage);
+    parse::Args missing(static_cast<int>(missing_argv.size()), missing_argv.data(), kSpecs);
+    expect(missing.next(option) == parse::Args::Status::MissingValue, "末位缺值返回 MissingValue");
+    expect(option.name == "--db", "MissingValue 时仍报告名字");
+
+    std::vector<std::string> next_option_storage{"--db", "--seed", "1"};
+    std::vector<char*> next_option_argv = make_argv(next_option_storage);
+    parse::Args next_option(static_cast<int>(next_option_argv.size()), next_option_argv.data(),
+                            kSpecs);
+    expect(next_option.next(option) == parse::Args::Status::MissingValue,
+           "下一个参数是选项时也算缺值");
+
+    std::vector<std::string> flag_value_storage{"--no-augment=1"};
+    std::vector<char*> flag_value_argv = make_argv(flag_value_storage);
+    parse::Args flag_value(static_cast<int>(flag_value_argv.size()), flag_value_argv.data(),
+                           kSpecs);
+    expect(flag_value.next(option) == parse::Args::Status::UnexpectedValue,
+           "无值选项写了 =值 返回 UnexpectedValue");
+}
+
+void test_usage() {
+    std::vector<std::string> storage{};
+    std::vector<char*> argv = make_argv(storage);
+    parse::Args args(0, argv.data(), kSpecs);
+    expect(args.usage() == "--seed <n>, --db <路径>, --no-augment", "用法提示按清单拼接");
+}
+
+}  // namespace
+
+int main() {
+    test_scan();
+    test_inline_value();
+    test_flag_and_positional();
+    test_errors();
+    test_usage();
+    return test_support::finish();
+}
