@@ -205,19 +205,15 @@ int main() {
         expect(first == second, "随机档在固定种子下可复现");
     }
 
-    // 5b. 随机源契约：布阵与走子都按“种子 + 局面”现构造，重设种子可重放。
+    // 5b. 布阵固定；走子仍按“种子 + 局面”现构造，重设种子可重放。
     {
-        ai::set_random_seed(12345);
-        const auto first_layout = ai::decide_layout();
-        ai::set_random_seed(12345);
-        const auto second_layout = ai::decide_layout();
-        expect(first_layout == second_layout, "同种子生成同一布阵");
+        const auto layout = ai::decide_layout();
+        expect(layout == ai::kDefaultLayout, "布阵使用固定排列");
 
         ai::set_random_seed(999);
-        const auto third_layout = ai::decide_layout();
-        expect(first_layout != third_layout, "异种子改变布阵");
+        expect(ai::decide_layout() == layout, "布阵与种子无关");
 
-        auto sorted_layout = first_layout;
+        auto sorted_layout = layout;
         std::sort(sorted_layout.begin(), sorted_layout.end());
         const std::array<int, core::Board::kChessCount> expected_layout{1, 2, 3, 4, 5, 6};
         expect(sorted_layout == expected_layout, "布阵是 1~6 的排列");

@@ -80,7 +80,7 @@ if(human_roll EQUAL -1)
     message(FATAL_ERROR "CLI did not roll the expected dice for the human turn.\nstdout:\n${cli_stdout}")
 endif()
 
-string(FIND "${cli_stdout}" "电脑掷出了: 5，从 (2,4) 走到了 (2,3)" ai_turn)
+string(FIND "${cli_stdout}" "电脑掷出了: 5，从 (4,2) 走到了 (3,2)" ai_turn)
 if(ai_turn EQUAL -1)
     message(FATAL_ERROR
         "CLI did not finish the AI turn after the scripted move.\nstdout:\n${cli_stdout}")

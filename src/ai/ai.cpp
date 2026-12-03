@@ -281,14 +281,7 @@ void set_random_seed(unsigned int seed) {
 }
 
 std::array<int, core::Board::kChessCount> decide_layout() {
-    // 先构造顺序排列再打乱，结果天然是 1..kChessCount 的合法排列，无需额外校验。
-    std::array<int, core::Board::kChessCount> layout{};
-    for (int i = 0; i < core::Board::kChessCount; ++i) {
-        layout[static_cast<std::size_t>(i)] = i + 1;
-    }
-    std::mt19937 gen(g_seed.load(std::memory_order_relaxed));
-    std::shuffle(layout.begin(), layout.end(), gen);
-    return layout;
+    return kDefaultLayout;
 }
 
 core::Move decide_move(const core::GameState& state, const PlayerConfig& config) {

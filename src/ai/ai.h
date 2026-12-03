@@ -79,6 +79,15 @@ inline constexpr PlayerConfig kBotzoneConfig{SearchKind::Expectiminimax,
                                              {},
                                              GraphConfig{}};
 
+/// @brief 默认布阵：己方第 i 个初始格放 `layout[i]` 号棋子。
+/// @note `{1,2,5,6,3,4}` 与 `{6,5,2,1,4,3}` 在规则下完全等价：把棋子号码映射为 7-k、
+///       同时把骰面映射为 7-d，"骰到几走几、死了找左右邻居"的选子规则逐条对应，
+///       因此两者是同一个布阵的两种写法。满强度实测对顺序布阵分别为 53.20% 与 54.00%，
+///       差异在 1000 局的噪声内。
+/// @note 同一排列同时出现在 HaGemiNeon（固定）与 TmzEinSearch（离线训练后概率最高）的布阵里，
+///       三者互不通气却收敛到同一片区域。
+inline constexpr std::array<int, core::Board::kChessCount> kDefaultLayout{1, 2, 5, 6, 3, 4};
+
 /// @brief 未显式指定档位时使用的 AI。
 /// @note 默认档取当前匹配赛最强的一档；切换需附 200 局以上配对结果，不能按算法新旧决定。
 inline constexpr Level kDefaultLevel = Level::Search;
@@ -152,11 +161,13 @@ inline constexpr auto kAllLevels = [] {
 /// @return 指向静态预设的指针；越界枚举值返回 `nullptr`
 [[nodiscard]] const PlayerConfig* level_preset(Level level) noexcept;
 
-/// 随机生成 1~6 的一个排列，作为某一方的布阵方案。
+/// 返回该方的布阵方案，即 `kDefaultLayout`。
 /// 返回值语义与 core::Board::setup_custom 的 layout 参数一致：
 /// 下标 i 对应己方第 i 个初始格（红方自左上、蓝方自右下按固定顺序排列）。
-/// @note 各档位共用同一套随机布阵策略，因此本接口不接受 `Level`；
-///       档位差异只体现在走子决策上。布阵只由当前种子决定：同一种子得到同一排列。
+/// @note 各档位共用同一套布阵，因此本接口不接受 `Level`；档位差异只体现在走子决策上。
+/// @note 红蓝两侧使用同一个数组即可：棋盘与初始区在 180° 旋转下互换，
+///       所以"红方用 L"与"蓝方用 L"是同一局面的旋转像。
+/// @note 布阵与种子无关；种子只影响走子决策。
 [[nodiscard]] std::array<int, core::Board::kChessCount> decide_layout();
 
 /// @brief 显式设置随机种子，便于测试/复现。

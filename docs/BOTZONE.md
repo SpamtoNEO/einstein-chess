@@ -24,7 +24,7 @@ Windows 下可执行文件为 `einstein_botzone.exe`，管道与 JSON 内容不�
 
 ### `phase: "layout"`
 
-适配层返回 1–6 的一个排列。平台按 request 里的 `region` 顺序，把排列中的编号依次落到对应格子；因此适配层不需要读取 `region`，布阵结果与颜色无关，每次调用都是新的随机排列。
+适配层返回 `ai::kDefaultLayout`（`{1,2,5,6,3,4}`）。平台按 request 里的 `region` 顺序，把排列中的编号依次落到对应格子；因此适配层不需要读取 `region`，布阵结果与颜色无关，每次调用都返回同一排列——红蓝两侧共用同一个数组，因为棋盘与初始区在 180° 旋转下互换。
 
 ```json
 {
@@ -100,10 +100,10 @@ JSON 对象成员没有顺序语义；当前实现使用 `nlohmann::json`，其�
 ## 完整示例
 
 ```bash
-# 布阵：返回 1–6 的随机排列，每次不同
+# 布阵：返回固定排列 1-2-5-6-3-4
 echo '{"requests":[{"phase":"layout","color":1,"region":[[4,4],[4,3],[4,2],[3,4],[3,3],[2,4]]}],"responses":[]}' \
   | ./build/bin/einstein_botzone
-# {"response":{"layout":[2,5,1,6,3,4]}}
+# {"response":{"layout":[1,2,5,6,3,4]}}
 
 # 走子：蓝方掷出 4 点
 echo '{"requests":[{"phase":"move","color":1,"dice":4,"board":[[1,2,3,0,0],[4,5,0,0,0],[6,0,0,0,-6],[0,0,0,-5,-4],[0,0,-3,-2,-1]]}],"responses":[]}' \
