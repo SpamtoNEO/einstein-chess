@@ -1,206 +1,409 @@
 /* ==========================================================================
-   全局基础样式
+   爱因斯坦棋 · 界面样式
+   --------------------------------------------------------------------------
+   配色总表（与 theme.h 保持一致，改色时两处同步）：
+
+     背景   #0F1319 窗口   #151B24 面板   #1D2531 浮起   #27303F 悬停
+     分隔   #2B3547
+     文字   #E7EDF5 主     #93A1B6 次     #66718A 弱
+     强调   #E0A84E 琥珀   #EFBB69 悬停   #C08F3D 按下
+     阵营   #E05A4E 红     #4E93DC 蓝
+     棋盘   #2E3644 浅格   #262E3C 深格
+
+   三条约定：
+   1. 红/蓝只表示阵营，按钮、边框、高亮一律不用这两个色相。
+   2. 琥珀 = “现在可以操作”，主按钮与棋盘上的可动/可选标记共用。
+   3. 控件变体靠 variant 动态属性区分，写法 QPushButton[variant="primary"]；
+      在 C++ 里用 gui::theme::set_variant() 设置（它会处理 unpolish/polish）。
    ========================================================================== */
 
-/* 所有基础控件（包括主窗口、普通页面）的深色背景 */
-QMainWindow, QWidget {
-    background-color: #2c3e50;
+/* ==========================================================================
+   窗口与页面底色
+   （只给具体容器上色，不写 QWidget { ... }：那会把输入框、滚动区视口、
+     下拉弹窗一并刷成深色，以后每加一个控件都要还债。）
+   ========================================================================== */
+
+#appRoot,
+#gamePage {
+    background-color: #0F1319;
 }
 
-/* 文字标签默认透明：否则全局 QWidget 背景会在渐变菜单上留下深色矩形 */
+QDialog {
+    background-color: #0F1319;
+}
+
+/* 菜单页：以标题上方为圆心的暗色径向渐变，比纯色多一层纵深 */
+#menuBackground {
+    background: qradialgradient(cx:0.5, cy:0.22, radius:1.15,
+                                fx:0.5, fy:0.22,
+                                stop:0 #19212D, stop:1 #0C0F14);
+}
+
+/* 右侧信息面板：比页面底色亮一层，带描边和圆角，读作一块独立的板 */
+QFrame#sidePanel {
+    background-color: #151B24;
+    border: 1px solid #232B38;
+    border-radius: 12px;
+}
+
+/* ==========================================================================
+   文字
+   ========================================================================== */
+
 QLabel {
     background: transparent;
+    color: #E7EDF5;
 }
 
-/* 对局页顶部的状态提示文字：亮白、加粗、稍大 */
+/* 对局页顶部的状态文案：页面里最大的一行字 */
 QLabel#statusLabel {
-    color: #ecf0f1;
-    font-family: "Microsoft YaHei";
-    font-size: 18px;
-    font-weight: bold;
+    color: #E7EDF5;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+/* 阵营徽标：常驻显示“现在轮到谁”，比只在状态文字里说一句更醒目 */
+QLabel#turnPill {
+    color: #93A1B6;
+    background-color: #27303F;
+    border-radius: 11px;
+    padding: 3px 12px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+QLabel#turnPill[variant="human"] {
+    color: #1A1206;
+    background-color: #E0A84E;
+}
+
+QLabel#turnPill[variant="error"] {
+    color: #FDEBEA;
+    background-color: #8E3229;
+}
+
+/* 面板里的小节标题 */
+QLabel#sectionLabel {
+    color: #66718A;
+    font-size: 12px;
+    font-weight: 600;
+    padding-left: 2px;
+}
+
+/* 菜单页标题与副标题 */
+QLabel#menuTitle {
+    color: #E7EDF5;
+    font-size: 44px;
+    font-weight: 700;
+}
+
+QLabel#menuSubtitle {
+    color: #66718A;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+QLabel#menuVersion {
+    color: #4E5868;
+    font-size: 11px;
+}
+
+/* 标题下方的一小段琥珀色短横线，作为视觉锚点 */
+QFrame#menuRule {
+    background-color: #E0A84E;
+    border: none;
+    border-radius: 1px;
 }
 
 /* ==========================================================================
-   通用按钮样式
+   按钮：一个基底 + 三种变体
    ========================================================================== */
 
-/* 默认主按钮：蓝色背景、圆角、白字 */
+/* 基底按“次要按钮”造型：有底、有描边、不抢眼 */
 QPushButton {
-    background-color: #3498db;
-    color: white;
-    border-radius: 5px;
-    padding: 8px 16px;
-    font-weight: bold;
+    background-color: #1D2531;
+    color: #E7EDF5;
+    border: 1px solid #2B3547;
+    border-radius: 8px;
+    padding: 8px 18px;
+    font-size: 13px;
+    font-weight: 600;
 }
 
-/* 按钮悬浮反馈：鼠标移上去变深蓝，提供交互感 */
 QPushButton:hover {
-    background-color: #2980b9;
+    background-color: #27303F;
+    border-color: #3A465C;
 }
 
-/* 按钮按下时的反馈：颜色更深，显得有“按下去”的物理感 */
 QPushButton:pressed {
-    background-color: #1f618d;
+    background-color: #171D27;
 }
 
-/* 按钮禁用时的样子：变成半透明的灰色，让玩家一眼看出“现在不能点” */
 QPushButton:disabled {
-    background-color: #7f8c8d;
-    color: rgba(255, 255, 255, 0.4); /* 文字变暗 */
+    background-color: #171D27;
+    color: #4E5868;
+    border-color: #202835;
+}
+
+/* 主操作：整局唯一需要强调的按钮，用琥珀实心 */
+QPushButton[variant="primary"] {
+    background-color: #E0A84E;
+    color: #1A1206;
+    border: none;
+    padding: 11px 20px;
+    font-size: 14px;
+}
+
+QPushButton[variant="primary"]:hover {
+    background-color: #EFBB69;
+}
+
+QPushButton[variant="primary"]:pressed {
+    background-color: #C08F3D;
+}
+
+QPushButton[variant="primary"]:disabled {
+    background-color: #202835;
+    color: #4E5868;
+    /* 主按钮常态没有描边，禁用后补一条，避免整块糊成一条空白栏 */
+    border: 1px solid #262E3C;
+}
+
+/* 导航类操作：只留描边，视觉上退到主操作之后 */
+QPushButton[variant="ghost"] {
+    background-color: transparent;
+    color: #93A1B6;
+    border: 1px solid #2B3547;
+}
+
+QPushButton[variant="ghost"]:hover {
+    background-color: #1D2531;
+    color: #E7EDF5;
+}
+
+/* 布阵对话框的棋盘格：红/蓝活动区，以及退到背景里的非活动格 */
+QPushButton[variant="cellRed"],
+QPushButton[variant="cellBlue"],
+QPushButton[variant="cellDisabled"] {
+    border-radius: 6px;
+    font-size: 20px;
+    font-weight: 700;
+    padding: 0px;
+}
+
+QPushButton[variant="cellRed"] {
+    background-color: #E05A4E;
+    color: #FFFFFF;
+    border: 1px solid #F0786C;
+}
+
+QPushButton[variant="cellRed"]:hover {
+    background-color: #EC6C60;
+}
+
+QPushButton[variant="cellBlue"] {
+    background-color: #4E93DC;
+    color: #FFFFFF;
+    border: 1px solid #74AEEB;
+}
+
+QPushButton[variant="cellBlue"]:hover {
+    background-color: #63A4E8;
+}
+
+QPushButton[variant="cellDisabled"] {
+    background-color: #171D27;
+    color: transparent;
+    border: 1px solid #202835;
 }
 
 /* ==========================================================================
-   弹窗与表单控件样式（布阵、存读档对话框）
+   表单控件：输入框、下拉框、单选
    ========================================================================== */
 
-/* 弹窗本体背景与主窗口保持一致 */
-QDialog {
-    background-color: #2c3e50;
-}
-
-/* 弹窗内的普通文字标签 */
-QDialog QLabel {
-    color: #ecf0f1;
-    font-size: 14px;
-}
-
-/* 单选按钮（红方/蓝方）的文字 */
-QRadioButton {
-    color: #ecf0f1;
-    font-size: 14px;
-}
-
-/* 单选按钮的小圆圈图标大小 */
-QRadioButton::indicator {
-    width: 16px;
-    height: 16px;
-}
-
-/* 文本输入框（存档命名）：深色背景、蓝色边框高亮 */
 QLineEdit {
-    background-color: #1a252f;
-    color: #ecf0f1;
-    border: 1px solid #3498db;
-    border-radius: 5px;
-    padding: 6px 10px;
-    font-size: 14px;
+    background-color: #1D2531;
+    color: #E7EDF5;
+    border: 1px solid #2B3547;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    selection-background-color: #E0A84E;
+    selection-color: #1A1206;
 }
 
-/* 下拉框（电脑算法）：与输入框同一套深色底 + 蓝色描边。
-   字号必须用 pt：写成 px 时，弹出列表在展开时套用一个 pointSize 为 -1
+QLineEdit:focus {
+    border-color: #E0A84E;
+}
+
+/* 下拉框：字号必须用 pt。写成 px 时，弹出列表会套用一个 pointSize 为 -1
    的字体，Qt 会打印 QFont::setPointSize 警告。 */
 QComboBox {
-    background-color: #1a252f;
-    color: #ecf0f1;
-    border: 1px solid #3498db;
-    border-radius: 5px;
-    padding: 6px 10px;
+    background-color: #1D2531;
+    color: #E7EDF5;
+    border: 1px solid #2B3547;
+    border-radius: 8px;
+    padding: 8px 12px;
     font-size: 10.5pt;
     min-width: 160px;
 }
 
-/* 鼠标移上去时边框提亮，和按钮的悬浮反馈保持一致的交互感 */
 QComboBox:hover {
-    border-color: #5dade2;
+    border-color: #3A465C;
 }
 
-/* 右侧展开区域：与文字区用一条细分割线隔开 */
 QComboBox::drop-down {
     subcontrol-origin: padding;
     subcontrol-position: center right;
     width: 26px;
-    border-left: 1px solid #34495e;
+    border-left: 1px solid #2B3547;
 }
 
-/* 展开箭头用自绘的白色 chevron，避免系统默认深色箭头埋在深色背景里看不见 */
 QComboBox::down-arrow {
     image: url(:/chevron_down.png);
     width: 12px;
     height: 12px;
 }
 
-/* 展开后的候选列表：去掉系统默认的白底，选中项沿用主题蓝 */
 QComboBox QAbstractItemView {
-    background-color: #1a252f;
-    color: #ecf0f1;
-    border: 1px solid #3498db;
-    border-radius: 5px;
+    background-color: #1D2531;
+    color: #E7EDF5;
+    border: 1px solid #2B3547;
+    border-radius: 8px;
     outline: none;
-    padding: 2px;
-    selection-background-color: #3498db;
-    selection-color: white;
+    padding: 4px;
+    selection-background-color: #E0A84E;
+    selection-color: #1A1206;
 }
 
-/* 候选列表每一项的内边距，避免文字贴边 */
 QComboBox QAbstractItemView::item {
-    padding: 6px 10px;
+    padding: 7px 10px;
     min-height: 20px;
+    border-radius: 6px;
 }
 
-/* 鼠标悬停项：只做轻微提亮，避免和选中项抢视觉焦点 */
 QComboBox QAbstractItemView::item:hover {
-    background-color: #34495e;
-    color: #ecf0f1;
+    background-color: #27303F;
+    color: #E7EDF5;
 }
 
-/* 当前选中项：整行铺主题蓝，明确告诉玩家本局用的是哪一档 */
 QComboBox QAbstractItemView::item:selected {
-    background-color: #3498db;
-    color: white;
+    background-color: #E0A84E;
+    color: #1A1206;
 }
 
-/* 通用列表控件（如存档列表）：去掉了系统默认的虚线选中框(outline: none) */
-QListWidget {
-    background-color: #1a252f;
-    color: #ecf0f1;
-    border: 1px solid #34495e;
-    border-radius: 5px;
-    outline: none;
+QRadioButton {
+    color: #E7EDF5;
+    font-size: 13px;
+    spacing: 8px;
 }
 
-/* 列表项的内边距 */
-QListWidget::item {
-    padding: 8px;
+QRadioButton::indicator {
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    border: 2px solid #2B3547;
+    background: #1D2531;
 }
 
-/* 列表项被选中时的背景色 */
-QListWidget::item:selected {
-    background-color: #3498db;
-    color: white;
+QRadioButton::indicator:hover {
+    border-color: #3A465C;
+}
+
+QRadioButton::indicator:checked {
+    border-color: #E0A84E;
+    background: #E0A84E;
 }
 
 /* ==========================================================================
-   自定义组件专属样式（通过 objectName 精准命中）
+   列表：存档列表与走子记录共用一套外观
    ========================================================================== */
 
-/* Toast 悬浮轻提示：半透明黑底、白字、圆角 */
-QLabel#toast {
-    background-color: rgba(0, 0, 0, 0.85);
-    color: white;
-    padding: 10px 20px;
+QListWidget {
+    background-color: #1D2531;
+    color: #E7EDF5;
+    border: 1px solid #2B3547;
     border-radius: 8px;
-    font-size: 15px;
-    font-family: "Microsoft YaHei";
+    padding: 4px;
+    outline: none;
 }
 
-/* 走子历史记录列表：专属的边框、字号调整（会覆盖上方通用的 QListWidget 样式） */
+QListWidget::item {
+    padding: 8px 10px;
+    border-radius: 6px;
+}
+
+QListWidget::item:hover {
+    background-color: #27303F;
+}
+
+QListWidget::item:selected {
+    background-color: #E0A84E;
+    color: #1A1206;
+}
+
+/* 走子记录：更紧凑的行距，行与行之间用一条极淡的分隔线 */
 QListWidget#historyList {
-    background-color: #1a252f;
-    color: #ecf0f1;
-    border-radius: 5px;
-    padding: 5px;
+    background-color: #11161E;
+    border: 1px solid #232B38;
+    padding: 2px;
     font-size: 13px;
-    border: 1px solid #34495e;
 }
 
-/* 历史列表的每一行：底部加一条极细的深色分割线 */
 QListWidget#historyList::item {
-    padding: 4px 0px;
-    border-bottom: 1px solid #2c3e50;
+    padding: 7px 8px;
+    border-bottom: 1px solid #1A2029;
+    border-radius: 0px;
 }
 
-/* 历史列表行被选中时的高亮 */
+QListWidget#historyList::item:hover {
+    background-color: #1A212C;
+}
+
 QListWidget#historyList::item:selected {
-    background-color: #3498db;
-    color: white;
+    background-color: #27303F;
+    color: #E7EDF5;
+}
+
+/* ==========================================================================
+   滚动条：默认的浅色滚动条压在深色面板上非常刺眼，收窄并换成低对比度
+   ========================================================================== */
+
+QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+    margin: 2px;
+}
+
+QScrollBar::handle:vertical {
+    background: #2B3547;
+    border-radius: 3px;
+    min-height: 28px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: #3A465C;
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical {
+    background: transparent;
+}
+
+/* ==========================================================================
+   悬浮提示
+   ========================================================================== */
+
+QLabel#toast {
+    background-color: #27303F;
+    color: #E7EDF5;
+    border: 1px solid #3A465C;
+    padding: 10px 20px;
+    border-radius: 9px;
+    font-size: 14px;
 }

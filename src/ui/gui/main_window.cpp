@@ -8,6 +8,7 @@
 
 #include <QMessageBox>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <exception>
 #include <string>
 
@@ -17,9 +18,23 @@
 
 namespace gui {
 
+namespace {
+
+/// @brief 对局页的“舒服尺寸”：棋盘 400 + 侧栏 248 + 四周留白，再给棋盘留出余量。
+/// 菜单页沿用构造时的 540x460；切到对局页时窗口只放大、不缩回，
+/// 否则玩家在主页和对局页之间来回会看到窗口反复跳动。
+constexpr int kGameWindowWidth = 1000;
+constexpr int kGameWindowHeight = 720;
+
+}  // namespace
+
 MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
-    // 500x400 是菜单页的初始尺寸；对局页靠布局与棋盘的最小尺寸自己撑大窗口。
-    resize(500, 400);
+    // 窗口底色由 style.qss 的 #appRoot 提供；只给这一个容器上色，
+    // 避免全局 QWidget 背景把对话框、输入框一并刷成深色。
+    setObjectName("appRoot");
+
+    // 540x460 是菜单页的初始尺寸；对局页靠布局与棋盘的最小尺寸自己撑大窗口。
+    resize(540, 460);
 
     // 外边距清零，让栈里的页面铺满整窗，背景渐变才不会被露出边框。
     auto* layout = new QVBoxLayout(this);
@@ -51,7 +66,7 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
                 [&]() {
                     game_widget_->start_new_game(human_side, player_layout,
                                                  dialog.get_selected_level());
-                    stacked_widget_->setCurrentWidget(game_widget_);
+                    show_game_page();
                 },
                 [&](const QString& message) {
                     // 布阵或开局状态不合法时留在菜单页，避免界面停在一个半初始化的对局上。
@@ -81,7 +96,7 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
                 // 档位取自存档本身，而不是当前菜单或上一次新局的选择：
                 // 同一个存档无论读多少次、中间开过什么档位的新局，电脑档位都不变。
                 game_widget_->load_game_state(saved->state, saved->ai_level, saved->rng);
-                stacked_widget_->setCurrentWidget(game_widget_);
+                show_game_page();
             } else {
                 // 记录可能在对话框打开后已被删除，所以查不到不算异常。
                 QMessageBox::warning(this, QStringLiteral("错误"),
@@ -98,6 +113,12 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
     // game_ 本身保留在内存里，等下次开新局/读档时整体覆盖。
     connect(game_widget_, &GameWidget::exit_to_menu, this,
             [this]() { stacked_widget_->setCurrentWidget(menu_widget_); });
+}
+
+void MainWindow::show_game_page() {
+    // 先把窗口撑到放得下棋盘和侧栏，再换页；只放大不缩小，避免来回切页时尺寸跳动。
+    resize(std::max(width(), kGameWindowWidth), std::max(height(), kGameWindowHeight));
+    stacked_widget_->setCurrentWidget(game_widget_);
 }
 
 }  // namespace gui

@@ -43,6 +43,10 @@ public:
     explicit MainWindow(QWidget* parent = nullptr);
 
 private:
+    /// @brief 切到对局页：先把窗口撑到放得下棋盘与侧栏，再换页。
+    /// @note 开局与读档两条流程共用，窗口尺寸规则只写一份；只放大不缩小。
+    void show_game_page();
+
     QStackedWidget* stacked_widget_ = nullptr;  ///< 页面栈，切页只换 currentWidget，不重建页面
     MenuWidget* menu_widget_ = nullptr;         ///< 菜单页，常驻栈中
     GameWidget* game_widget_ = nullptr;         ///< 对局页，常驻栈中，返回主页后 game_ 仍保留

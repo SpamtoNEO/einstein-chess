@@ -8,12 +8,17 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QFont>
 
 #include "main_window.h"
 
 int main(int argc, char* argv[]) {
     // QApplication 必须先于任何 QWidget 构造，argc/argv 交给 Qt 处理命令行参数。
     QApplication app(argc, argv);
+
+    // 全局字体基准：QSS 只覆盖字号与字重，字体族在这里定一次。
+    // 没装 “Microsoft YaHei UI” 的系统由 Qt 自动回退到系统默认无衬线字体。
+    app.setFont(QFont(QStringLiteral("Microsoft YaHei UI"), 10));
     // 切到 exe 目录：从 IDE 或快捷方式启动时 CWD 都不确定，不切的话相对路径的
     // kDefaultDbPath 会落到别处。代价是以启动目录为基准的相对路径全部失效。
     if (!QDir::setCurrent(QCoreApplication::applicationDirPath())) {
