@@ -21,8 +21,8 @@ ui/cli          标准库命令行
 ui/botzone      nlohmann/json 协议适配
 ```
 
-`parse` 与 `core` 是两个互不依赖的底层模块：`core` 管棋盘与规则，`parse` 管"把外部
-文本变成值"，任何上层都可以使用 `parse`，它自己只依赖标准库。命令行选项的切分也在
+`parse` 与 `core` 是两个互不依赖的底层模块：`core` 管棋盘与规则，`parse` 管“把外部
+文本变成值”，任何上层都可以使用 `parse`，它自己只依赖标准库。命令行选项的切分也在
 `parse`（`parse::Args`），四个命令行入口只负责给每个选项填值，`argv` 循环只写一遍。
 
 `storage` 是唯一直接接触数据库的模块；`ui` 三个入口互不依赖，各自只依赖 `core`、
@@ -34,7 +34,7 @@ ui/botzone      nlohmann/json 协议适配
 | 目标                        | 类型   | 源目录           | 直接依赖                             |
 | --------------------------- | ------ | ---------------- | ------------------------------------ |
 | `einstein_core`             | 静态库 | `src/core`       | 标准库                               |
-| `einstein_parse`            | INTERFACE | `src/parse`   | 标准库                               |
+| `einstein_parse`            | INTERFACE | `src/parse`      | 标准库                               |
 | `einstein_ai`               | 静态库 | `src/ai`         | `core`                               |
 | `einstein_storage`          | 静态库 | `src/storage`    | `core`、`ai`、`sqlite3`              |
 | `einstein_cli`              | 可执行 | `src/ui/cli`     | `core`、`ai`、`storage`、`parse`     |
@@ -188,12 +188,12 @@ GUI、CLI、Botzone 与搜索不会各自维护一套“走完子之后怎么变
 由此得到两条机械可查的约定，`tools/check_repo.cmake` 会直接拦截：
 
 - `src/parse` 只依赖标准库与同目录头文件，不得 include `core/`、`ai/`、`ui/` 或第三方库；
-  它一旦依赖别人，就无法再作为"谁都能用"的底层。
+  它一旦依赖别人，就无法再作为“谁都能用”的底层。
 - 命令行参数只能经 `parse::Args` 切分，产品与工具入口不得出现 `argv[`：切词、`--选项=值`
   与缺值判定各写一遍，下一处必然会漏掉其中一种。
 
 按同样标准**刻意不抽**的东西：布阵字面量的语义（`parse::separated_integers` 只负责按分隔符
-切数字，`1`~`6` 排列的判定仍留在 `benchmarks`，因为"布阵文本"只属于匹配工具）、
+切数字，`1`~`6` 排列的判定仍留在 `benchmarks`，因为“布阵文本”只属于匹配工具）、
 `tools/ntuple_train.cpp` 的进度输出（纯排版），以及各入口自己的报错文案（面向用户的措辞，
 属于该程序的面子，不是公共契约）。
 
