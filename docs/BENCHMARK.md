@@ -36,7 +36,6 @@ cmake --build build-bench --target einstein_benchmark --parallel 8
 | `--depth D` | 最大搜索深度，1~10；不受 `SearchConfig` 默认值影响 | 4 |
 | `--min-depth D` | 迭代加深的起始深度，1~10，需不大于 `--depth` | 1 |
 | `--node-budget N` | 节点预算；`0` 表示固定深度，不迭代加深 | 0 |
-| `--time-budget MS` | 墙钟兜底毫秒数；`0` 表示不设 | 0 |
 | `--repeats N` | 每个局面的采样次数，至少 5           | 20   |
 | `--no-self-play` | 只测单步延迟，跳过 40 局自对弈    | 否   |
 | `--help`    | 打印帮助并退出                         | 否   |

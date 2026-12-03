@@ -128,7 +128,6 @@ detail::SearchOptions to_search_options(const SearchConfig& config) {
     options.min_depth = config.min_depth;
     options.max_depth = config.max_depth;
     options.node_budget = config.node_budget;
-    options.time_budget_ms = config.time_budget_ms;
     return options;
 }
 

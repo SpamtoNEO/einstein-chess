@@ -40,8 +40,10 @@
 #include <vector>
 
 #include "ai/ai.h"
+#include "ai/ntuple.h"
 #include "core/types.h"
 #include "match_runner.h"
+#include "ui/cli/cli_input.h"
 
 namespace {
 
@@ -280,9 +282,6 @@ void apply_min_depth(ai::PlayerConfig& config, double value) {
 void apply_node_budget(ai::PlayerConfig& config, double value) {
     config.expectiminimax.node_budget = static_cast<long long>(value);
 }
-void apply_time_budget_ms(ai::PlayerConfig& config, double value) {
-    config.expectiminimax.time_budget_ms = static_cast<long long>(value);
-}
 void apply_playouts(ai::PlayerConfig& config, double value) {
     config.mcts.playouts = static_cast<int>(value);
 }
@@ -297,11 +296,10 @@ void apply_max_nodes(ai::PlayerConfig& config, double value) {
 }
 
 /// @brief 可覆盖参数表；键名全局唯一，改这里即改命令行契约。
-inline constexpr std::array<ParamSpec, 8> kParamSpecs{{
+inline constexpr std::array<ParamSpec, 7> kParamSpecs{{
     {"depth", ai::SearchKind::Expectiminimax, true, 1.0, 10.0, &apply_depth},
     {"min_depth", ai::SearchKind::Expectiminimax, true, 1.0, 10.0, &apply_min_depth},
     {"node_budget", ai::SearchKind::Expectiminimax, true, 0.0, 1000000000.0, &apply_node_budget},
-    {"time_budget_ms", ai::SearchKind::Expectiminimax, true, 0.0, 10000.0, &apply_time_budget_ms},
     {"playouts", ai::SearchKind::Mcts, true, 1.0, 1000000.0, &apply_playouts},
     {"leaf_search_depth", ai::SearchKind::Mcts, true, 0.0, 8.0, &apply_leaf_search_depth},
     {"exploration", ai::SearchKind::Mcts, false, 0.0, 10.0, &apply_exploration},
@@ -448,14 +446,42 @@ struct Options {
     return *preset;
 }
 
-/// @brief 解析十进制整数。
+/// @brief 单次调用的规模上限：防止手误把 --games 写成天文数字后干跑一整夜。
+constexpr int kMaxGames = 1'000'000;
+constexpr int kMaxPlies = 10'000;
+
+/// @brief 解析十进制整数；与交互式命令行共用 `cli::parse_int_array` 的严格规则。
 [[nodiscard]] bool parse_int(std::string_view text, int& value) {
-    int parsed = 0;
-    const auto result = std::from_chars(text.data(), text.data() + text.size(), parsed);
-    if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) {
+    const auto values = cli::parse_int_array<1>(text);
+    if (!values) {
         return false;
     }
-    value = parsed;
+    value = (*values)[0];
+    return true;
+}
+
+/// @brief 校验一方的权重输入。
+/// @param config 该方配置
+/// @param weights_text 命令行给的权重路径；空表示用默认权重
+/// @param side 出错信息里的方位名（"A" 或 "B"）
+/// @param error 失败原因
+/// @return 给了权重就必须用 n-tuple 评估；用 n-tuple 时必须能找到权重文件
+[[nodiscard]] bool check_weights(const ai::PlayerConfig& config, const std::string& weights_text,
+                                 std::string_view side, std::string& error) {
+    if (config.eval != ai::EvalKind::Ntuple) {
+        if (!weights_text.empty()) {
+            error = std::string(side) + " 方给了权重文件，但评估不是 ntuple";
+            return false;
+        }
+        return true;
+    }
+    const std::string path =
+        weights_text.empty() ? ai::detail::default_ntuple_weights_path() : weights_text;
+    std::error_code ignored;
+    if (!std::filesystem::exists(path, ignored)) {
+        error = std::string(side) + " 方找不到 ntuple 权重文件: " + path;
+        return false;
+    }
     return true;
 }
 
@@ -620,6 +646,10 @@ void print_usage(std::ostream& out) {
                 error = "--games 必须是偶数";
                 return std::nullopt;
             }
+            if (value > kMaxGames) {
+                error = "--games 不能超过 " + std::to_string(kMaxGames);
+                return std::nullopt;
+            }
             options.games = value;
             continue;
         }
@@ -660,6 +690,10 @@ void print_usage(std::ostream& out) {
             int value = 0;
             if (!parse_int(argv[++i], value) || value <= 0) {
                 error = "--max-plies 需要一个正整数";
+                return std::nullopt;
+            }
+            if (value > kMaxPlies) {
+                error = "--max-plies 不能超过 " + std::to_string(kMaxPlies);
                 return std::nullopt;
             }
             options.max_plies = value;
@@ -709,6 +743,10 @@ void print_usage(std::ostream& out) {
         error = "B 方组合非法：随机档只能使用竞速表评估";
         return std::nullopt;
     }
+    if (!check_weights(options.a, options.weights_a, "A", error) ||
+        !check_weights(options.b, options.weights_b, "B", error)) {
+        return std::nullopt;
+    }
     return options;
 }
 
@@ -720,11 +758,10 @@ void print_usage(std::ostream& out) {
         case ai::SearchKind::Random:
             break;
         case ai::SearchKind::Expectiminimax:
-            if (config.expectiminimax.node_budget > 0 || config.expectiminimax.time_budget_ms > 0) {
+            if (config.expectiminimax.node_budget > 0) {
                 out << "(id=" << config.expectiminimax.min_depth << ".."
                     << config.expectiminimax.max_depth
-                    << ",nodes=" << config.expectiminimax.node_budget
-                    << ",ms=" << config.expectiminimax.time_budget_ms << ')';
+                    << ",nodes=" << config.expectiminimax.node_budget << ')';
             } else {
                 out << "(depth=" << config.expectiminimax.max_depth << ')';
             }
@@ -800,7 +837,7 @@ struct PairTally {
 
 /// @brief 一个配对块的战绩；同组两局共享种子与布阵，块是配对推断的独立单元。
 struct BlockTally {
-    int games = 0;   ///< 有效对局数
+    int games = 0;       ///< 有效对局数
     double score = 0.0;  ///< A 方得分（胜 1、和 0.5）
 };
 
@@ -971,10 +1008,9 @@ void write_csv(const std::string& path, const std::string& spec, const std::vect
     out << std::fixed << std::setprecision(3);
     for (std::size_t i = 0; i < rows.size(); ++i) {
         const Row& row = rows[i];
-        out << i << ',' << row.group << ','
-            << "0x" << std::hex << std::uppercase << row.ai_seed << std::dec << ','
-            << "0x" << std::hex << std::uppercase << row.dice_seed << std::dec << ','
-            << row.a_side << ',' << row.layout_a_id << ','
+        out << i << ',' << row.group << ',' << "0x" << std::hex << std::uppercase << row.ai_seed
+            << std::dec << ',' << "0x" << std::hex << std::uppercase << row.dice_seed << std::dec
+            << ',' << row.a_side << ',' << row.layout_a_id << ','
             << layout_text(layouts_a[row.layout_a_id]) << ',' << row.layout_b_id << ','
             << layout_text(layouts_b[row.layout_b_id]) << ',' << row.winner << ',' << row.plies
             << ',' << (row.aborted ? 1 : 0) << ",\"";

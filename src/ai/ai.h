@@ -74,7 +74,7 @@ inline constexpr std::array kLevelPresets = {
 ///       点估计为正、区间跨 50；对固定 depth5 为 51.50%。没有更差，且对强敌能用满时间。
 inline constexpr PlayerConfig kBotzoneConfig{SearchKind::Expectiminimax,
                                              EvalKind::Race,
-                                             SearchConfig{8, 4, 500000, 0},
+                                             SearchConfig{8, 4, 500000},
                                              MctsConfig{},
                                              {},
                                              GraphConfig{}};

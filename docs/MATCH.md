@@ -33,12 +33,12 @@ Windows 下可执行文件带 `.exe` 后缀。`--help` 列出全部参数与默�
 | `--a` / `--b`           | 预设组合，取 `ai::level_token()` 标记或整数；等价于一次写出 `--search-* --eval-*` | 期望搜索（竞速表） |
 | `--search-a` / `--search-b` | 搜索算法：`random`、`expectiminimax`、`mcts`、`graph`   | `expectiminimax` |
 | `--eval-a` / `--eval-b` | 叶节点评估：`race`、`ntuple`                                | `race` |
-| `--weights-a` / `--weights-b` | n-tuple 权重路径；空表示默认路径                      | 空     |
+| `--weights-a` / `--weights-b` | n-tuple 权重路径；空表示默认路径；给了权重就必须用 `--eval-* ntuple` | 空     |
 | `--param-a` / `--param-b` | 覆盖搜索算法参数，`键=值`，可重复                           | 空     |
-| `--games`               | 总对局数；配对协议要求为偶数                                | 200    |
+| `--games`               | 总对局数；配对协议要求为偶数，上限 1000000                  | 200    |
 | `--seed`                | 骰子与 AI 的基准种子，支持十进制与 `0x` 前缀                | 2026   |
 | `--layouts-a` / `--layouts-b` | A / B 方的布阵来源，语法见下                         | `builtin:8` |
-| `--max-plies`           | 单局手数上限                                                | 160    |
+| `--max-plies`           | 单局手数上限，上限 10000                                    | 160    |
 | `--csv`                 | 逐局记录写入 CSV（唯一记录，可被 `--report` 重算）          | 不写   |
 | `--report`              | 读取一个或多个 CSV，重算汇总；有多个布阵对时输出分组表      | 不启用 |
 | `--help`                | 打印帮助并退出                                              | 否     |
@@ -66,7 +66,6 @@ Windows 下可执行文件带 `.exe` 后缀。`--help` 列出全部参数与默�
 | `depth`             | `expectiminimax`| 1~10        | 最大搜索深度（按走子层计）             |
 | `min_depth`         | `expectiminimax`| 1~10        | 迭代加深的起始深度，需不大于 `depth`   |
 | `node_budget`       | `expectiminimax`| 0~1000000000| 节点预算；`0` 表示按固定深度搜         |
-| `time_budget_ms`    | `expectiminimax`| 0~10000     | 墙钟兜底毫秒数；`0` 表示不设兜底       |
 | `playouts`          | `mcts`          | 1~1000000   | 模拟次数                               |
 | `leaf_search_depth` | `mcts`          | 0~8         | 叶节点处的静态搜索深度                 |
 | `exploration`       | `mcts`          | 0~10        | UCB 探索系数                           |
@@ -80,7 +79,7 @@ Windows 下可执行文件带 `.exe` 后缀。`--help` 列出全部参数与默�
 - **随机源**：骰子随机源由 `core::Game` 持有，构造时用 `seed + group` 播种；AI 在每一局开始时用同一种子重新播种，因此同组两局的随机流镜像对称，单局结果不依赖批次内的先后顺序。
 - **布阵**：布阵按**玩家**绑定——`--layouts-a` 始终提交给 A 方，`--layouts-b` 始终提交给 B 方，A 方换边不改变各自用哪套布阵。组内按 `group % 布阵数` 轮换。默认双方用同一套内置布阵，此时配对局镜像等价，A 方得分率必然且必须恰好为 50.00%——这是路由与配对正确性的自检。
 - **走子**：每回合经 `core::Game::roll_dice` 掷骰，再调用 `ai::decide_move`，最后经 `core::Game::make_move` 结算；结算内部仍由 `core::apply_move_and_settle` 统一实现。AI 参数由 `--param-*` 覆盖，默认值与 `SearchConfig` / `MctsConfig` / `GraphConfig` 一致。
-- **搜索预算**：默认 `node_budget=0`、`time_budget_ms=0`，期望搜索按固定 `depth` 搜，结果与机器速度无关。给出任一预算后进入迭代加深：从 `min_depth` 起逐层加深，每个节点检查预算，耗尽即停止并返回最近一个完整层的着法。节点预算是确定性口径（同一局面同一预算必然搜到同样的节点数与着法）；墙钟兜底会引入机器相关的不确定性，只建议在需要硬上限的场合开启。
+- **搜索预算**：默认 `node_budget=0`，期望搜索按固定 `depth` 搜，结果与机器速度无关。给出节点预算后进入迭代加深：从 `min_depth` 起逐层加深，每个节点检查预算，耗尽即停止并返回最近一个完整层的着法。预算是确定性口径（同一局面同一预算必然搜到同样的节点数与着法），搜索过程不读墙钟。
 - **计时**：只在 `ai::decide_move` 前后读一次 `steady_clock`，每手一次；掷骰、枚举与落子都不计入思考耗时。计时始终开启，但只用于报告，不影响对局结果。
 - **终局**：任一方占角或吃光对方即胜。达到 `--max-plies` 仍未终局记为和棋；无合法着法或抛异常记为异常，异常局不计入胜率分母，并让进程以退出码 1 结束。
 

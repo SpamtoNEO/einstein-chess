@@ -5,12 +5,11 @@
 /// 胜率评估。搜索只读传入局面，CHANCE 节点只改自己的副本。
 ///
 /// 迭代加深的预算按**节点数**而不是墙钟累计：同一局面在同一种子与同一预算下必定给出同一
-/// 决策。`time_budget_ms > 0` 时才读墙钟，作为慢机器的兜底。
+/// 决策，所以搜索过程不读墙钟。
 
 #include "expectiminimax.h"
 
 #include <algorithm>
-#include <chrono>
 #include <limits>
 #include <random>
 #include <stdexcept>
@@ -35,18 +34,13 @@ namespace {
 // 终局值略高于/低于任何 [0,1] 的胜率，并让"更早获胜/更晚失败"更优。
 constexpr double kTerminalEpsilon = 1.0e-6;
 
-// 每累计这么多个节点检查一次墙钟（只在 time_budget_ms > 0 时启用），避免每次取样。
-constexpr long long kTimeCheckMask = 255;
-
 /// @brief 一次决策内的节点计数与停机条件。
 ///
 /// 计数与预算都不依赖墙钟，因此节点的展开顺序固定、中断点固定；`aborted` 一旦置位，
 /// 上层必须丢弃本次迭代的结果，不能把半棵子树的值当成完整值使用。
 struct SearchContext {
     long long nodes = 0;
-    long long node_budget = 0;     ///< <=0 表示不限
-    long long time_budget_ms = 0;  ///< <=0 表示不设墙钟兜底
-    std::chrono::steady_clock::time_point start{};
+    long long node_budget = 0;  ///< <=0 表示不限
     bool aborted = false;
 
     [[nodiscard]] bool should_stop() {
@@ -56,15 +50,6 @@ struct SearchContext {
         if (node_budget > 0 && nodes >= node_budget) {
             aborted = true;
             return true;
-        }
-        if (time_budget_ms > 0 && (nodes & kTimeCheckMask) == 0) {
-            const long long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                          std::chrono::steady_clock::now() - start)
-                                          .count();
-            if (elapsed >= time_budget_ms) {
-                aborted = true;
-                return true;
-            }
         }
         return false;
     }
@@ -203,13 +188,11 @@ SearchOutcome choose_expectiminimax(const core::GameState& state, const SearchOp
     // 根节点行棋方必须取 current_side：Botzone 适配层会把 player1_side 固定为红方。
     const core::Side root = state.current_side;
     const int max_depth = std::max(1, options.max_depth);
-    const bool limited = options.node_budget > 0 || options.time_budget_ms > 0;
+    const bool limited = options.node_budget > 0;
     const int min_depth = limited ? std::clamp(options.min_depth, 1, max_depth) : max_depth;
 
     SearchContext ctx;
     ctx.node_budget = options.node_budget;
-    ctx.time_budget_ms = options.time_budget_ms;
-    ctx.start = std::chrono::steady_clock::now();
 
     // 固定深度模式只跑一轮；迭代加深模式逐层加深，只有完整搜完的层才覆盖结果。
     for (int depth = min_depth; depth <= max_depth; ++depth) {

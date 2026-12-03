@@ -79,4 +79,19 @@ run_match_tool(bad-layout-file 2
     --layouts-a file:match_cli_bad_layouts.txt --games 2)
 expect_contains(bad-layout-file "${MATCH_STDERR}" "布阵文件第 1 行无效")
 
-message(STATUS "match_cli: help, param validation, mirror self-play, CSV round-trip, layout errors")
+# 6) 规模上限：手误写成天文数字时必须在开赛前报错，而不是干跑一整夜。
+run_match_tool(bad-games 2 --games 1000002 --param-a depth=2 --param-b depth=2)
+expect_contains(bad-games "${MATCH_STDERR}" "--games")
+expect_contains(bad-games "${MATCH_STDERR}" "不能超过")
+run_match_tool(bad-max-plies 2 --max-plies 20000 --param-a depth=2 --param-b depth=2)
+expect_contains(bad-max-plies "${MATCH_STDERR}" "--max-plies")
+
+# 7) 权重只有 n-tuple 评估才用得上：给了权重却不是 n-tuple 时必须报错，不能静默忽略。
+run_match_tool(bad-weights 2 --weights-a nope.bin --param-a depth=2 --param-b depth=2 --games 2)
+expect_contains(bad-weights "${MATCH_STDERR}" "权重")
+
+# 8) 已删除的墙钟预算键必须落到"未知参数"分支，而不是被静默接受。
+run_match_tool(removed-param 2 --param-a time_budget_ms=100 --games 2)
+expect_contains(removed-param "${MATCH_STDERR}" "未知参数")
+
+message(STATUS "match_cli: help, param validation, mirror self-play, CSV round-trip, layout/size/weights errors")

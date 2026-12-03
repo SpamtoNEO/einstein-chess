@@ -13,13 +13,12 @@ class TranspositionTable;
 
 /// @brief 一次搜索的深度与预算。
 ///
-/// `node_budget` 与 `time_budget_ms` 都 <= 0 时是固定深度搜索；否则从 `min_depth`
-/// 起逐层加深，任一层没搜完就退回上一层的结果。
+/// `node_budget` <= 0 时是固定深度搜索；否则从 `min_depth` 起逐层加深，任一层没搜完
+/// 就退回上一层的结果。
 struct SearchOptions {
-    int min_depth = 1;             ///< 迭代加深的起始深度
-    int max_depth = 5;             ///< 固定深度，或迭代加深的上限
-    long long node_budget = 0;     ///< 节点预算；<=0 表示不限
-    long long time_budget_ms = 0;  ///< 墙钟兜底（毫秒）；<=0 表示不设
+    int min_depth = 1;          ///< 迭代加深的起始深度
+    int max_depth = 5;          ///< 固定深度，或迭代加深的上限
+    long long node_budget = 0;  ///< 节点预算；<=0 表示不限
 };
 
 /// @brief 一次决策的搜索统计。只读输出，不参与决策。

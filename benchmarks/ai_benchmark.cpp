@@ -27,6 +27,7 @@
 #include "core/types.h"
 #include "core/validation.h"
 #include "match_runner.h"
+#include "ui/cli/cli_input.h"
 
 namespace {
 
@@ -137,31 +138,18 @@ struct Options {
     int depth = kSearchDepth;       ///< 搜索深度（固定深度模式下为唯一深度）
     int min_depth = 1;              ///< 迭代加深的起始深度
     long long node_budget = 0;      ///< 节点预算；0 表示不限
-    long long time_budget_ms = 0;   ///< 墙钟兜底；0 表示不设
     int repeats = kLatencyRepeats;  ///< 每个局面的重复次数
     bool no_self_play = false;      ///< 只测延迟，跳过 40 局自对弈
     bool help = false;              ///< 显示帮助
 };
 
-/// 解析十进制整数。
+/// 解析十进制整数；与交互式命令行共用 `cli::parse_int_array` 的严格规则。
 [[nodiscard]] bool parse_int(std::string_view text, int& value) {
-    int parsed = 0;
-    const auto result = std::from_chars(text.data(), text.data() + text.size(), parsed);
-    if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) {
+    const auto values = cli::parse_int_array<1>(text);
+    if (!values) {
         return false;
     }
-    value = parsed;
-    return true;
-}
-
-/// 解析十进制长整数。
-[[nodiscard]] bool parse_long_long(std::string_view text, long long& value) {
-    long long parsed = 0;
-    const auto result = std::from_chars(text.data(), text.data() + text.size(), parsed);
-    if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) {
-        return false;
-    }
-    value = parsed;
+    value = (*values)[0];
     return true;
 }
 
@@ -174,7 +162,6 @@ void print_usage(std::ostream& out) {
         << "  --min-depth <1-" << kMaxDepth
         << ">  迭代加深的起始深度（默认 1；仅当预算 >0 时生效）\n"
         << "  --node-budget <整数>  一次决策的节点预算，0 表示不限（默认 0）\n"
-        << "  --time-budget <毫秒>  墙钟兜底，0 表示不设（默认 0；开启后决策可能随负载变化）\n"
         << "  --repeats <整数>      每个局面的重复次数，至少 " << kMinRepeats << "（默认 "
         << kLatencyRepeats << "）\n"
         << "  --no-self-play        只测单步延迟，跳过 40 局自对弈\n"
@@ -236,25 +223,12 @@ void print_usage(std::ostream& out) {
                 error = "--node-budget 缺少值";
                 return std::nullopt;
             }
-            long long value = 0;
-            if (!parse_long_long(argv[++i], value) || value < 0) {
+            int value = 0;
+            if (!parse_int(argv[++i], value) || value < 0) {
                 error = "--node-budget 不能为负";
                 return std::nullopt;
             }
             options.node_budget = value;
-            continue;
-        }
-        if (arg == "--time-budget") {
-            if (i + 1 >= argc) {
-                error = "--time-budget 缺少值";
-                return std::nullopt;
-            }
-            long long value = 0;
-            if (!parse_long_long(argv[++i], value) || value < 0) {
-                error = "--time-budget 不能为负";
-                return std::nullopt;
-            }
-            options.time_budget_ms = value;
             continue;
         }
         if (arg == "--no-self-play") {
@@ -295,7 +269,6 @@ LatencyStats measure_latency(const core::GameState& state, std::string_view name
     options.min_depth = config.expectiminimax.min_depth;
     options.max_depth = config.expectiminimax.max_depth;
     options.node_budget = config.expectiminimax.node_budget;
-    options.time_budget_ms = config.expectiminimax.time_budget_ms;
     const ai::detail::SearchOutcome probe = ai::detail::choose_expectiminimax(state, options);
 
     std::cout << std::left << std::setw(10) << name << std::right << std::fixed
@@ -354,11 +327,9 @@ int main(int argc, char** argv) {
         config.expectiminimax.max_depth = parsed->depth;
         config.expectiminimax.min_depth = parsed->min_depth;
         config.expectiminimax.node_budget = parsed->node_budget;
-        config.expectiminimax.time_budget_ms = parsed->time_budget_ms;
 
         std::cout << "AI 基准: depth=" << parsed->depth << ", min_depth=" << parsed->min_depth
-                  << ", node_budget=" << parsed->node_budget
-                  << ", time_budget=" << parsed->time_budget_ms << "ms, repeats=" << parsed->repeats
+                  << ", node_budget=" << parsed->node_budget << ", repeats=" << parsed->repeats
                   << "\n";
         measure_latency(opening, "opening", config, parsed->repeats);
         measure_latency(fallback, "fallback", config, parsed->repeats);

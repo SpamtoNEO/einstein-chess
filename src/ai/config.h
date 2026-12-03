@@ -55,11 +55,11 @@ inline constexpr std::array kEvalKinds = {EvalKind::Race, EvalKind::Ntuple};
 /// @brief 期望搜索参数。
 ///
 /// 两种模式由预算字段区分：
-/// - `node_budget == 0 && time_budget_ms == 0`：**固定深度**，只搜 `max_depth` 层；
+/// - `node_budget == 0`：**固定深度**，只搜 `max_depth` 层；
 /// - 否则：**迭代加深**，从 `min_depth` 起逐层加深，预算耗尽就退回上一层的结果。
 ///
 /// 节点预算是确定性的：只累计进入搜索的节点数，不读墙钟，因此同一局面在同一种子、同一预算下
-/// 总是给出同一决策。`time_budget_ms` 只作慢机器的兜底（>0 时会读墙钟），默认关闭。
+/// 总是给出同一决策。
 struct SearchConfig {
     /// 固定深度模式下的搜索深度，按 ply（走子手数）计：1 只看当前这一步。
     /// 默认 5；`ai_benchmark` 显式使用深度 4，以保持性能基准口径。
@@ -67,11 +67,8 @@ struct SearchConfig {
     /// 迭代加深的起始深度；预算足够时一定会搜满这一层。至少为 1，且不超过 `max_depth`。
     int min_depth = 1;
     /// 一次决策的节点预算（进入搜索的节点数）；<=0 表示不限，按固定深度搜。
-    /// 与墙钟无关，是复现性依赖的预算口径。
+    /// 这是复现性依赖的预算口径：预算越大，同一局面下搜得越深。
     long long node_budget = 0;
-    /// 一次决策的墙钟兜底（毫秒）；<=0 表示不设。仅用于慢机器上避免超时，
-    /// 一旦触发就丢弃当前层，因此开启后决策可能随机器负载变化。
-    long long time_budget_ms = 0;
 };
 
 /// @brief 蒙特卡洛树搜索参数。
@@ -121,7 +118,7 @@ struct PlayerConfig {
     if (search.max_depth < 1 || search.min_depth < 1 || search.min_depth > search.max_depth) {
         return false;
     }
-    if (search.node_budget < 0 || search.time_budget_ms < 0) {
+    if (search.node_budget < 0) {
         return false;
     }
     return config.search != SearchKind::Random || config.eval == EvalKind::Race;

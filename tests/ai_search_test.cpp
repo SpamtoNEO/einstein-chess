@@ -606,27 +606,7 @@ int main() {
         expect(first.move == second.move, "节点预算耗尽的着法确定");
     }
 
-    // 18. 墙钟兜底：预算内无法搜完时也必须正常返回合法着法。
-    {
-        core::GameState state = base_state(core::Side::Red, 2);
-        put(state, {3, 3}, core::Side::Red, 1);
-        put(state, {2, 2}, core::Side::Red, 2);
-        put(state, {0, 4}, core::Side::Blue, 1);
-        put(state, {1, 4}, core::Side::Blue, 2);
-
-        ai::detail::SearchOptions options;
-        options.min_depth = 1;
-        options.max_depth = 8;
-        options.time_budget_ms = 1;
-        const ai::detail::SearchOutcome outcome = ai::detail::choose_expectiminimax(state, options);
-        expect(outcome.stats.nodes > 0, "墙钟兜底时仍然展开过节点");
-        expect(outcome.stats.depth_reached >= 1, "墙钟兜底时至少完成第一层");
-        expect(
-            core::rules::check_move(state.rules_view(), outcome.move.from, outcome.move.to).empty(),
-            "墙钟兜底时返回合法着法");
-    }
-
-    // 19. 搜索配置校验：深度阶梯与预算的取值范围。
+    // 18. 搜索配置校验：深度阶梯与预算的取值范围。
     {
         ai::PlayerConfig config;
         expect(ai::is_valid_player_config(config), "默认搜索配置合法");
@@ -642,9 +622,6 @@ int main() {
         config.expectiminimax.max_depth = 5;
         config.expectiminimax.node_budget = -1;
         expect(!ai::is_valid_player_config(config), "拒绝负数节点预算");
-        config.expectiminimax.node_budget = 0;
-        config.expectiminimax.time_budget_ms = -1;
-        expect(!ai::is_valid_player_config(config), "拒绝负数墙钟预算");
     }
 
     return test_support::finish();
