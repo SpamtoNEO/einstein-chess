@@ -29,6 +29,12 @@ else()
     target_compile_options(einstein_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Werror $<$<CONFIG:Debug>:-Og -g> $<$<NOT:$<CONFIG:Debug>>:-O2>)
 endif()
 
+# 外部文本解析：只有头文件、只依赖标准库的叶子模块，供各命令行程序与单测共用。
+# 它不依赖 core/ai，core/ai 也不依赖它，因此可以放在依赖图最底层而不制造环。
+add_library(einstein_parse INTERFACE)
+target_include_directories(einstein_parse INTERFACE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(einstein_parse INTERFACE einstein_warnings)
+
 # 依赖顺序：core 无外部依赖；ai 依赖 core；storage 依赖 core + ai（存档要记录 AI 档位）；
 # 可执行目标最后加入，其中 GUI 由 EINSTEIN_BUILD_GUI 控制。
 add_subdirectory(src/core)

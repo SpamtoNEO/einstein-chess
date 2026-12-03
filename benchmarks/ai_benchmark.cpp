@@ -27,7 +27,7 @@
 #include "core/types.h"
 #include "core/validation.h"
 #include "match_runner.h"
-#include "ui/cli/cli_input.h"
+#include "parse/integer.h"
 
 namespace {
 
@@ -143,9 +143,9 @@ struct Options {
     bool help = false;              ///< 显示帮助
 };
 
-/// 解析十进制整数；与交互式命令行共用 `cli::parse_int_array` 的严格规则。
+/// 解析十进制整数；与交互式命令行共用 `parse::integers` 的严格规则。
 [[nodiscard]] bool parse_int(std::string_view text, int& value) {
-    const auto values = cli::parse_int_array<1>(text);
+    const auto values = parse::integers<1>(text);
     if (!values) {
         return false;
     }

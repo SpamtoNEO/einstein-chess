@@ -43,7 +43,7 @@
 #include "ai/ntuple.h"
 #include "core/types.h"
 #include "match_runner.h"
-#include "ui/cli/cli_input.h"
+#include "parse/integer.h"
 
 namespace {
 
@@ -450,9 +450,9 @@ struct Options {
 constexpr int kMaxGames = 1'000'000;
 constexpr int kMaxPlies = 10'000;
 
-/// @brief 解析十进制整数；与交互式命令行共用 `cli::parse_int_array` 的严格规则。
+/// @brief 解析十进制整数；与交互式命令行共用 `parse::integers` 的严格规则。
 [[nodiscard]] bool parse_int(std::string_view text, int& value) {
-    const auto values = cli::parse_int_array<1>(text);
+    const auto values = parse::integers<1>(text);
     if (!values) {
         return false;
     }
@@ -485,22 +485,13 @@ constexpr int kMaxPlies = 10'000;
     return true;
 }
 
-/// @brief 解析正整数种子，支持 0x 十六进制前缀。
+/// @brief 解析种子：十进制 32 位无符号整数，与交互式命令行的 `--seed` 同一套规则。
 [[nodiscard]] bool parse_seed(std::string_view text, std::uint32_t& value) {
-    int base = 10;
-    if (text.size() > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X')) {
-        base = 16;
-        text.remove_prefix(2);
-    }
-    if (text.empty()) {
+    const auto parsed = parse::uint32(text);
+    if (!parsed) {
         return false;
     }
-    std::uint32_t parsed = 0;
-    const auto result = std::from_chars(text.data(), text.data() + text.size(), parsed, base);
-    if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) {
-        return false;
-    }
-    value = parsed;
+    value = *parsed;
     return true;
 }
 
@@ -521,8 +512,8 @@ void print_usage(std::ostream& out) {
         << "  --param-b <键=值>               覆盖 B 方搜索参数，可重复\n"
         << "                                 可用键: " << param_key_choices() << "\n"
         << "  --games <偶数>                  总对局数（默认 " << defaults.games << "）\n"
-        << "  --seed <整数>                   骰子与 AI 的基准种子，支持 0x 前缀（默认 "
-        << defaults.seed << "）\n"
+        << "  --seed <整数>                   骰子与 AI 的基准种子（默认 " << defaults.seed
+        << "）\n"
         << "  --layouts-a <来源>              A 方布阵来源（默认 builtin:" << default_layout_count()
         << "）\n"
         << "  --layouts-b <来源>              B 方布阵来源（默认 builtin:" << default_layout_count()
@@ -1008,9 +999,8 @@ void write_csv(const std::string& path, const std::string& spec, const std::vect
     out << std::fixed << std::setprecision(3);
     for (std::size_t i = 0; i < rows.size(); ++i) {
         const Row& row = rows[i];
-        out << i << ',' << row.group << ',' << "0x" << std::hex << std::uppercase << row.ai_seed
-            << std::dec << ',' << "0x" << std::hex << std::uppercase << row.dice_seed << std::dec
-            << ',' << row.a_side << ',' << row.layout_a_id << ','
+        out << i << ',' << row.group << ',' << row.ai_seed << ',' << row.dice_seed << ','
+            << row.a_side << ',' << row.layout_a_id << ','
             << layout_text(layouts_a[row.layout_a_id]) << ',' << row.layout_b_id << ','
             << layout_text(layouts_b[row.layout_b_id]) << ',' << row.winner << ',' << row.plies
             << ',' << (row.aborted ? 1 : 0) << ",\"";
@@ -1077,9 +1067,15 @@ void write_csv(const std::string& path, const std::string& spec, const std::vect
                                      " 行字段数不是 13（旧格式请用新版本重新生成）");
         }
         Row row;
+        const auto ai_seed = parse::uint32(fields[2]);
+        const auto dice_seed = parse::uint32(fields[3]);
+        if (!ai_seed || !dice_seed) {
+            throw std::runtime_error("CSV 第 " + std::to_string(line_number) +
+                                     " 行种子列不是十进制整数（旧格式请用新版本重新生成）");
+        }
         row.group = std::stoi(fields[1]);
-        row.ai_seed = static_cast<std::uint32_t>(std::stoul(fields[2], nullptr, 0));
-        row.dice_seed = static_cast<std::uint32_t>(std::stoul(fields[3], nullptr, 0));
+        row.ai_seed = *ai_seed;
+        row.dice_seed = *dice_seed;
         row.a_side = fields[4].empty() ? 'r' : fields[4][0];
         row.layout_a_id = static_cast<std::size_t>(std::stoul(fields[5]));
         row.layout_b_id = static_cast<std::size_t>(std::stoul(fields[7]));
@@ -1106,11 +1102,9 @@ void write_csv(const std::string& path, const std::string& spec, const std::vect
     return std::to_string(benchmark::kDefaultLayouts.size());
 }
 
-/// @brief 把种子格式化成带 0x 前缀的大写十六进制。
+/// @brief 把种子格式化成十进制文本；与 `--seed` 的输入格式保持一致。
 [[nodiscard]] std::string seed_text(std::uint32_t seed) {
-    std::ostringstream out;
-    out << "0x" << std::hex << std::uppercase << seed;
-    return out.str();
+    return std::to_string(seed);
 }
 
 }  // namespace

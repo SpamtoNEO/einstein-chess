@@ -58,7 +58,8 @@ Catch2 或 GTest。`game_fixture.h` 提供局面构造与比较，用例按需�
 | `cli_endgame` | 人类一步获胜后的终局展示 | 固定终局存档 | 无 | 保留 |
 | `cli_eof_after_ai` | 电脑一手终结后 stdin 结束仍展示终局 | 固定 AI 终局存档 + EOF | [`#cli-eof-after-ai`](../docs/HISTORY.md#cli-eof-after-ai) | 保留（补缺口） |
 | `match_cli` | 匹配工具参数表、布阵来源、镜像自检、CSV 报告往返 | 退出码 + 输出关键字 + CSV 结构 | 无 | 新增 |
-| `cli_input` | 纯解析边界、整行数字 | 输入/输出表 | 无 | 保留 |
+| `parse_integer` | `parse` 模块的纯解析边界、整行数字 | 输入/输出表 | 无 | 保留 |
+| `menu_input` | 菜单编号 1..N 的范围校验 | 输入/输出表 | 无 | 新增 |
 
 ## 已确认的缺口
 

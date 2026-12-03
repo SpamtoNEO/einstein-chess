@@ -28,11 +28,12 @@
 #endif
 
 #include "ai/ai.h"
-#include "cli_input.h"
 #include "core/game.h"
 #include "core/game_state.h"
 #include "core/rules.h"
 #include "core/types.h"
+#include "menu_input.h"
+#include "parse/integer.h"
 #include "storage/save_manager.h"
 
 namespace {
@@ -153,8 +154,7 @@ std::optional<ai::Level> choose_ai_level() {
             return ai::kDefaultLevel;
         }
 
-        const auto number =
-            cli::parse_menu_number(level_input, static_cast<int>(ai::kAllLevels.size()));
+        const auto number = cli::menu_number(level_input, static_cast<int>(ai::kAllLevels.size()));
         if (number) {
             return ai::kAllLevels[static_cast<std::size_t>(*number - 1)];
         }
@@ -242,7 +242,7 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, ai::Level a
                 }
 
                 // 先整行解析出 4 个整数；必须恰好 4 个，多余 token 也视为格式错误。
-                const auto move_values = cli::parse_int_array<4>(move_input);
+                const auto move_values = parse::integers<4>(move_input);
                 if (!move_values) {
                     std::cout << "命令不合法\n\n";
                     continue;
@@ -339,7 +339,7 @@ int main(int argc, char* argv[]) {
                 return 2;
             }
             const std::string_view seed_text = argv[++i];
-            const auto seed = cli::parse_seed(seed_text);
+            const auto seed = parse::uint32(seed_text);
             if (!seed) {
                 std::cerr << "--seed 需要一个 0.." << std::numeric_limits<unsigned int>::max()
                           << " 的整数，收到: " << std::string(seed_text) << "\n";
@@ -444,8 +444,7 @@ int main(int argc, char* argv[]) {
                 std::cout << "\n输入已结束，退出。\n";
                 return 0;
             }
-            const auto save_number =
-                cli::parse_menu_number(save_id_str, static_cast<int>(saves.size()));
+            const auto save_number = cli::menu_number(save_id_str, static_cast<int>(saves.size()));
             if (!save_number) {
                 std::cout << "无效的选择。\n";
                 continue;
@@ -540,7 +539,7 @@ int main(int argc, char* argv[]) {
                 std::cout << "\n输入已结束，退出。\n";
                 return 0;
             }
-            const auto player_layout = cli::parse_int_array<core::Board::kChessCount>(layout_input);
+            const auto player_layout = parse::integers<core::Board::kChessCount>(layout_input);
             if (!player_layout) {
                 std::cout << "命令不合法\n\n";
                 continue;

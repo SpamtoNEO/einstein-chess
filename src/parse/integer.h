@@ -1,8 +1,12 @@
-/// @file src/ui/cli/cli_input.h
-/// @brief CLI 输入解析：把一整行文本解析成数字或定长数组。
+/// @file src/parse/integer.h
+/// @brief 严格文本解析：把命令行与交互输入的一行文本转换为整数。
 ///
-/// 刻意不依赖 Qt、SQLite 或游戏核心，便于用普通 C++ 单元测试覆盖边界值；
-/// 命令行参数与交互输入共用同一套规则，避免解析逻辑在 main_cli.cpp 里散落多份。
+/// 只做"外部文本 → 程序内的值"这一个方向，不负责格式化、拼接或编码转换；
+/// 反方向的需求请放到各自的输出代码里。刻意不依赖 Qt、SQLite 或游戏核心，
+/// 因此可以被交互式命令行、基准工具与普通单元测试共同使用。
+///
+/// 所有函数都要求整段文本被恰好消费：多余字符、正负号、溢出都按失败处理，
+/// 不用 `strtol`/`stoul`，避免负号回绕、`errno` 的平台差异与宽度截断。
 
 #pragma once
 
@@ -11,19 +15,18 @@
 #include <charconv>
 #include <cstddef>
 #include <optional>
-#include <string>
 #include <string_view>
 #include <system_error>
 
-namespace cli {
+namespace parse {
 
-/// @brief 把 `--seed` 的文本解析为非负整数。
+/// @brief 解析一个 32 位无符号整数。
 /// @param text 待解析的整行文本
 /// @return 解析成功返回数值；空串、带正负号、含空白或尾随字符、超出
 ///         `unsigned int` 范围时返回 `std::nullopt`
-/// @note 用 `std::from_chars` 而不是 `strtoul`，避免负号回绕、errno 的平台差异
-///       以及 `unsigned long` 宽度不同带来的截断。
-[[nodiscard]] inline std::optional<unsigned int> parse_seed(std::string_view text) {
+/// @note 种子、编号这类"非负且有上界"的量用它；不接受 `0x` 前缀，
+///       写入端也只输出十进制，保证同一种子只有一种写法。
+[[nodiscard]] inline std::optional<unsigned int> uint32(std::string_view text) {
     if (text.empty()) {
         return std::nullopt;
     }
@@ -47,9 +50,9 @@ namespace cli {
 /// @param text 待解析的整行文本
 /// @return 恰好读满 N 个整数且其后只剩空白时返回数组，否则返回 `std::nullopt`
 /// @note 多一个 token（例如走法写成 5 个数）直接返回 `std::nullopt`，不像
-///       `operator>>` 循环那样静默忽略；负数可以解析，范围由 `core::rules` 决定。
+///       `operator>>` 循环那样静默忽略；负数可以解析，范围由调用方决定。
 template <std::size_t N>
-[[nodiscard]] std::optional<std::array<int, N>> parse_int_array(std::string_view text) {
+[[nodiscard]] std::optional<std::array<int, N>> integers(std::string_view text) {
     std::array<int, N> values{};
     std::size_t pos = 0;
     for (int& value : values) {
@@ -78,21 +81,4 @@ template <std::size_t N>
     return values;
 }
 
-/// @brief 解析菜单里以 1 开始的编号。
-/// @param text 待解析的整行文本
-/// @param count 菜单项总数，由调用方按当前菜单传入
-/// @return 落在 1..count 内返回编号，否则返回 `std::nullopt`；空行由调用方处理
-/// @note 返回的是用户看到的编号而不是下标，调用方按 `编号 - 1` 取下标。
-[[nodiscard]] inline std::optional<int> parse_menu_number(std::string_view text, int count) {
-    const auto values = parse_int_array<1>(text);
-    if (!values) {
-        return std::nullopt;
-    }
-    const int number = (*values)[0];
-    if (number < 1 || number > count) {
-        return std::nullopt;
-    }
-    return number;
-}
-
-}  // namespace cli
+}  // namespace parse

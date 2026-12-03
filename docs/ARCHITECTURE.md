@@ -9,6 +9,7 @@
 依赖方向是单向的，上层可以依赖下层，下层不反向依赖：
 
 ```text
+parse           纯 C++17，外部文本 → 程序内的值（严格解析，只依赖标准库）
 core            纯 C++17，只用标准库；棋盘、规则、局面校验、对局对象
   ↑
 ai              AI 档位、搜索与评估实现，只依赖 core
@@ -20,6 +21,9 @@ ui/cli          标准库命令行
 ui/botzone      nlohmann/json 协议适配
 ```
 
+`parse` 与 `core` 是两个互不依赖的底层模块：`core` 管棋盘与规则，`parse` 管"把外部
+文本变成值"，任何上层都可以使用 `parse`，它自己只依赖标准库。
+
 `storage` 是唯一直接接触数据库的模块；`ui` 三个入口互不依赖，各自只依赖 `core`、
 `ai`、`storage` 中需要的部分。`core` 不包含任何 Qt、SQLite、JSON 类型，因此可以脱离界面
 单独测试，也可以被 Botzone 与基准程序复用。
@@ -29,16 +33,17 @@ ui/botzone      nlohmann/json 协议适配
 | 目标                        | 类型   | 源目录           | 直接依赖                             |
 | --------------------------- | ------ | ---------------- | ------------------------------------ |
 | `einstein_core`             | 静态库 | `src/core`       | 标准库                               |
+| `einstein_parse`            | INTERFACE | `src/parse`   | 标准库                               |
 | `einstein_ai`               | 静态库 | `src/ai`         | `core`                               |
 | `einstein_storage`          | 静态库 | `src/storage`    | `core`、`ai`、`sqlite3`              |
-| `einstein_cli`              | 可执行 | `src/ui/cli`     | `core`、`ai`、`storage`              |
+| `einstein_cli`              | 可执行 | `src/ui/cli`     | `core`、`ai`、`storage`、`parse`     |
 | `einstein_gui_lib`          | 静态库 | `src/ui/gui`     | `core`、`ai`、`storage`、Qt6 Widgets |
 | `einstein_gui`              | 可执行 | `src/ui/gui`     | `gui_lib`、Qt6                       |
 | `einstein_botzone_protocol` | 静态库 | `src/ui/botzone` | `core`、`ai`、nlohmann/json          |
 | `einstein_botzone`          | 可执行 | `src/ui/botzone` | `botzone_protocol`                   |
-| `einstein_benchmark`        | 可执行 | `benchmarks`     | `core`、`ai`                         |
-| `einstein_match`            | 可执行 | `benchmarks`     | `core`、`ai`                         |
-| `einstein_train_ntuple`     | 可执行 | `tools`          | `core`、`ai`                         |
+| `einstein_benchmark`        | 可执行 | `benchmarks`     | `core`、`ai`、`parse`                |
+| `einstein_match`            | 可执行 | `benchmarks`     | `core`、`ai`、`parse`                |
+| `einstein_train_ntuple`     | 可执行 | `tools`          | `core`、`ai`、`parse`                |
 
 测试目标由 `tests/CMakeLists.txt` 按用例逐个创建，命名规则是 `test_<用例名>`，与被测库的对应关系
 也写在该文件里。构建目标之间的完整依赖关系以各级 `CMakeLists.txt` 为准。

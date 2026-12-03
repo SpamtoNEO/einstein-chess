@@ -328,8 +328,11 @@ add_test(NAME match_cli
 set_tests_properties(match_cli PROPERTIES
                      TIMEOUT 60 LABELS cli WORKING_DIRECTORY ${MATCH_CLI_WORK_DIR})
 
-# CLI 纯解析单测：不启动进程、不依赖 Qt/SQLite，专门覆盖参数与整行数字的边界。
-add_executable(test_cli_input cli_input_test.cpp)
-target_include_directories(test_cli_input PRIVATE ${CMAKE_SOURCE_DIR}/src/ui/cli)
-target_link_libraries(test_cli_input PRIVATE einstein_warnings)
-einstein_add_test(cli_input test_cli_input TIMEOUT 30 LABEL cli)
+# 纯解析单测：不启动进程、不依赖 Qt/SQLite，专门覆盖整行数字与菜单编号的边界。
+add_executable(test_parse_integer parse_integer_test.cpp)
+target_link_libraries(test_parse_integer PRIVATE einstein_parse)
+einstein_add_test(parse_integer test_parse_integer TIMEOUT 30 LABEL cli)
+
+add_executable(test_menu_input menu_input_test.cpp)
+target_link_libraries(test_menu_input PRIVATE einstein_parse)
+einstein_add_test(menu_input test_menu_input TIMEOUT 30 LABEL cli)
