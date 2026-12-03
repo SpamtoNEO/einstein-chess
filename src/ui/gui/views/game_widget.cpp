@@ -8,6 +8,7 @@
 #include "game_widget.h"
 
 #include <QDebug>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QMessageBox>
 #include <QScopeGuard>
@@ -23,45 +24,112 @@
 
 #include "ai/ai.h"
 #include "core/rules.h"
+#include "theme.h"
 #include "dialogs/save_load_dialog.h"
 #include "storage/save_manager.h"
 
 namespace gui {
 
+namespace {
+
+/// @brief 把一次走子格式化成历史列表的一行，例如 `你 R3 (1,2)→(3,4) 吃 B5`。
+/// @param actor 行动方文案（“你”或“电脑”）
+/// @param before 走子之前的局面快照：落子后棋盘上就查不到被吃的棋子了
+/// @param from 起点
+/// @param to 终点
+QString format_move(const QString& actor, const core::GameState& before, core::Pos from,
+                    core::Pos to) {
+    const auto moving = before.board.at(from);
+    const auto captured = before.board.at(to);
+    // 规则允许吃己方棋子，所以“吃”后面可能是己方编号，这里不区分敌我。
+    QString line = QStringLiteral("%1 %2%3 (%4,%5)→(%6,%7)")
+                       .arg(actor)
+                       .arg(moving.side == core::Side::Red ? QStringLiteral("R") : QStringLiteral("B"))
+                       .arg(moving.id)
+                       .arg(static_cast<int>(from.x))
+                       .arg(static_cast<int>(from.y))
+                       .arg(static_cast<int>(to.x))
+                       .arg(static_cast<int>(to.y));
+    if (captured.side != core::Side::None) {
+        line += QStringLiteral(" 吃 %1%2")
+                    .arg(captured.side == core::Side::Red ? QStringLiteral("R")
+                                                         : QStringLiteral("B"))
+                    .arg(captured.id);
+    }
+    return line;
+}
+
+}  // namespace
+
 GameWidget::GameWidget(QWidget* parent) : QWidget(parent), roll_timer_(this), ai_timer_(this) {
+    // 页面底色由 style.qss 的 #gamePage 提供。
+    setObjectName("gamePage");
+
     auto* main_layout = new QVBoxLayout(this);
+    main_layout->setContentsMargins(20, 16, 20, 20);
+    main_layout->setSpacing(16);
+
+    // ---- 顶栏：左边“轮到谁 + 状态文案”，右边两个导航/辅助操作 ----
     auto* top_layout = new QHBoxLayout();
-    auto* content_layout = new QHBoxLayout();
-    auto* right_panel = new QVBoxLayout();
+    top_layout->setSpacing(12);
+
+    turn_pill_ = new QLabel(QStringLiteral("—"), this);
+    turn_pill_->setObjectName("turnPill");
+    turn_pill_->setAlignment(Qt::AlignCenter);
 
     // 对应 style.qss 里的 QLabel#statusLabel。
     status_label_ = new QLabel(QStringLiteral("等待开始游戏…"), this);
     status_label_->setObjectName("statusLabel");
 
-    roll_btn_ = new QPushButton(QStringLiteral("掷骰子"), this);
-    exit_btn_ = new QPushButton(QStringLiteral("返回主页"), this);
     save_btn_ = new QPushButton(QStringLiteral("保存"), this);
-    roll_btn_->setFixedSize(100, 40);
-    exit_btn_->setFixedSize(100, 40);
-    save_btn_->setFixedSize(100, 40);
+    exit_btn_ = new QPushButton(QStringLiteral("返回主页"), this);
+    save_btn_->setMinimumHeight(36);
+    exit_btn_->setMinimumHeight(36);
+    // 保存比返回主页重要一档：前者是次要按钮，后者只留描边。
+    theme::set_variant(save_btn_, QStringLiteral("ghost"));
+    theme::set_variant(exit_btn_, QStringLiteral("ghost"));
+    save_btn_->setMinimumWidth(76);
+    exit_btn_->setMinimumWidth(92);
 
+    top_layout->addWidget(turn_pill_);
     top_layout->addWidget(status_label_);
     top_layout->addStretch();
-    top_layout->addWidget(roll_btn_);
-    top_layout->addWidget(exit_btn_);
     top_layout->addWidget(save_btn_);
+    top_layout->addWidget(exit_btn_);
     main_layout->addLayout(top_layout);
+
+    // ---- 正文：左侧棋盘，右侧一条固定宽度的信息面板 ----
+    auto* content_layout = new QHBoxLayout();
+    content_layout->setSpacing(16);
 
     board_widget_ = new BoardWidget(this);
     dice_widget_ = new DiceWidget(this);
     history_list_ = new QListWidget(this);
     history_list_->setObjectName("historyList");
-    history_list_->setFixedWidth(200);
 
-    right_panel->addWidget(dice_widget_, 0, Qt::AlignHCenter);
-    right_panel->addWidget(history_list_);
+    // 面板用 QFrame 而不是裸 QWidget：QFrame 能可靠地吃到 QSS 的背景与描边。
+    auto* side_panel = new QFrame(this);
+    side_panel->setObjectName("sidePanel");
+    side_panel->setFixedWidth(248);
+    auto* side_layout = new QVBoxLayout(side_panel);
+    side_layout->setContentsMargins(16, 16, 16, 16);
+    side_layout->setSpacing(12);
+
+    auto* history_title = new QLabel(QStringLiteral("对局记录"), side_panel);
+    history_title->setObjectName("sectionLabel");
+
+    // 掷骰子是全局唯一主操作，放在骰子正下方，和它看的点数在一起。
+    roll_btn_ = new QPushButton(QStringLiteral("掷骰子"), side_panel);
+    roll_btn_->setMinimumHeight(44);
+    theme::set_variant(roll_btn_, QStringLiteral("primary"));
+
+    side_layout->addWidget(dice_widget_, 0, Qt::AlignHCenter);
+    side_layout->addWidget(roll_btn_);
+    side_layout->addWidget(history_title);
+    side_layout->addWidget(history_list_, 1);
+
     content_layout->addWidget(board_widget_, 1);
-    content_layout->addLayout(right_panel);
+    content_layout->addWidget(side_panel);
     main_layout->addLayout(content_layout, 1);
 
     connect(roll_btn_, &QPushButton::clicked, this, &GameWidget::on_roll_dice_clicked);
@@ -243,9 +311,14 @@ void GameWidget::show_message(const QString& msg) {
     toast_->show_message(msg);
 }
 
-void GameWidget::add_history_log(const QString& text) {
-    // 追加即发生顺序；滚到底保证最新一手可见。
-    history_list_->addItem(text);
+void GameWidget::add_history_log(const QString& text, bool is_player) {
+    // 序号由列表长度推出：双方交替落子，序号自然连续，不需要额外计数器。
+    const QString line = QStringLiteral("%1  %2")
+                             .arg(history_list_->count() + 1, 2, 10, QLatin1Char('0'))
+                             .arg(text);
+    auto* item = new QListWidgetItem(line, history_list_);
+    // 人类一手亮、电脑一手暗：不必逐行读“你/电脑”也能分清回合归属。
+    item->setForeground(theme::color(is_player ? theme::kTextHi : theme::kTextMid));
     history_list_->scrollToBottom();
 }
 
@@ -281,21 +354,8 @@ void GameWidget::on_cell_clicked(core::Pos pos) {
             game_.make_move(*selected_pos_, pos);
             selected_pos_ = std::nullopt;
 
-            // 用快照读终点：落子后棋盘那格已是己方棋子，只有快照还留着被吃的棋子。
-            auto target_piece = state.board.at(pos);
-            QString log = QStringLiteral("你: (%1,%2)->(%3,%4)")
-                              .arg(from_pos.x)
-                              .arg(from_pos.y)
-                              .arg(pos.x)
-                              .arg(pos.y);
-            // 规则允许吃己方棋子，所以“吃”后面可能是己方编号。
-            if (target_piece.side != core::Side::None) {
-                log += QStringLiteral(" 吃 %1%2")
-                           .arg(target_piece.side == core::Side::Red ? "R" : "B")
-                           .arg(target_piece.id);
-            }
-
-            add_history_log(log);
+            // 用快照格式化：落子后棋盘那格已是己方棋子，只有快照还留着被吃的棋子。
+            add_history_log(format_move(QStringLiteral("你"), state, from_pos, pos), true);
             update_ui();
             snapshot_scene();
 
@@ -453,20 +513,11 @@ void GameWidget::handle_ai_turn() {
         auto move = ai::decide_move(game_.get_state(), ai_level_);
 
         // 落子前算好日志（落子后读不到被吃的棋子），但先不写列表，避免失败时留下假记录。
-        auto target_piece = game_.get_state().board.at(move.to);
-        QString log = QStringLiteral("电脑: (%1,%2)->(%3,%4)")
-                          .arg(move.from.x)
-                          .arg(move.from.y)
-                          .arg(move.to.x)
-                          .arg(move.to.y);
-        if (target_piece.side != core::Side::None) {
-            log += QStringLiteral(" 吃 %1%2")
-                       .arg(target_piece.side == core::Side::Red ? "R" : "B")
-                       .arg(target_piece.id);
-        }
+        const QString log =
+            format_move(QStringLiteral("电脑"), game_.get_state(), move.from, move.to);
 
         game_.make_move(move.from, move.to);
-        add_history_log(log);
+        add_history_log(log, false);
         update_ui();
         snapshot_scene();
     } catch (const std::exception& e) {
@@ -506,8 +557,10 @@ void GameWidget::update_ui() {
 
     // 中止优先于一切：不显示回合文案，也不允许掷骰。
     if (game_aborted_) {
+        turn_pill_->setText(QStringLiteral("异常"));
+        theme::set_variant(turn_pill_, QStringLiteral("error"));
         status_label_->setText(
-            QStringLiteral("⚠️ 对局异常：%1；请返回主页后重新开局或读档。").arg(abort_reason_));
+            QStringLiteral("对局异常：%1；请返回主页后重新开局或读档。").arg(abort_reason_));
         roll_btn_->setEnabled(false);
         return;
     }
@@ -515,8 +568,10 @@ void GameWidget::update_ui() {
     // 文案与按钮必须成对更新，否则会出现“请掷骰子”却按钮灰的矛盾界面。
     if (state.phase == core::Phase::GameOver) {
         // 终局：展示胜者并禁用掷骰后直接返回。
-        status_label_->setText(QStringLiteral("🏆 %1 获胜")
-                                   .arg(QString::fromStdString(core::side_name(state.winner))));
+        turn_pill_->setText(QStringLiteral("结束"));
+        theme::set_variant(turn_pill_, QStringLiteral("ai"));
+        status_label_->setText(
+            QStringLiteral("%1 获胜").arg(QString::fromStdString(core::side_name(state.winner))));
         roll_btn_->setEnabled(false);
         return;
     }
@@ -527,22 +582,26 @@ void GameWidget::update_ui() {
         state.current_dice ? QString::number(*state.current_dice) : QStringLiteral("?");
 
     if (state.current_side == state.player1_side) {
+        turn_pill_->setText(QStringLiteral("你"));
+        theme::set_variant(turn_pill_, QStringLiteral("human"));
         if (state.phase == core::Phase::ThrowingDice) {
             // 全局唯一点亮掷骰按钮的组合。
-            status_label_->setText(QStringLiteral("轮到你了，请掷骰子"));
+            status_label_->setText(QStringLiteral("轮到你了 · 请掷骰子"));
             roll_btn_->setEnabled(true);
         } else {
-            status_label_->setText(QStringLiteral("🎲 你掷出了 ") + dice_text +
-                                   QStringLiteral("，请走棋"));
+            status_label_->setText(QStringLiteral("你掷出了 ") + dice_text +
+                                   QStringLiteral(" 点 · 请走棋"));
             roll_btn_->setEnabled(false);
         }
     } else {
         // 电脑回合：两个子阶段都由定时器推进，按钮保持禁用。
+        turn_pill_->setText(QStringLiteral("电脑"));
+        theme::set_variant(turn_pill_, QStringLiteral("ai"));
         if (state.phase == core::Phase::ThrowingDice) {
-            status_label_->setText(QStringLiteral("🤖 电脑正在掷骰子…"));
+            status_label_->setText(QStringLiteral("电脑正在掷骰子…"));
         } else {
-            status_label_->setText(QStringLiteral("🎲 电脑掷出了 ") + dice_text +
-                                   QStringLiteral("，正在思考…"));
+            status_label_->setText(QStringLiteral("电脑掷出了 ") + dice_text +
+                                   QStringLiteral(" 点 · 思考中…"));
         }
         roll_btn_->setEnabled(false);
     }

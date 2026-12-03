@@ -137,7 +137,7 @@ int main(int argc, char** argv) {
     test_support::expect(history->count() == before + 1, "点击走子后历史多出一条");
     if (history->count() > before) {
         const QString log = history->item(before)->text();
-        test_support::expect(log.contains(QStringLiteral("(0,2)->(1,2)")),
+        test_support::expect(log.contains(QStringLiteral("(0,2)→(1,2)")),
                              "历史记录写明起点与终点");
     }
 

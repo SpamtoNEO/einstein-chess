@@ -110,8 +110,9 @@ private:
     /// @brief 若当前不是人类回合且未分胜负，就安排一次延迟的 handle_ai_turn()。
     void trigger_ai_if_needed();
     /// @brief 向历史列表追加一行并滚动到底部。
-    /// @param text 形如“你: (0,1)->(1,1) 吃 B3”的一行文本
-    void add_history_log(const QString& text);
+    /// @param text 形如“你 R3 (0,1)→(1,1) 吃 B3”的一行文本，由 format_move 生成
+    /// @param is_player 人类的一手用亮色，电脑的一手用次色，扫一眼就能分清回合归属
+    void add_history_log(const QString& text, bool is_player);
     /// @brief 把当前局面、档位与随机流写进现场快照；失败只告警一次，不打断对局。
     /// @note 布阵阶段的局面会被 save_game 拒绝，这里当作“暂无可用快照”直接跳过。
     void snapshot_scene() noexcept;
@@ -131,6 +132,7 @@ private:
     BoardWidget* board_widget_ = nullptr;    ///< 棋盘绘制者，也是 cell_clicked 的来源
     DiceWidget* dice_widget_ = nullptr;      ///< 骰子点数展示，nullopt 表示未掷
     QLabel* status_label_ = nullptr;         ///< 顶部状态文案
+    QLabel* turn_pill_ = nullptr;            ///< 回合徽标，常驻显示“你 / 电脑”，颜色随状态变
     ToastWidget* toast_ = nullptr;           ///< 悬浮提示，构造末尾创建并先隐藏
     QPushButton* roll_btn_ = nullptr;        ///< 掷骰子，可用性完全由 update_ui() 决定
     QPushButton* exit_btn_ = nullptr;        ///< 返回主页，任何时候都可用
