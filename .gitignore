@@ -4,3 +4,4 @@ build-bench/
 *.db
 *.exe
 AGENTS.md
+botzonedata/
