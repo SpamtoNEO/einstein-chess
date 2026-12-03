@@ -51,6 +51,8 @@
 | [`#prepare-new-game-rng`](#prepare-new-game-rng)           | 新局沿用上一局已消耗的随机流     |
 | [`#benchmark-error-denominator`](#benchmark-error-denominator) | 异常局稀释基准胜率           |
 | [`#collect-negative-cast`](#collect-negative-cast)         | 负坐标先转 `size_t` 再判越界     |
+| [`#pair-block-shard-key`](#pair-block-shard-key)           | 分片组号重复把配对块并成一块     |
+| [`#weights-silently-ignored`](#weights-silently-ignored)   | 不存在的权重文件被静默忽略       |
 
 ## 对局与存档
 
@@ -291,6 +293,29 @@
 - **修复**：`5ec8bf1` 在 AI 走子后先判 `phase == GameOver` 并 `break`，把结算交给循环外的统一展示。
 - **回归**：`cli_eof_after_ai`。
 - **来源**：代码审查（2026-11-27，基线 `f3942aa`）低 2 条。
+
+### `#pair-block-shard-key` 分片组号重复把配对块并成一块
+
+- **现象**：`--report` 合并多个分片的 CSV 后，`配对块:` 一行的块数远少于实际块数——10 个
+  200 局分片合并出 100 块而不是 1000 块，块级 bootstrap 的独立单元由此失真。
+- **触发**：分片跑（每片用自己的 `--seed`，组号都从 0 开始）后用 `--report` 合并。
+- **根因**：汇总按 `row.group` 分块，组号只在分片内唯一；不同分片的同号组被当成同一块，
+  组内的两局也不再是同一对局的两面。
+- **修复**：`b3b3a43` 把块键取为 `(ai_seed, group)`，并在 `Summary::blocks` 与
+  `docs/MATCH.md` 写明分片种子约定。
+- **回归**：`match_cli` 的 `shards` 用例：两个分片各 2 局，合并后必须是 4 局、2 块。
+- **来源**：外部评审（2026-12-03，基线 `b04de44`）。
+
+### `#weights-silently-ignored` 不存在的权重文件被静默忽略
+
+- **现象**：`--weights-a nope.bin` 照常跑完 200 局并以 0 退出，报告里看不出权重从未加载。
+- **触发**：给不存在的权重路径，而评估不是 n-tuple（默认竞速评估根本用不到权重）。
+- **根因**：权重校验读的是 `config.weights_path`，此时它还没有从选项里赋值；而且只在
+  `eval == Ntuple` 时才检查文件是否存在，"给了权重却用别的评估"这条不一致没有报错。
+- **修复**：`52be292` 让 `check_weights` 直接接收选项里的文本，并拒绝"给了权重文件但评估
+  不是 n-tuple"。
+- **回归**：`match_cli` 的 `bad-weights` 用例。
+- **来源**：外部评审（2026-12-03，基线 `b04de44`）。
 
 ## Botzone
 
