@@ -77,17 +77,18 @@ cmake --build build --parallel 8
 .
 ├── .clang-format         # 格式基线，CI 用它做 --dry-run 检查
 ├── .github/workflows/    # CI：构建、测试与格式检查
-├── docs/                 # 规则、使用、构建、架构、存档、取舍、性能、棋力、实验、n-tuple、协议、缺陷台账
+├── docs/                 # 规则、使用、构建、架构、存档、取舍、性能、棋力、实验、n-tuple、协议、缺陷台账、注释规范
 ├── src/
 │   ├── core/             # 纯 C++：棋盘、规则、局面校验、对局对象
 │   ├── ai/               # AI 档位、搜索与评估实现，只依赖 core
+│   ├── parse/            # 文本与命令行切词，只依赖标准库
 │   ├── storage/          # SQLite 封装与存档读写
 │   └── ui/
 │       ├── gui/          # Qt6 界面
 │       ├── cli/          # 终端入口
 │       └── botzone/      # Botzone 协议适配
 ├── tests/                # CTest 用例、固定输入与共享测试头
-├── benchmarks/           # 单步延迟、随机基线与棋力匹配，不注册 CTest
+├── benchmarks/           # 单步延迟、随机基线与棋力匹配，可执行文件由测试脚本调用
 ├── tools/                # 离线工具：n-tuple 权重训练器
 ├── third_party/          # SQLite amalgamation 与 nlohmann/json 单头文件
 ├── CMakeLists.txt        # C++17、统一 -Werror、产物输出到 build/bin
@@ -104,14 +105,14 @@ cmake --build build --parallel 8
 ## 📈 AI 性能基准
 
 延迟、对随机基线与各档配对结果见 [AI 性能基准](docs/BENCHMARK.md) 与
-[AI 棋力匹配](docs/MATCH.md)。`docs/MATCH.md` 是配对棋力数据的唯一记录处，本文不抄写具体胜率与耗时；
+[AI 棋力匹配](docs/MATCH.md)。配对棋力数据以 `docs/MATCH.md` 为准，本文不抄写具体胜率与耗时；
 档位清单与展示名以 `ai.h` 的 `ai::kLevelPresets` 为准，默认档取当前匹配赛最强的一档。
 n-tuple 的训练、权重格式与部署见 [n-tuple 评估](docs/NTUPLE.md)。
 
 ## ⚠️ 当前限制
 
-- **AI 档位**：`ai::Level` 选择档位，清单与展示名以 `ai::kLevelPresets` 为准；默认档取当前匹配赛
-  最强的一档。各档都不含 alpha-beta、置换表与时间预算；档位按算法谱系排列，不承诺强度递增。
+- **AI 档位**：`ai::Level` 选择档位，清单与展示名以 `ai::kLevelPresets` 为准。期望搜索用迭代加深与
+  节点预算，不含 alpha-beta 剪枝；档位按算法谱系排列，不承诺强度递增。
   算法与评估说明见 [设计取舍](docs/DESIGN.md)，训练与部署见 [n-tuple 评估](docs/NTUPLE.md)。
 - **验证平台单一**：构建、测试与运行只在 Windows + MSYS2 UCRT64（GCC 16.2、Qt 6.11）上验证，
   CI 也只覆盖该平台；Linux 与 macOS 未验证，其他编译器在 `-Werror` 下的告警差异可能带来额外修改。

@@ -104,4 +104,4 @@
 - 操作方式与界面流程见 [使用说明](USAGE.md)；
 - 存档里的局面字段见 [存档格式](SAVE_FORMAT.md)；
 - 模块分工与状态机见 [架构说明](ARCHITECTURE.md)；
-- 规则相关的历史缺陷见 [缺陷台账](HISTORY.md) 的 `#board-remainder-click` 等条目。
+- 规则相关的历史缺陷见 [缺陷台账](HISTORY.md) 的 `#collect-negative-cast` 等条目。

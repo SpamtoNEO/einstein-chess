@@ -149,9 +149,9 @@ CSV 是唯一记录：`ms_moves` 保留全部样本，所以 `--report` 能在�
 - 配对局抵消红蓝先手差异，但不消除骰序与布阵的抽样偏差。
 - 大样本建议分片并行：第 k 片用 `--seed <基准 + k × 片内组数>`，组号连续即互不重叠；分片只合并 CSV，不分别下结论。胜负实验中 8~12 片是安全区间，延迟实验必须单进程独占——并发时 `p95` 与 `max` 全是调度噪声。
 
-## 历史基线（旧版工具测量）
+## 历史基线（`--layouts N` 口径）
 
-以下数字由旧版 `einstein_match` 测得（旧参数 `--layouts N`、旧 CSV 列），保留作为对照记录；新工具的延迟口径与列见上文。统一使用 `--seed 2026 --layouts 8 --max-plies 160`，配对、每组播种。矩阵使用当时的默认配置：Search depth 5、Graph 50,000 节点、Mcts 4000 次模拟；`Random vs Search` 与 `Random vs Mcts` 保留历史 200 局（depth 4），其余行是本次重测。行 = A，列 = B，格内为 A 的得分率（和棋按 0.5 计）：
+以下数字用 `--layouts N` 参数与 9 列 CSV 测得，保留作为对照记录；新工具的延迟口径与列见上文。统一使用 `--seed 2026 --layouts 8 --max-plies 160`，配对、每组播种。矩阵使用当时的默认配置：Search depth 5、Graph 50,000 节点、Mcts 4000 次模拟；`Random vs Search` 与 `Random vs Mcts` 保留历史 200 局（depth 4），其余行是本次重测。行 = A，列 = B，格内为 A 的得分率（和棋按 0.5 计）：
 
 | A \ B       | Random | Search | Mcts | Graph |
 | ----------- | -----: | -----: | ---: | ----: |

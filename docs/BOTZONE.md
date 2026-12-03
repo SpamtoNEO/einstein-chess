@@ -84,7 +84,7 @@ Windows 下可执行文件为 `einstein_botzone.exe`，管道与 JSON 内容不�
 布阵：
 
 ```json
-{ "response": { "layout": [2, 5, 1, 6, 3, 4] } }
+{ "response": { "layout": [1, 2, 5, 6, 3, 4] } }
 ```
 
 走子：

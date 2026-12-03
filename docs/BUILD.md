@@ -1,6 +1,6 @@
 # 构建、测试与环境说明
 
-本文是完整的构建参考。如果只想尽快把程序跑起来，先看 [使用说明](../README.md) 的“快速开始”一节；需要排查 Qt6、生成器、并行度或测试问题时再回到这里。
+本文是完整的构建参考。如果只想尽快把程序跑起来，先看 [项目说明](../README.md) 的“快速开始”一节；需要排查 Qt6、生成器、并行度或测试问题时再回到这里。
 
 ## 环境依赖
 
@@ -102,6 +102,7 @@ ctest --test-dir build --output-on-failure
 | `parse_integer`     | 整行文本的严格整数解析边界                 | `cli`     |         30 |
 | `menu_input`        | 菜单编号的 1..N 范围校验                   | `cli`     |         30 |
 | `parse_args`        | `parse::Args` 的切词、缺值与用法提示       | `cli`     |         30 |
+| `match_cli`         | 匹配工具的分片合并、逐手耗时与参数校验     | `cli`     |         60 |
 | `cli_lifecycle`     | EOF 与主动退出、`--db` 落盘                | `cli`     |         30 |
 | `cli_session`       | 菜单交互与中途 EOF                         | `cli`     |         30 |
 | `cli_args`          | 未知参数与缺值参数                         | `cli`     |         30 |
@@ -111,10 +112,10 @@ ctest --test-dir build --output-on-failure
 | `cli_broken_db`     | 坏存档库错误边界                           | `cli`     |         30 |
 
 - 超时是防挂死的上限，默认 60 秒；`cli_*` 与 `ai_*` 用例按实际耗时缩短或放宽。
-- `save_level`、`storage_roundtrip`、`storage_bind`、`gui_dialogs` 与 `cli_*` 各自在独立工作目录中运行，避免互相覆盖存档库。
+- `save_level`、`storage_roundtrip`、`storage_bind`、`gui_dialogs`、`match_cli` 与 `cli_*` 各自在独立工作目录中运行，避免互相覆盖存档库。
 - GUI 用例自动使用 `QT_QPA_PLATFORM=offscreen`，不需要真实显示器；`-DEINSTEIN_BUILD_GUI=OFF` 时带 `gui` 标签的用例不注册，其余仍可运行。
 - 按标签筛选示例：`ctest --test-dir build -L core`、`ctest --test-dir build -L gui`。
-- 测试覆盖有限的原因与取舍见 [设计取舍](DESIGN.md) 与 [使用说明](USAGE.md)。
+- 测试覆盖有限的原因与取舍见 [设计取舍](DESIGN.md)。
 
 ## CI
 
