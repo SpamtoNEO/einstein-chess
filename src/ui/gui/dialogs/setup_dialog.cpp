@@ -15,6 +15,8 @@
 #include <array>
 #include <cstddef>
 
+#include "theme.h"
+
 namespace gui {
 
 namespace {
@@ -41,6 +43,8 @@ SetupDialog::SetupDialog(QWidget* parent) : QDialog(parent) {
     layout_.fill(0);
 
     auto* main_layout = new QVBoxLayout(this);
+    main_layout->setContentsMargins(24, 22, 24, 20);
+    main_layout->setSpacing(12);
 
     // 阵营单选行：红方默认选中，右侧留白把整行推向左。
     auto* side_layout = new QHBoxLayout();
@@ -78,10 +82,10 @@ SetupDialog::SetupDialog(QWidget* parent) : QDialog(parent) {
 
     for (int i = 0; i < kSide; ++i) {
         for (int j = 0; j < kSide; ++j) {
+            // 外观（圆角、字号、活动/非活动配色）全部由 style.qss 的
+            // QPushButton[variant="cellRed"/"cellBlue"/"cellDisabled"] 提供。
             grid_btns_[i][j] = new QPushButton(this);
             grid_btns_[i][j]->setFixedSize(60, 60);
-            grid_btns_[i][j]->setStyleSheet(
-                "border-radius: 4px; font-size: 20px; font-weight: bold;");
 
             // i、j 按值捕获，否则所有按钮都会拿到循环结束后的同一份坐标。
             connect(grid_btns_[i][j], &QPushButton::clicked, this,
@@ -95,8 +99,8 @@ SetupDialog::SetupDialog(QWidget* parent) : QDialog(parent) {
     main_layout->addSpacing(15);
 
     auto* confirm_btn = new QPushButton(QStringLiteral("确认布阵"), this);
-    confirm_btn->setStyleSheet(
-        "padding: 12px; font-size: 16px; background-color: #2ecc71; font-weight: bold;");
+    confirm_btn->setMinimumHeight(46);
+    theme::set_variant(confirm_btn, QStringLiteral("primary"));
     main_layout->addWidget(confirm_btn);
 
     connect(confirm_btn, &QPushButton::clicked, this, &SetupDialog::on_confirm_clicked);
@@ -146,19 +150,14 @@ void SetupDialog::update_grid_ui() {
                 grid_btns_[i][j]->setEnabled(true);
                 grid_btns_[i][j]->setText(QString::number(layout_[idx]));
 
-                // 活动格用阵营色区分（红 #e74c3c / 蓝 #3498db），文字用白色。
-                grid_btns_[i][j]->setStyleSheet(
-                    QStringLiteral(
-                        "background-color: %1; color: white; border-radius: 4px; font-size: "
-                        "20px; font-weight: bold;")
-                        .arg(is_red ? "#e74c3c" : "#3498db"));
+                // 活动格用阵营色区分，文字用白色。
+                theme::set_variant(grid_btns_[i][j],
+                                   is_red ? QStringLiteral("cellRed") : QStringLiteral("cellBlue"));
             } else {
-                // 非活动格：禁用、清空文字、压成深灰底，视觉上退到背景里去。
+                // 非活动格：禁用、清空文字、压成深色空块，视觉上退到背景里去。
                 grid_btns_[i][j]->setEnabled(false);
                 grid_btns_[i][j]->setText("");
-
-                grid_btns_[i][j]->setStyleSheet(
-                    "background-color: #34495e; border-radius: 4px; border: none;");
+                theme::set_variant(grid_btns_[i][j], QStringLiteral("cellDisabled"));
             }
         }
     }

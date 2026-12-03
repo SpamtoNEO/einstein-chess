@@ -15,6 +15,7 @@
 #include <string>
 
 #include "storage/save_manager.h"
+#include "theme.h"
 
 namespace gui {
 
@@ -25,6 +26,8 @@ SaveLoadDialog::SaveLoadDialog(DialogMode mode, QWidget* parent) : QDialog(paren
     setFixedSize(400, 300);
 
     auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(24, 22, 24, 20);
+    layout->setSpacing(10);
 
     // 临时对象只为拿一次列表；数据库打不开时异常从构造函数抛给调用方，
     // 因此调用方必须把“构造 + exec”整体放进 try。
@@ -57,7 +60,8 @@ SaveLoadDialog::SaveLoadDialog(DialogMode mode, QWidget* parent) : QDialog(paren
     layout->addWidget(list_widget_);
 
     auto* confirm_btn = new QPushButton(QStringLiteral("确认"), this);
-    confirm_btn->setStyleSheet("background-color: #3498db; color: white; padding: 8px;");
+    confirm_btn->setMinimumHeight(42);
+    theme::set_variant(confirm_btn, QStringLiteral("primary"));
     layout->addWidget(confirm_btn);
 
     connect(confirm_btn, &QPushButton::clicked, this, &SaveLoadDialog::on_confirm_clicked);
