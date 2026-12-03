@@ -26,7 +26,7 @@ cmake --build build --target einstein_match --parallel 8
 ./build/bin/einstein_match --report shard-1.csv shard-2.csv                # 合并分片重算
 ```
 
-Windows 下可执行文件带 `.exe` 后缀。`--help` 列出全部参数与默认值；默认值与 `benchmark::MatchConfig` 的默认配置一致。参数不合法时退出码为 2，对局出现异常时退出码为 1。
+Windows 下可执行文件带 `.exe` 后缀。`--help` 列出全部参数与默认值；默认值与 `benchmark::MatchConfig` 的默认配置一致。参数不合法时退出码为 2，对局出现异常时退出码为 1。选项既可写成 `--games 200`，也可写成 `--games=200`（切分由 `parse::Args` 统一负责）；写错选项名时会列出全部可用选项。
 
 | 参数                    | 含义                                                        | 默认   |
 | ----------------------- | ----------------------------------------------------------- | ------ |
