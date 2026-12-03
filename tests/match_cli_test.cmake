@@ -94,4 +94,18 @@ expect_contains(bad-weights "${MATCH_STDERR}" "权重")
 run_match_tool(removed-param 2 --param-a time_budget_ms=100 --games 2)
 expect_contains(removed-param "${MATCH_STDERR}" "未知参数")
 
-message(STATUS "match_cli: help, param validation, mirror self-play, CSV round-trip, layout/size/weights errors")
+# 9) 分片合并：两个分片各自的组号都从 0 开始，块键必须带上种子，
+#    否则 2 个块会被并成 1 个，块级区间的独立单元随之失真。
+run_match_tool(shard-a 0
+    --param-a depth=2 --param-b depth=2
+    --layouts-a builtin:1 --layouts-b builtin:1
+    --games 2 --seed 7 --csv match_cli_shard_a.csv)
+run_match_tool(shard-b 0
+    --param-a depth=2 --param-b depth=2
+    --layouts-a builtin:1 --layouts-b builtin:1
+    --games 2 --seed 9 --csv match_cli_shard_b.csv)
+run_match_tool(shards 0 --report match_cli_shard_a.csv match_cli_shard_b.csv)
+expect_contains(shards "${MATCH_STDOUT}" "对局=4")
+expect_contains(shards "${MATCH_STDOUT}" "配对块: 2 块")
+
+message(STATUS "match_cli: help, param validation, mirror self-play, CSV round-trip, layout/size/weights errors, shard merge")

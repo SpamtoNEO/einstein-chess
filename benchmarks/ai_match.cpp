@@ -795,7 +795,8 @@ struct Summary {
     int plies = 0;                                                   ///< 手数合计
     std::vector<double> ms;                                          ///< 全部单步耗时
     std::map<std::pair<std::size_t, std::size_t>, PairTally> pairs;  ///< 按布阵对分组
-    std::map<int, BlockTally> blocks;                                ///< 按配对组号分组
+    /// 按 (AI 种子, 组号) 分块：各分片的组号都从 0 开始，只用组号会把不同分片并成一块。
+    std::map<std::pair<std::uint32_t, int>, BlockTally> blocks;
 };
 
 /// @brief 把归一化结果累加进汇总。
@@ -809,7 +810,7 @@ void tally(Summary& summary, const Row& row) {
         ++summary.errors;
         return;
     }
-    BlockTally& block = summary.blocks[row.group];
+    BlockTally& block = summary.blocks[{row.ai_seed, row.group}];
     ++block.games;
     switch (row.winner) {
         case 'a':
