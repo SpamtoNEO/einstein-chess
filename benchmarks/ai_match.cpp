@@ -718,6 +718,9 @@ constexpr std::array<parse::OptionSpec, 19> kOptionSpecs{{
         case ai::SearchKind::Graph:
             out << "(nodes=" << config.graph.max_nodes << ')';
             break;
+        case ai::SearchKind::Greedy:
+        case ai::SearchKind::Defense:
+            break;
     }
     out << '+' << ai::eval_token(config.eval);
     return out.str();

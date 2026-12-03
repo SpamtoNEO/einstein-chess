@@ -72,7 +72,7 @@ ctest --test-dir build --output-on-failure
 
 ## 测试
 
-默认构建注册 34 个用例（清单、标签与超时以 `tests/CMakeLists.txt` 为准），测试可执行文件与产品可执行文件一样输出到 `build/bin/`，并由 CTest 在各自的工作目录中运行：
+默认构建注册 35 个用例（清单、标签与超时以 `tests/CMakeLists.txt` 为准），测试可执行文件与产品可执行文件一样输出到 `build/bin/`，并由 CTest 在各自的工作目录中运行：
 
 | 用例                | 覆盖内容                                   | 标签      | 超时（秒） |
 | ------------------- | ------------------------------------------ | --------- | ---------: |
@@ -81,6 +81,7 @@ ctest --test-dir build --output-on-failure
 | `fnv1a`             | 标准 FNV-1a 64 已知向量与流式调用           | `core`    |         30 |
 | `ai_search`         | 期望搜索合法性、战术与确定性               | `ai`      |        120 |
 | `ai_level`          | 档位选择、默认档、随机源与布阵复现         | `ai`      |         30 |
+| `ai_baseline`       | 一层贪婪/防守：合法、确定、抓住胜机与威胁  | `ai`      |         30 |
 | `ai_match`          | 配对赛的配对、复现与参数校验               | `ai`      |         30 |
 | `ntuple_train_depth`| 训练器 `--depth` 确实改变自对弈轨迹        | `ai`      |         90 |
 | `ntuple_train_validation` | 帮助/非法浮点参数退出码与不写坏模型  | `ai`      |         30 |
@@ -121,7 +122,7 @@ ctest --test-dir build --output-on-failure
 
 GitHub Actions 工作流位于 `.github/workflows/ci.yml`：
 
-- `windows-ucrt64`：Windows + MSYS2 UCRT64，安装 GCC、CMake、Ninja 与 Qt6，完整构建并跑全部用例（34 个，见 `tests/CMakeLists.txt`）；
+- `windows-ucrt64`：Windows + MSYS2 UCRT64，安装 GCC、CMake、Ninja 与 Qt6，完整构建并跑全部用例（35 个，见 `tests/CMakeLists.txt`）；
 - `windows-ucrt64-nogui`：同一环境但不装 Qt，`-DEINSTEIN_BUILD_GUI=OFF`，跑除 `gui` 标签外的全部用例；
 - `windows-ucrt64-debug`：同一环境但不装 Qt，`-DCMAKE_BUILD_TYPE=Debug`、`-DEINSTEIN_BUILD_GUI=OFF`，跑同一套非 GUI 用例，覆盖 Debug 断言；
 - `format`：Ubuntu + Python，固定 `clang-format==23.1.1`，对 `src/`、`tests/`、`benchmarks/`、`tools/` 下受跟踪的 C++ 文件做 `--dry-run --Werror`；

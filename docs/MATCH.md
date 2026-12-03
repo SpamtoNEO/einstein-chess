@@ -31,7 +31,7 @@ Windows 下可执行文件带 `.exe` 后缀。`--help` 列出全部参数与默�
 | 参数                    | 含义                                                        | 默认   |
 | ----------------------- | ----------------------------------------------------------- | ------ |
 | `--a` / `--b`           | 预设组合，取 `ai::level_token()` 标记或整数；等价于一次写出 `--search-* --eval-*` | 期望搜索（竞速表） |
-| `--search-a` / `--search-b` | 搜索算法：`random`、`expectiminimax`、`mcts`、`graph`   | `expectiminimax` |
+| `--search-a` / `--search-b` | 决策者：`random`、`greedy`、`defense`、`expectiminimax`、`mcts`、`graph` | `expectiminimax` |
 | `--eval-a` / `--eval-b` | 叶节点评估：`race`、`ntuple`                                | `race` |
 | `--weights-a` / `--weights-b` | n-tuple 权重路径；空表示默认路径；给了权重就必须用 `--eval-* ntuple` | 空     |
 | `--param-a` / `--param-b` | 覆盖搜索算法参数，`键=值`，可重复                           | 空     |
@@ -43,7 +43,7 @@ Windows 下可执行文件带 `.exe` 后缀。`--help` 列出全部参数与默�
 | `--report`              | 读取一个或多个 CSV，重算汇总；有多个布阵对时输出分组表      | 不启用 |
 | `--help`                | 打印帮助并退出                                              | 否     |
 
-`--search-*`、`--eval-*`、`--weights-*`、`--param-*` 与 `--a` / `--b` 按命令行出现顺序生效，因此可以先写预设再覆盖单个轴。随机搜索没有叶节点评估，`random + ntuple` 会在开赛前报错。评估为 `ntuple` 但省略权重路径时，运行时按默认路径加载。
+`--search-*`、`--eval-*`、`--weights-*`、`--param-*` 与 `--a` / `--b` 按命令行出现顺序生效，因此可以先写预设再覆盖单个轴。随机搜索没有叶节点评估，`random + ntuple` 会在开赛前报错。评估为 `ntuple` 但省略权重路径时，运行时按默认路径加载。`greedy` 与 `defense` 是一层基线策略，只用来当对照组：前者走完看竞速表打分，后者在对手六个骰面里数"能赢的面"和"能吃掉我方领跑子的面"，两者都只配 `race` 评估。
 
 ### 布阵来源
 

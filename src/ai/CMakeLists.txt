@@ -3,6 +3,7 @@
 # 使用方必须同时能看到 core 的头文件。
 add_library(einstein_ai STATIC
     ai.cpp
+    baseline.cpp
     expectiminimax.cpp
     graph.cpp
     mcts.cpp

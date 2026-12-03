@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "ai_internal.h"
+#include "baseline.h"
 #include "core/board.h"
 #include "core/game_state.h"
 #include "core/rules.h"
@@ -186,6 +187,10 @@ std::string_view search_token(SearchKind search) {
             return "mcts";
         case SearchKind::Graph:
             return "graph";
+        case SearchKind::Greedy:
+            return "greedy";
+        case SearchKind::Defense:
+            return "defense";
         default:
             return {};
     }
@@ -218,6 +223,12 @@ std::optional<SearchKind> parse_search_token(std::string_view token) {
     if (token_equals(token, search_token(SearchKind::Graph))) {
         return SearchKind::Graph;
     }
+    if (token_equals(token, search_token(SearchKind::Greedy))) {
+        return SearchKind::Greedy;
+    }
+    if (token_equals(token, search_token(SearchKind::Defense))) {
+        return SearchKind::Defense;
+    }
     return std::nullopt;
 }
 
@@ -248,6 +259,12 @@ std::string player_name(const PlayerConfig& config) {
             break;
         case SearchKind::Graph:
             name = "有界图搜索";
+            break;
+        case SearchKind::Greedy:
+            name = "贪婪（一层）";
+            break;
+        case SearchKind::Defense:
+            name = "防守（一层）";
             break;
         default:
             name = "未知";
@@ -293,6 +310,10 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config)
     switch (config.search) {
         case SearchKind::Random:
             return choose_random_move(state);
+        case SearchKind::Greedy:
+            return detail::choose_greedy_move(state);
+        case SearchKind::Defense:
+            return detail::choose_defense_move(state);
         case SearchKind::Expectiminimax:
             if (config.eval == EvalKind::Race) {
                 return detail::choose_expectiminimax(

@@ -82,6 +82,11 @@ add_executable(test_ai_level ai_level_test.cpp)
 target_link_libraries(test_ai_level PRIVATE einstein_ai einstein_warnings)
 einstein_add_test(ai_level test_ai_level TIMEOUT 30 LABEL ai)
 
+# 一层基线策略：贪婪与防守只给对手池用，不进界面档位。
+add_executable(test_ai_baseline ai_baseline_test.cpp)
+target_link_libraries(test_ai_baseline PRIVATE einstein_ai einstein_warnings)
+einstein_add_test(ai_baseline test_ai_baseline TIMEOUT 30 LABEL ai)
+
 # 匹配执行器放在 benchmarks/ 下，测试直接复用，避免复制一份自对弈循环。
 add_executable(test_ai_match ai_match_test.cpp)
 target_include_directories(test_ai_match PRIVATE ${PROJECT_SOURCE_DIR}/benchmarks)
