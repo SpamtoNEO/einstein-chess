@@ -45,7 +45,7 @@ void DiceWidget::paintEvent(QPaintEvent*) {
     // 玩家也能看出“这里是一颗还没掷的骰子”，而不是控件坏了。
     // 只描边不填充，面板底色直接透出来，不会读成一颗“已经掷出的骰子”。
     if (!current_dice_.has_value()) {
-        painter.setPen(QPen(QColor(255, 255, 255, 46), 2, Qt::DashLine));
+        painter.setPen(QPen(theme::color(theme::kPlaceholderLine), 2, Qt::DashLine));
         painter.setBrush(Qt::NoBrush);
         painter.drawRoundedRect(dice_rect, radius, radius);
 
@@ -68,7 +68,7 @@ void DiceWidget::paintEvent(QPaintEvent*) {
     // 浅色骰身配深色描边；骰点用近黑的深蓝灰而不是红色，
     // 避免“红点”被误读成红方阵营。
     painter.setPen(QPen(theme::color(theme::kLine), 2));
-    painter.setBrush(QColor("#E9EEF6"));
+    painter.setBrush(theme::color(theme::kDiceFace));
     painter.drawRoundedRect(dice_rect, radius, radius);
 
     // 画点之前改用无边框画刷，否则每个点都会带一圈描边。

@@ -8,7 +8,8 @@
      文字   #E7EDF5 主     #93A1B6 次     #66718A 弱
      强调   #E0A84E 琥珀   #EFBB69 悬停   #C08F3D 按下
      阵营   #E05A4E 红     #4E93DC 蓝
-     棋盘   #2E3644 浅格   #262E3C 深格
+     棋盘   #333C4C 浅格   #232B38 深格
+     骰子   #E9EEF6 骰身
 
    三条约定：
    1. 红/蓝只表示阵营，按钮、边框、高亮一律不用这两个色相。
@@ -75,6 +76,13 @@ QLabel#turnPill {
 QLabel#turnPill[variant="human"] {
     color: #1A1206;
     background-color: #E0A84E;
+}
+
+/* 电脑回合与终局沿用中性灰：与基础样式同色，单独列出是为了三个变体齐全，
+   将来想给电脑回合换色时不必再回到代码里找它属于哪个变体。 */
+QLabel#turnPill[variant="ai"] {
+    color: #93A1B6;
+    background-color: #27303F;
 }
 
 QLabel#turnPill[variant="error"] {

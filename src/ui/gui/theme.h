@@ -50,6 +50,10 @@ inline constexpr QRgb kCellLight = 0xFF333C4C;  ///< 浅格
 inline constexpr QRgb kCellDark = 0xFF232B38;   ///< 深格
 inline constexpr QRgb kGridLine = 0x0DFFFFFF;   ///< 网格线：白色 5% 不透明
 
+// ---- 骰子 ----
+inline constexpr QRgb kDiceFace = 0xFFE9EEF6;         ///< 骰身：浅色，与深色骰点形成对比
+inline constexpr QRgb kPlaceholderLine = 0x2EFFFFFF;  ///< 未掷骰时的虚线占位框
+
 /// @brief 把 ARGB 常量转成 Qt 画笔/画刷可用的 QColor。
 inline QColor color(QRgb rgb) {
     return QColor(rgb);
