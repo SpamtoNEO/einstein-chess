@@ -1,10 +1,13 @@
 /// @file src/ai/baseline.cpp
-/// @brief 一层启发式基线的实现。
+/// @brief 一层基线的实现：随机、贪婪与防守。
 
 #include "ai/baseline.h"
 
 #include <cstddef>
+#include <random>
+#include <stdexcept>
 
+#include "ai/ai_internal.h"
 #include "ai/race_eval.h"
 #include "core/board.h"
 #include "core/rules.h"
@@ -84,6 +87,18 @@ core::GameState child_after(const core::GameState& state, const core::Move& move
 }
 
 }  // namespace
+
+// 随机档的走子策略：在全部合法着法中均匀随机挑一步。
+// 合法着法枚举交给 core::rules，换实现也不会产生非法着法。
+core::Move choose_random_move(const core::GameState& state) {
+    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
+    if (moves.empty()) {
+        throw std::invalid_argument("局面没有合法着法可走");
+    }
+    std::mt19937 gen = make_engine(state);
+    std::uniform_int_distribution<std::size_t> dist(0, moves.size() - 1);
+    return moves[dist(gen)];
+}
 
 core::Move choose_greedy_move(const core::GameState& state) {
     const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());

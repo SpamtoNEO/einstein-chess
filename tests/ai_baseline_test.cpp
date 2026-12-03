@@ -61,6 +61,7 @@ int main() {
         expect_legal_and_deterministic(capture, ai::detail::choose_greedy_move, "贪婪");
         expect_legal_and_deterministic(win, ai::detail::choose_defense_move, "防守");
         expect_legal_and_deterministic(capture, ai::detail::choose_defense_move, "防守");
+        expect_legal_and_deterministic(win, ai::detail::choose_random_move, "随机");
 
         // 一步能进角时两者都该走进去。
         const core::Move greedy_win = ai::detail::choose_greedy_move(win);

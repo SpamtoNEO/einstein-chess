@@ -132,18 +132,6 @@ detail::SearchOptions to_search_options(const SearchConfig& config) {
     return options;
 }
 
-// 随机档的走子策略：在全部合法着法中均匀随机挑一步，不考虑吃子、位置或胜负。
-// 合法着法枚举交给 core::rules，AI 不复制规则，换实现也不会产生非法着法。
-core::Move choose_random_move(const core::GameState& state) {
-    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
-    if (moves.empty()) {
-        throw std::invalid_argument("局面没有合法着法可走");
-    }
-    std::mt19937 gen = detail::make_engine(state);
-    std::uniform_int_distribution<std::size_t> dist(0, moves.size() - 1);
-    return moves[dist(gen)];
-}
-
 }  // namespace
 
 std::string level_name(Level level) {
@@ -309,7 +297,7 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config)
 
     switch (config.search) {
         case SearchKind::Random:
-            return choose_random_move(state);
+            return detail::choose_random_move(state);
         case SearchKind::Greedy:
             return detail::choose_greedy_move(state);
         case SearchKind::Defense:

@@ -681,11 +681,11 @@ constexpr std::array<parse::OptionSpec, 19> kOptionSpecs{{
         }
     }
     if (!ai::is_valid_player_config(options.a)) {
-        error = "A 方组合非法：随机档只能使用竞速表评估";
+        error = "A 方组合非法：随机、贪婪与防守只能使用竞速表评估";
         return std::nullopt;
     }
     if (!ai::is_valid_player_config(options.b)) {
-        error = "B 方组合非法：随机档只能使用竞速表评估";
+        error = "B 方组合非法：随机、贪婪与防守只能使用竞速表评估";
         return std::nullopt;
     }
     if (!check_weights(options.a, options.weights_a, "A", error) ||
