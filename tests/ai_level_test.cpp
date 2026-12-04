@@ -71,7 +71,7 @@ int main() {
 
     // 1. 默认档必须是期望搜索档；档位列表、元数据表与解析接口必须一致。
     expect(ai::kDefaultLevel == ai::Level::Search, "默认档指向期望搜索档");
-    expect(ai::kBotzoneConfig.expectiminimax.node_budget == 500000,
+    expect(ai::kBotzoneConfig.expectiminimax.node_budget == 300000,
            "Botzone 配置用节点预算做迭代加深，延迟与机器无关");
     expect(ai::kBotzoneConfig.expectiminimax.max_depth == 8, "Botzone 配置保留深度上限作为保险");
     expect(ai::kBotzoneConfig.expectiminimax.min_depth == 4,

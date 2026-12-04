@@ -67,14 +67,18 @@ inline constexpr std::array kLevelPresets = {
 };
 
 /// @brief Botzone 等无人值守调用使用的强默认配置。
-/// @note 用节点预算做迭代加深：每步最多 500k 节点，实测单步 p99 约 260 ms，远低于 1 秒硬限制；
+/// @note 用节点预算做迭代加深：每步最多 300k 节点，实测单步 p99 约 290 ms，远低于 1 秒硬限制；
 ///       节点计数与机器无关，同一局面永远给出同一着法。`max_depth` 8 只是保险，
 ///       `min_depth` 4 保证预算被意外耗尽时仍有一手完整的浅层着法。
-/// @note 2026-12 的 2000 局配对：500k 预算对固定 depth4 得 51.90%（95% CI 49.71%~54.08%），
-///       点估计为正、区间跨 50；对固定 depth5 为 51.50%。没有更差，且对强敌能用满时间。
+/// @note 机会节点按棋子去重后，一次机会节点只记一次节点（原先六个骰面各记一次），
+///       同样节点数对应的实际工作量变大，因此预算从 500k 调到 300k；两者实测到达同一深度、
+///       耗时相近。
+/// @note 2026-12 的 2000 局配对（去重前的计数口径）：500k 预算对固定 depth4 得 51.90%
+///       （95% CI 49.71%~54.08%），对固定 depth5 为 51.50%——点估计为正、区间跨 50，
+///       但明显优于 depth4 的固定档位，且对强敌能用满时间。
 inline constexpr PlayerConfig kBotzoneConfig{SearchKind::Expectiminimax,
                                              EvalKind::Race,
-                                             SearchConfig{8, 4, 500000},
+                                             SearchConfig{8, 4, 300000},
                                              MctsConfig{},
                                              {},
                                              GraphConfig{}};
