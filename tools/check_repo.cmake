@@ -217,7 +217,7 @@ report_section("文本卫生" "${before_hygiene}")
 # 2. 禁词扫描：源码、脚本与文档；规范本身与缺陷台账按定义要写这些词，跳过。
 set(BANNED_WORDS
     旧实现
-    旧版本
+    旧版
     原实现
     曾经的
     早期
@@ -253,6 +253,7 @@ foreach(rel IN LISTS tracked)
        OR rel MATCHES "^docs/.*\\.md$"
        OR rel MATCHES "^tools/.*\\.cmake$"
        OR rel STREQUAL "README.md"
+       OR rel STREQUAL "tests/README.md"
        OR rel STREQUAL "THIRD_PARTY_NOTICES.md"
        OR rel STREQUAL "CMakeLists.txt")
         read_lines("${REPO_ROOT}/${rel}" lines)

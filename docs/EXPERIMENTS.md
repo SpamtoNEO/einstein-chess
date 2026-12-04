@@ -257,7 +257,7 @@ p50 180.39ms、p95 237.85ms、max 320.43ms。
 若要在更慢的机器上留更多余量，把预算降到 300k 左右并单进程实测 p95。
 
 **代码状态**：`SearchConfig`、`expectiminimax`、`ai_match`/`ai_benchmark` 的参数都已入库，
-`SearchConfig` 的预算为 0 时仍按固定深度搜（与旧版逐字节一致），`ai_search_test` 覆盖"预算充足=
+`SearchConfig` 的预算为 0 时仍按固定深度搜（与固定深度入口逐字节一致），`ai_search_test` 覆盖"预算充足=
 固定深度"、"预算耗尽回退合法着法"、"同样预算两次结果一致"与配置校验；
 复现等级 A。
 
