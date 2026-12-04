@@ -913,7 +913,7 @@ void print_summary(const std::string& players, const std::string& setups, const 
         }
     }
     if (!summary.ms.empty()) {
-        std::cout << "单步耗时 ms: n=" << summary.ms.size()
+        std::cout << "每手耗时 ms: n=" << summary.ms.size()
                   << " p50=" << percentile(summary.ms, 50.0)
                   << " p95=" << percentile(summary.ms, 95.0)
                   << " p99=" << percentile(summary.ms, 99.0)

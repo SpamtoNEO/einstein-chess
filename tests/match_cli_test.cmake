@@ -55,7 +55,7 @@ run_match_tool(mirror 0
     --games 4 --seed 7 --csv match_cli_self.csv)
 expect_contains(mirror "${MATCH_STDOUT}" "# spec:")
 expect_contains(mirror "${MATCH_STDOUT}" "异常=0")
-expect_contains(mirror "${MATCH_STDOUT}" "单步耗时 ms: n=")
+expect_contains(mirror "${MATCH_STDOUT}" "每手耗时 ms: n=")
 expect_contains(mirror "${MATCH_STDOUT}" "A 胜率=50.00%")
 
 # CSV 是唯一记录：spec 行、双方 layout id 与每手耗时列都必须写出来，

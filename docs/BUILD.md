@@ -81,7 +81,7 @@ ctest --test-dir build --output-on-failure
 | `fnv1a`             | 标准 FNV-1a 64 已知向量与流式调用           | `core`    |         30 |
 | `ai_search`         | 期望搜索合法性、战术与确定性               | `ai`      |        120 |
 | `ai_level`          | 档位选择、默认档、随机源与布阵复现         | `ai`      |         30 |
-| `ai_baseline`       | 一层贪婪/防守：合法、确定、抓住胜机与威胁  | `ai`      |         30 |
+| `ai_baseline`       | 一手贪婪/防守：合法、确定、抓住胜机与威胁  | `ai`      |         30 |
 | `ai_match`          | 配对赛的配对、复现与参数校验               | `ai`      |         30 |
 | `ntuple_train_depth`| 训练器 `--depth` 确实改变自对弈轨迹        | `ai`      |         90 |
 | `ntuple_train_validation` | 帮助/非法浮点参数退出码与不写坏模型  | `ai`      |         30 |
@@ -108,8 +108,8 @@ ctest --test-dir build --output-on-failure
 | `cli_session`       | 菜单交互与中途 EOF                         | `cli`     |         30 |
 | `cli_args`          | 未知参数与缺值参数                         | `cli`     |         30 |
 | `cli_flow`          | 存档写入后读档往返                         | `cli`     |         30 |
-| `cli_endgame`       | 读档后一步获胜的终局展示                   | `cli`     |         30 |
-| `cli_eof_after_ai`  | 电脑一步终结后 EOF 仍展示终局              | `cli`     |         30 |
+| `cli_endgame`       | 读档后一手获胜的终局展示                   | `cli`     |         30 |
+| `cli_eof_after_ai`  | 电脑一手终结后 EOF 仍展示终局              | `cli`     |         30 |
 | `cli_broken_db`     | 坏存档库错误边界                           | `cli`     |         30 |
 
 - 超时是防挂死的上限，默认 60 秒；`cli_*` 与 `ai_*` 用例按实际耗时缩短或放宽。

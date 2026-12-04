@@ -70,7 +70,7 @@ cmake --build build --target einstein_train_ntuple --parallel 8
 
 训练流程：
 
-1. 用 `Search` 档自对弈，每步以 `epsilon` 的概率随机选合法着法，其余走 `Search`；布阵随机。
+1. 用 `Search` 档自对弈，每手以 `epsilon` 的概率随机选合法着法，其余走 `Search`；布阵随机。
 2. 每个样本按该局面的行棋方视角记录最终胜负；未在 `--max-plies` 内终局记 0.5。
 3. 每 10 局留一局做验证，训练集做对角转置增广，验证集不增广。
 4. 对每个样本的 8 个命中权重做逻辑回归梯度更新，目标是最小化交叉熵；带 L2 与学习率线性衰减。
