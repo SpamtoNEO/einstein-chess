@@ -459,7 +459,7 @@
 - **触发**：给整数参数加前导 `+`。
 - **根因**：`parse_int_array` 用 `std::istringstream` 逐 token 读取，接受 `+` 和部分空白。
 - **修复**：`3cac8f8`改用 `std::from_chars`，要求完整消费、拒绝前导 `+`、尾随字符与溢出。
-- **回归**：`cli_input` 的加号/尾随字符用例。
+- **回归**：`parse_integer` 的加号/尾随字符用例，以及 `menu_input` 的菜单编号用例。
 - **来源**：`CODE_REVIEW3.md` L-13（2026-12-01，基线 `8174715`）。
 
 ### `#prepare-new-game-rng` 新局沿用上一局已消耗的随机流

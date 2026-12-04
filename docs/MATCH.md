@@ -30,8 +30,8 @@ Windows 下可执行文件带 `.exe` 后缀。`--help` 列出全部参数与默�
 
 | 参数                    | 含义                                                        | 默认   |
 | ----------------------- | ----------------------------------------------------------- | ------ |
-| `--a` / `--b`           | 预设组合，取 `ai::level_token()` 标记或整数；等价于一次写出 `--search-* --eval-*` | 期望搜索（竞速表） |
-| `--search-a` / `--search-b` | 决策者：`random`、`greedy`、`defense`、`expectiminimax`、`mcts`、`graph` | `expectiminimax` |
+| `--a` / `--b`           | 预设组合，取 `ai::level_token()` 的标记（`search`、`graph`、`mcts`、`random`）；等价于一次写出 `--search-* --eval-*` | 期望搜索（竞速表） |
+| `--search-a` / `--search-b` | 决策者：`random`、`search`、`mcts`、`graph`、`greedy`、`defense` | `search` |
 | `--eval-a` / `--eval-b` | 叶节点评估：`race`、`ntuple`                                | `race` |
 | `--weights-a` / `--weights-b` | n-tuple 权重路径；空表示默认路径；给了权重就必须用 `--eval-* ntuple` | 空     |
 | `--param-a` / `--param-b` | 覆盖搜索算法参数，`键=值`，可重复                           | 空     |
@@ -63,9 +63,9 @@ Windows 下可执行文件带 `.exe` 后缀。`--help` 列出全部参数与默�
 
 | 键                  | 适用算法        | 值域        | 含义                                   |
 | ------------------- | --------------- | ----------- | -------------------------------------- |
-| `depth`             | `expectiminimax`| 1~10        | 最大搜索深度（按走子层计）             |
-| `min_depth`         | `expectiminimax`| 1~10        | 迭代加深的起始深度，需不大于 `depth`   |
-| `node_budget`       | `expectiminimax`| 0~1000000000| 节点预算；`0` 表示按固定深度搜         |
+| `depth`             | `search`        | 1~10        | 最大搜索深度（按走子手数计）           |
+| `min_depth`         | `search`        | 1~10        | 迭代加深的起始深度，需不大于 `depth`   |
+| `node_budget`       | `search`        | 0~1000000000| 节点预算；`0` 表示按固定深度搜         |
 | `playouts`          | `mcts`          | 1~1000000   | 模拟次数                               |
 | `leaf_search_depth` | `mcts`          | 0~8         | 叶节点处的静态搜索深度                 |
 | `exploration`       | `mcts`          | 0~10        | UCB 探索系数                           |

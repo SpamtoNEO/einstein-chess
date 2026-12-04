@@ -148,7 +148,7 @@
 ## 测试的契约与边界
 
 - **选择**：CLI 用例直接断言中文输出；存档测试手写数据串；GUI 用例统一 `offscreen`、固定棋盘尺寸与
-  独立快照库；规则对照用手写 oracle（`expected_settle`），不拿实现当对照。
+  独立快照库；规则对照用手写 oracle（`test_reference::settle`），不拿实现当对照。
 - **原因**：对外可见的文字与格式就是契约，改坏时应当立刻变红；手写 oracle 能发现“实现与实现对得上、
   但都错”的情况。
 - **代价与边界**：改文案或改存档格式必须同批修改测试；`offscreen` 不覆盖真实字体与窗口路径，字体
@@ -158,11 +158,10 @@
 ## 平台支持
 
 - **选择**：只在 Windows + MSYS2 UCRT64（GCC 16.2、Qt 6.11）上实测；CI 覆盖 Windows 完整构建、
-  无 GUI 构建、文档检查与 clang-format。
+  无 GUI 构建、Debug 无 GUI 构建、文档检查与 clang-format。
 - **原因**：课程环境固定；Qt 与 MinGW 的 ABI 在 MSYS2 UCRT64 下最省事。
-- **代价与边界**：Linux/macOS 未做构建验证；其他编译器的告警差异可能触发 `-Werror`。Debug 构建与
-  MSVC 路径没有 CI 覆盖，CMake 为 MSVC 配置的 `/utf-8` 与 `/W4 /WX` 只是让它有机会编译，不代表该
-  路径被验证过。
+- **代价与边界**：Linux/macOS 未做构建验证；其他编译器的告警差异可能触发 `-Werror`。MSVC 路径没有
+  CI 覆盖，CMake 为 MSVC 配置的 `/utf-8` 与 `/W4 /WX` 只是让它有机会编译，不代表该路径被验证过。
 - **何时重新考虑**：需要跨平台发布，或接入 Linux CI 时。
 
 ## 相关文档
