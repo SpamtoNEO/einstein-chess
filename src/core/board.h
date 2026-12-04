@@ -53,6 +53,10 @@ public:
     /// @brief 统计某方剩余棋子数。允许吃己方棋子，所以结果可能小于 kChessCount。
     [[nodiscard]] int count_pieces(Side side) const;
 
+    /// @brief 一次扫盘同时统计双方剩余棋子数。
+    /// @return {红方子数, 蓝方子数}
+    [[nodiscard]] std::pair<int, int> count_both_pieces() const;
+
     /// @brief 某方的初始区坐标表（按布阵落位顺序排列）。
     /// @param side 必须是红方或蓝方
     /// @throws std::invalid_argument side 为 Side::None

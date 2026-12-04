@@ -339,6 +339,8 @@ int main() {
                    red.at({1, 0}).id == 4 && red.at({1, 1}).id == 5 && red.at({2, 0}).id == 6,
                "红方按初始区行优先顺序落位");
         expect(red.count_pieces(core::Side::Red) == 6, "红方布阵落下 6 枚棋子");
+        const auto [red_red, red_blue] = red.count_both_pieces();
+        expect(red_red == 6 && red_blue == 0, "一次扫盘数为红 6 蓝 0");
 
         core::Board blue;
         blue.setup_custom(core::Side::Blue, {1, 2, 3, 4, 5, 6});

@@ -31,24 +31,39 @@ constexpr int kMaxDistance = static_cast<int>(core::Board::kSize) - 1;
 using RaceDistribution = std::array<float, kRaceMaxStep + 1>;
 using RaceTable = std::vector<RaceDistribution>;
 
-// 把局面按"某一方"编码成竞速表下标；只使用几何距离，不看占位。
-int race_state(const core::GameState& state, core::Side side) {
-    std::array<int, kPieceCount> digits{};
+// 双方各自按竞速表编码成下标；只使用几何距离，不看占位。
+// 判胜负时两边都要编码，扫一遍棋盘就能同时填两个编码，比各扫一遍省一半。
+struct RaceCodes {
+    int red = 0;
+    int blue = 0;
+};
+
+RaceCodes race_codes(const core::GameState& state) {
+    std::array<int, kPieceCount> red_digits{};
+    std::array<int, kPieceCount> blue_digits{};
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
         for (std::size_t y = 0; y < core::Board::kSize; ++y) {
             const core::Piece& piece = state.board.at({x, y});
-            if (piece.side != side || piece.id < 1 || piece.id > kPieceCount) {
+            if (piece.id < 1 || piece.id > kPieceCount) {
                 continue;
             }
-            digits[static_cast<std::size_t>(piece.id - 1)] = distance_to_goal({x, y}, side) + 1;
+            if (piece.side == core::Side::Red) {
+                red_digits[static_cast<std::size_t>(piece.id - 1)] =
+                    distance_to_goal({x, y}, core::Side::Red) + 1;
+            } else if (piece.side == core::Side::Blue) {
+                blue_digits[static_cast<std::size_t>(piece.id - 1)] =
+                    distance_to_goal({x, y}, core::Side::Blue) + 1;
+            }
         }
     }
 
-    int code = 0;
+    RaceCodes codes;
     for (int i = 0; i < kPieceCount; ++i) {
-        code += digits[static_cast<std::size_t>(i)] * kPower6[static_cast<std::size_t>(i)];
+        const std::size_t index = static_cast<std::size_t>(i);
+        codes.red += red_digits[index] * kPower6[index];
+        codes.blue += blue_digits[index] * kPower6[index];
     }
-    return code;
+    return codes;
 }
 
 // 打表：每个状态对 6 个点数各选期望最短的棋子，分布后移一回合再平均。
@@ -152,10 +167,9 @@ double win_rate(const core::GameState& state, core::Side root) {
     if (mover == core::Side::None) {
         return 0.0;
     }
-    const core::Side opponent = (mover == core::Side::Red) ? core::Side::Blue : core::Side::Red;
-
-    const int mover_state = race_state(state, mover);
-    const int opponent_state = race_state(state, opponent);
+    const RaceCodes codes = race_codes(state);
+    const int mover_state = mover == core::Side::Red ? codes.red : codes.blue;
+    const int opponent_state = mover == core::Side::Red ? codes.blue : codes.red;
     const RaceTable& table = race_table();
 
     double cumulative = 0.0;

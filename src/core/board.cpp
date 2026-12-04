@@ -62,15 +62,22 @@ std::optional<Pos> Board::find_piece(Side side, int id) const {
 
 // 只统计 side 匹配的格子；由于允许吃己方棋子，结果可能小于 kChessCount。
 int Board::count_pieces(Side side) const {
-    int count = 0;
+    const std::pair<int, int> counts = count_both_pieces();
+    return side == Side::Red ? counts.first : counts.second;
+}
+
+// 判胜负时两方都要数，扫一遍比扫两遍省一半格子。
+std::pair<int, int> Board::count_both_pieces() const {
+    int red = 0;
+    int blue = 0;
     for (std::size_t i = 0; i < kSize; ++i) {
         for (std::size_t j = 0; j < kSize; ++j) {
-            if (at({i, j}).side == side) {
-                ++count;
-            }
+            const Side side = at({i, j}).side;
+            red += side == Side::Red ? 1 : 0;
+            blue += side == Side::Blue ? 1 : 0;
         }
     }
-    return count;
+    return {red, blue};
 }
 
 const std::array<Pos, Board::kChessCount>& Board::start_positions(Side side) {
