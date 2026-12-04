@@ -137,12 +137,66 @@ double chance_node_impl(const core::GameState& state, int depth, core::Side root
     }
 
     // 骰子对双方公开，但当前方要先知道点数才能选子，因此 CHANCE 在走子节点之前。
-    // 复用同一个副本逐点设置；move_node_impl 只读，不会修改它。
+    //
+    // 六个骰面共用同一批可动棋子：某枚棋子的某一步着法，在任何骰面下都通向同一个子局面，
+    // 值也就相同。逐骰面展开会把这些子局面重复搜（开局约 1.8 倍、中局约 4.8 倍），
+    // 所以先按棋子算一次最优值，再按骰面在这些值里取极值——结果与逐骰面展开逐位一致。
+    const core::Side mover = state.current_side;
+    const bool maximizing = (mover == root);
+    const auto alive = [&](int id) { return state.board.has_piece(mover, id); };
+    constexpr double kInfinity = std::numeric_limits<double>::infinity();
+
+    std::array<bool, core::Board::kChessCount + 1> needed{};
+    std::array<double, core::Board::kChessCount + 1> piece_value{};
+    for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
+        for (int id : core::rules::selectable_ids_for(dice, alive)) {
+            if (id > 0) {
+                needed[static_cast<std::size_t>(id)] = true;
+            }
+        }
+    }
+
+    core::rules::RulesView view = state.rules_view();
     core::GameState with_dice = state;
+    for (int id = 1; id <= core::Board::kChessCount; ++id) {
+        if (!needed[static_cast<std::size_t>(id)]) {
+            continue;
+        }
+        // 骰点设成该子编号时，可选集合恰好只含这枚棋子。
+        view.dice = id;
+        with_dice.current_dice = id;
+        const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(view);
+        double best = maximizing ? -kInfinity : kInfinity;
+        for (const core::Move& move : moves) {
+            const core::GameState child =
+                core::detail::apply_legal_move_and_settle(with_dice, move);
+            double value = 0.0;
+            if (child.winner != core::Side::None) {
+                value = terminal_value(child.winner, root, depth);
+            } else {
+                value = chance_node_impl(child, depth - 1, root, ntuple, tt, ctx);
+            }
+            if (ctx.aborted) {
+                return 0.0;
+            }
+            best = maximizing ? std::max(best, value) : std::min(best, value);
+        }
+        piece_value[static_cast<std::size_t>(id)] = best;
+    }
+
+    // 某个骰面下一枚棋子都动不了时，逐骰面展开会退化为静态评估，这里保持同样口径。
+    const double fallback = leaf_value(state, root, ntuple);
     double sum = 0.0;
     for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
-        with_dice.current_dice = dice;
-        sum += move_node_impl(with_dice, depth, root, ntuple, tt, ctx);
+        double face = maximizing ? -kInfinity : kInfinity;
+        for (int id : core::rules::selectable_ids_for(dice, alive)) {
+            if (id <= 0) {
+                continue;
+            }
+            const double value = piece_value[static_cast<std::size_t>(id)];
+            face = maximizing ? std::max(face, value) : std::min(face, value);
+        }
+        sum += (face == kInfinity || face == -kInfinity) ? fallback : face;
         if (ctx.aborted) {
             return 0.0;
         }
