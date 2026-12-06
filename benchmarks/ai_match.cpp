@@ -45,6 +45,7 @@
 #include "match_runner.h"
 #include "parse/args.h"
 #include "parse/integer.h"
+#include "start_position.h"
 
 namespace {
 
@@ -282,8 +283,8 @@ void apply_max_nodes(ai::PlayerConfig& config, double value) {
 
 /// @brief 可覆盖参数表；键名全局唯一，改这里即改命令行契约。
 inline constexpr std::array<ParamSpec, 8> kParamSpecs{{
-    {"depth", ai::SearchKind::Expectiminimax, true, 1.0, 10.0, &apply_depth},
-    {"min_depth", ai::SearchKind::Expectiminimax, true, 1.0, 10.0, &apply_min_depth},
+    {"depth", ai::SearchKind::Expectiminimax, true, 1.0, 16.0, &apply_depth},
+    {"min_depth", ai::SearchKind::Expectiminimax, true, 1.0, 16.0, &apply_min_depth},
     {"node_budget", ai::SearchKind::Expectiminimax, true, 0.0, 1000000000.0, &apply_node_budget},
     {"time_budget_ms", ai::SearchKind::Expectiminimax, true, 0.0, 10000.0, &apply_time_budget_ms},
     {"playouts", ai::SearchKind::Mcts, true, 1.0, 1000000.0, &apply_playouts},
@@ -371,6 +372,7 @@ struct Options {
     std::uint32_t seed = benchmark::kDefaultSeed;               ///< 基准种子
     LayoutSource layouts_a;                                     ///< A 方布阵来源
     LayoutSource layouts_b;                                     ///< B 方布阵来源
+    std::string start_from;                                     ///< 起始局面文件；空表示从空盘开
     int max_plies = benchmark::kDefaultMaxPlies;                ///< 单局手数上限
     std::string csv_path;                                       ///< 逐局 CSV 输出路径
     std::vector<std::string> report_paths;                      ///< 报告模式读入的 CSV
@@ -506,6 +508,8 @@ void print_usage(std::ostream& out) {
         << "  --layouts-b <来源>              B 方布阵来源（默认 builtin:" << default_layout_count()
         << "）\n"
         << "                                 来源: builtin[:N]、all、rand:K、file:路径\n"
+        << "  --start-from <路径>             从文件里的局面直接开局（每行一个，格式见\n"
+        << "                                 benchmarks/start_position.h）；给出后布阵来源不生效\n"
         << "  --max-plies <整数>              单局手数上限（默认 " << defaults.max_plies << "）\n"
         << "  --csv <路径>                    把逐局结果写入 CSV（含逐手耗时）\n"
         << "  --report <CSV...>               只读 CSV，重算并合并汇总，不跑对局\n"
@@ -517,16 +521,26 @@ void print_usage(std::ostream& out) {
 }
 
 /// @brief 本工具接受的选项清单；`parse::Args` 用它判定未知选项并拼用法提示。
-constexpr std::array<parse::OptionSpec, 19> kOptionSpecs{{
-    {"--help", false, ""},           {"-h", false, ""},
-    {"--a", true, "<档位>"},         {"--b", true, "<档位>"},
-    {"--search-a", true, "<算法>"},  {"--search-b", true, "<算法>"},
-    {"--eval-a", true, "<评估>"},    {"--eval-b", true, "<评估>"},
-    {"--weights-a", true, "<路径>"}, {"--weights-b", true, "<路径>"},
-    {"--param-a", true, "<键=值>"},  {"--param-b", true, "<键=值>"},
-    {"--games", true, "<n>"},        {"--seed", true, "<n>"},
-    {"--layouts-a", true, "<来源>"}, {"--layouts-b", true, "<来源>"},
-    {"--max-plies", true, "<n>"},    {"--csv", true, "<路径>"},
+constexpr std::array<parse::OptionSpec, 20> kOptionSpecs{{
+    {"--help", false, ""},
+    {"-h", false, ""},
+    {"--a", true, "<档位>"},
+    {"--b", true, "<档位>"},
+    {"--search-a", true, "<算法>"},
+    {"--search-b", true, "<算法>"},
+    {"--eval-a", true, "<评估>"},
+    {"--eval-b", true, "<评估>"},
+    {"--weights-a", true, "<路径>"},
+    {"--weights-b", true, "<路径>"},
+    {"--param-a", true, "<键=值>"},
+    {"--param-b", true, "<键=值>"},
+    {"--games", true, "<n>"},
+    {"--seed", true, "<n>"},
+    {"--layouts-a", true, "<来源>"},
+    {"--layouts-b", true, "<来源>"},
+    {"--start-from", true, "<路径>"},
+    {"--max-plies", true, "<n>"},
+    {"--csv", true, "<路径>"},
     {"--report", true, "<CSV...>"},
 }};
 
@@ -639,6 +653,14 @@ constexpr std::array<parse::OptionSpec, 19> kOptionSpecs{{
                 return std::nullopt;
             }
             (name == "--layouts-a" ? options.layouts_a : options.layouts_b) = source;
+            continue;
+        }
+        if (name == "--start-from") {
+            options.start_from = std::string(value);
+            if (options.start_from.empty()) {
+                error = "--start-from 需要一个文件路径";
+                return std::nullopt;
+            }
             continue;
         }
         if (name == "--max-plies") {
@@ -1119,8 +1141,13 @@ int main(int argc, char** argv) {
         config.max_plies = parsed->max_plies;
         config.paired = true;
         config.seed_policy = benchmark::SeedPolicy::PerGame;
-        if (!load_layouts(parsed->layouts_a, config.ai_seed, config.layouts_a, error) ||
-            !load_layouts(parsed->layouts_b, config.ai_seed, config.layouts_b, error)) {
+        if (parsed->start_from.empty()) {
+            if (!load_layouts(parsed->layouts_a, config.ai_seed, config.layouts_a, error) ||
+                !load_layouts(parsed->layouts_b, config.ai_seed, config.layouts_b, error)) {
+                std::cerr << "参数错误: " << error << "\n";
+                return 2;
+            }
+        } else if (!benchmark::load_starts(parsed->start_from, config.starts, error)) {
             std::cerr << "参数错误: " << error << "\n";
             return 2;
         }
@@ -1157,6 +1184,9 @@ int main(int argc, char** argv) {
                << " 布阵A=" << describe_layout_source(parsed->layouts_a)
                << " 布阵B=" << describe_layout_source(parsed->layouts_b)
                << " 手数上限=" << config.max_plies << " 配对=是 播种=每局";
+        if (!config.starts.empty()) {
+            setups << " 起点=" << config.starts.size() << " 个局面";
+        }
         print_summary(players, setups.str(), summary);
         std::cout << std::fixed << std::setprecision(2) << "总耗时=" << result.elapsed_ms / 1000.0
                   << " s\n";
@@ -1168,6 +1198,9 @@ int main(int argc, char** argv) {
                  << " layouts_a=" << describe_layout_source(parsed->layouts_a)
                  << " layouts_b=" << describe_layout_source(parsed->layouts_b)
                  << " max_plies=" << config.max_plies << " paired=on";
+            if (!config.starts.empty()) {
+                spec << " starts=" << config.starts.size();
+            }
             write_csv(parsed->csv_path, spec.str(), rows, config.layouts_a, config.layouts_b);
         }
         return result.errors == 0 ? 0 : 1;

@@ -10,6 +10,7 @@
 #include "ai/ai.h"
 #include "core/types.h"
 #include "match_runner.h"
+#include "start_position.h"
 #include "test_support.h"
 
 using test_support::expect;
@@ -138,6 +139,52 @@ int main() {
     bad = config;
     bad.a = ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Ntuple, {}, {}, {}};
     expect_invalid(bad, "拒绝随机档配 n-tuple 评估");
+
+    // 7. 起始局面：文本往返、非法行拒绝、从指定局面开局。
+    std::string start_error;
+    core::GameState parsed;
+    expect(benchmark::parse_start("red;;;;;;;;4", parsed, start_error) == false,
+           "拒绝格子数不对的起始局面");
+    expect(benchmark::parse_start("green;...", parsed, start_error) == false, "拒绝非法行棋方");
+
+    // 红方 1 号在 (3,3)、蓝方 6 号在 (2,2)、骰出 1：红方一步进角即可获胜。
+    core::GameState win_in_one;
+    win_in_one.board = core::Board{};
+    win_in_one.board.at(core::Pos{3, 3}) = core::Piece{core::Side::Red, 1};
+    win_in_one.board.at(core::Pos{2, 2}) = core::Piece{core::Side::Blue, 6};
+    win_in_one.player1_side = core::Side::Red;
+    win_in_one.current_side = core::Side::Red;
+    win_in_one.phase = core::thinking_phase_for(core::Side::Red, core::Side::Red);
+    win_in_one.current_dice = 1;
+    win_in_one.player1_ready = true;
+    win_in_one.player2_ready = true;
+
+    const std::string start_text = benchmark::format_start(win_in_one);
+    core::GameState round_trip;
+    expect(benchmark::parse_start(start_text, round_trip, start_error), "起始局面文本可以往返解析");
+    expect(round_trip.current_side == core::Side::Red, "往返后行棋方一致");
+    expect(round_trip.current_dice.value_or(0) == 1, "往返后骰点一致");
+    expect(round_trip.board.at(core::Pos{3, 3}).id == 1, "往返后红方 1 号位置一致");
+
+    benchmark::MatchConfig from_start = make_config();
+    from_start.a = ai::PlayerConfig{
+        ai::SearchKind::Expectiminimax, ai::EvalKind::Race, ai::SearchConfig{4, 1}, {}, {}};
+    from_start.b = from_start.a;
+    from_start.games = 2;
+    from_start.starts = {win_in_one};
+    const benchmark::MatchResult start_result = benchmark::run_match(from_start);
+    expect(start_result.errors == 0, "从起始局面开局不产生异常");
+    expect(start_result.a_wins == 1 && start_result.b_wins == 1,
+           "同一起始局面下双方各胜一局（换边）");
+    expect(start_result.games[0].plies == 1 && start_result.games[1].plies == 1,
+           "起始局面离终局只有一手");
+
+    core::GameState no_dice = win_in_one;
+    no_dice.current_dice.reset();
+    no_dice.phase = core::Phase::ThrowingDice;
+    benchmark::MatchConfig bad_start = from_start;
+    bad_start.starts = {no_dice};
+    expect_invalid(bad_start, "拒绝没有骰点的起始局面");
 
     return test_support::finish();
 }

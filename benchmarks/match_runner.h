@@ -93,6 +93,9 @@ struct MatchConfig {
     std::uint32_t dice_seed = kDefaultSeed;  ///< 骰子随机源的基准种子
     Layouts layouts_a{kDefaultLayouts.begin(), kDefaultLayouts.end()};  ///< A 方布阵
     Layouts layouts_b{kDefaultLayouts.begin(), kDefaultLayouts.end()};  ///< B 方布阵
+    /// 非空时从这些局面直接开局：第 group 组用 `starts[group % starts.size()]`，
+    /// 此时布阵来源不生效（局面里已有棋盘）。每局仍然按 group 播种。
+    std::vector<core::GameState> starts;
     int max_plies = kDefaultMaxPlies;              ///< 单局手数上限；达到上限记为和棋
     bool paired = true;                            ///< true 时同组两局共用种子与布阵并交换红蓝
     SeedPolicy seed_policy = SeedPolicy::PerGame;  ///< AI 随机源播种粒度
@@ -160,16 +163,30 @@ struct MatchResult {
     if (!ai::is_valid_player_config(config.a) || !ai::is_valid_player_config(config.b)) {
         throw std::invalid_argument("AI 搜索/评估组合非法");
     }
-    if (config.layouts_a.empty() || config.layouts_b.empty()) {
-        throw std::invalid_argument("双方各需要至少一个布阵");
+    if (config.starts.empty()) {
+        if (config.layouts_a.empty() || config.layouts_b.empty()) {
+            throw std::invalid_argument("双方各需要至少一个布阵");
+        }
+    } else {
+        for (const core::GameState& start : config.starts) {
+            if (start.phase != core::Phase::Player1Thinking &&
+                start.phase != core::Phase::Player2Thinking) {
+                throw std::invalid_argument("起始局面必须处于走子阶段");
+            }
+            if (!start.current_dice.has_value()) {
+                throw std::invalid_argument("起始局面必须带骰点");
+            }
+        }
     }
     if (config.paired && config.games % 2 != 0) {
         throw std::invalid_argument("配对模式要求对局数为偶数");
     }
-    for (const Layouts* layouts : {&config.layouts_a, &config.layouts_b}) {
-        for (std::size_t i = 0; i < layouts->size(); ++i) {
-            if (!is_valid_layout((*layouts)[i])) {
-                throw std::invalid_argument("布阵 " + std::to_string(i) + " 不是 1~6 的排列");
+    if (config.starts.empty()) {
+        for (const Layouts* layouts : {&config.layouts_a, &config.layouts_b}) {
+            for (std::size_t i = 0; i < layouts->size(); ++i) {
+                if (!is_valid_layout((*layouts)[i])) {
+                    throw std::invalid_argument("布阵 " + std::to_string(i) + " 不是 1~6 的排列");
+                }
             }
         }
     }
@@ -199,9 +216,15 @@ struct MatchResult {
 
         // 复用 core::Game 的门面：布阵、掷骰、走子结算与阶段校验都走同一份实现。
         core::Game game(dice_seed);
-        game.prepare_new_game(core::Side::Red);
-        game.submit_layout(a_side, layout_a);
-        game.submit_layout(b_side, layout_b);
+        if (config.starts.empty()) {
+            game.prepare_new_game(core::Side::Red);
+            game.submit_layout(a_side, layout_a);
+            game.submit_layout(b_side, layout_b);
+        } else {
+            // 从指定局面开局：棋盘已定，跳过布阵提交；同组两局从同一局面出发。
+            const std::size_t start_index = static_cast<std::size_t>(group) % config.starts.size();
+            game.load_game(config.starts[start_index]);
+        }
 
         int plies = 0;
         bool aborted = false;
