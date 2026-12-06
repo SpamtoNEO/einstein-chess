@@ -24,9 +24,9 @@
 
 #include "ai/ai.h"
 #include "core/rules.h"
-#include "theme.h"
 #include "dialogs/save_load_dialog.h"
 #include "storage/save_manager.h"
+#include "theme.h"
 
 namespace gui {
 
@@ -42,19 +42,20 @@ QString format_move(const QString& actor, const core::GameState& before, core::P
     const auto moving = before.board.at(from);
     const auto captured = before.board.at(to);
     // 规则允许吃己方棋子，所以“吃”后面可能是己方编号，这里不区分敌我。
-    QString line = QStringLiteral("%1 %2%3 (%4,%5)→(%6,%7)")
-                       .arg(actor)
-                       .arg(moving.side == core::Side::Red ? QStringLiteral("R") : QStringLiteral("B"))
-                       .arg(moving.id)
-                       .arg(static_cast<int>(from.x))
-                       .arg(static_cast<int>(from.y))
-                       .arg(static_cast<int>(to.x))
-                       .arg(static_cast<int>(to.y));
+    QString line =
+        QStringLiteral("%1 %2%3 (%4,%5)→(%6,%7)")
+            .arg(actor)
+            .arg(moving.side == core::Side::Red ? QStringLiteral("R") : QStringLiteral("B"))
+            .arg(moving.id)
+            .arg(static_cast<int>(from.x))
+            .arg(static_cast<int>(from.y))
+            .arg(static_cast<int>(to.x))
+            .arg(static_cast<int>(to.y));
     if (captured.side != core::Side::None) {
-        line += QStringLiteral(" 吃 %1%2")
-                    .arg(captured.side == core::Side::Red ? QStringLiteral("R")
-                                                         : QStringLiteral("B"))
-                    .arg(captured.id);
+        line +=
+            QStringLiteral(" 吃 %1%2")
+                .arg(captured.side == core::Side::Red ? QStringLiteral("R") : QStringLiteral("B"))
+                .arg(captured.id);
     }
     return line;
 }
@@ -313,9 +314,8 @@ void GameWidget::show_message(const QString& msg) {
 
 void GameWidget::add_history_log(const QString& text, bool is_player) {
     // 序号由列表长度推出：双方交替落子，序号自然连续，不需要额外计数器。
-    const QString line = QStringLiteral("%1  %2")
-                             .arg(history_list_->count() + 1, 2, 10, QLatin1Char('0'))
-                             .arg(text);
+    const QString line =
+        QStringLiteral("%1  %2").arg(history_list_->count() + 1, 2, 10, QLatin1Char('0')).arg(text);
     auto* item = new QListWidgetItem(line, history_list_);
     // 人类一手亮、电脑一手暗：不必逐行读“你/电脑”也能分清回合归属。
     item->setForeground(theme::color(is_player ? theme::kTextHi : theme::kTextMid));
