@@ -69,7 +69,9 @@ inline constexpr std::array kLevelPresets = {
 /// @brief Botzone 等无人值守调用使用的强默认配置。
 /// @note 预算按墙钟给：平台每秒一手，宁可少搜一层也不能判超时。节点预算保持 0（不限），
 ///       迭代加深会一直加深到 `max_depth` 8 或者墙钟耗尽为止，机器快就多搜、机器慢就少搜。
-///       850 ms 是给进程启动、读入与写出留的余量；实测本机每手 p99 在预算内。
+///       800 ms 是给进程启动、读入与写出留的余量：实测裁判机把每回合记成"搜索时间 +
+///       约 100 ms 固定开销"，850 ms 预算下最慢一手已到 969 ms，只剩 31 ms 余量；降到
+///       800 ms 后四个标准局面的到达深度与 850 ms 相同，余量回到约 100 ms。
 /// @note 墙钟预算只在这里启用：界面档位、测试与匹配工具一律保持 0，因此产品侧仍然
 ///       逐位可复现；只有 Botzone 这一路不承诺同一局面给同一着法（见 `docs/BOTZONE.md`）。
 /// @note `max_depth` 8 是保险：残局若已到 d8，再深既无收益又会放大置换表内存。
@@ -77,7 +79,7 @@ inline constexpr std::array kLevelPresets = {
 ///       变成"留够余量即可"，代价是放弃可复现。
 inline constexpr PlayerConfig kBotzoneConfig{SearchKind::Expectiminimax,
                                              EvalKind::Race,
-                                             SearchConfig{8, 4, 0, 850},
+                                             SearchConfig{8, 4, 0, 800},
                                              MctsConfig{},
                                              {},
                                              GraphConfig{}};
