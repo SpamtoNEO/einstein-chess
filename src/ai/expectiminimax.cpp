@@ -1,15 +1,17 @@
 /// @file src/ai/expectiminimax.cpp
-/// @brief Expectiminimax 搜索实现：固定深度，或按节点预算的迭代加深。
+/// @brief Expectiminimax 搜索实现：固定深度，或按节点/墙钟预算的迭代加深。
 ///
 /// 己方/对方是 MAX/MIN 节点，掷骰是 CHANCE 节点（1..kDiceFaceCount 等概率），叶节点用竞速
 /// 胜率评估。搜索只读传入局面，CHANCE 节点只改自己的副本。
 ///
 /// 迭代加深的预算按**节点数**而不是墙钟累计：同一局面在同一种子与同一预算下必定给出同一
-/// 决策，所以搜索过程不读墙钟。
+/// 决策，所以搜索过程不读墙钟。墙钟预算只在调用方明确设成 >0 时生效（Botzone 适配层用它
+/// 换取"上限内尽量深"），此时放弃复现承诺。
 
 #include "expectiminimax.h"
 
 #include <algorithm>
+#include <chrono>
 #include <limits>
 #include <random>
 #include <stdexcept>
@@ -34,14 +36,22 @@ namespace {
 // 终局值略高于/低于任何 [0,1] 的胜率，并让"更早获胜/更晚失败"更优。
 constexpr double kTerminalEpsilon = 1.0e-6;
 
+// 墙钟预算的检查间隔：每 kTimeCheckMask + 1 个节点读一次时钟，最坏超调不到 1 ms。
+constexpr long long kTimeCheckMask = 255;
+
 /// @brief 一次决策内的节点计数与停机条件。
 ///
-/// 计数与预算都不依赖墙钟，因此节点的展开顺序固定、中断点固定；`aborted` 一旦置位，
+/// 计数与节点预算都不依赖墙钟，因此节点的展开顺序固定、中断点固定；`aborted` 一旦置位，
 /// 上层必须丢弃本次迭代的结果，不能把半棵子树的值当成完整值使用。
+///
+/// 墙钟预算（`deadline`）只在调用方设置时才参与判断，触发时同样置 `aborted`，并额外记下
+/// `time_aborted` 供调用方判断这次决策是否被截断。
 struct SearchContext {
     long long nodes = 0;
     long long node_budget = 0;  ///< <=0 表示不限
+    std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     bool aborted = false;
+    bool time_aborted = false;
 
     [[nodiscard]] bool should_stop() {
         if (aborted) {
@@ -49,6 +59,12 @@ struct SearchContext {
         }
         if (node_budget > 0 && nodes >= node_budget) {
             aborted = true;
+            return true;
+        }
+        if (deadline != std::chrono::steady_clock::time_point::max() &&
+            (nodes & kTimeCheckMask) == 0 && std::chrono::steady_clock::now() >= deadline) {
+            aborted = true;
+            time_aborted = true;
             return true;
         }
         return false;
@@ -242,11 +258,15 @@ SearchOutcome choose_expectiminimax(const core::GameState& state, const SearchOp
     // 根节点行棋方必须取 current_side：Botzone 适配层会把 player1_side 固定为红方。
     const core::Side root = state.current_side;
     const int max_depth = std::max(1, options.max_depth);
-    const bool limited = options.node_budget > 0;
+    const bool limited = options.node_budget > 0 || options.time_budget_ms > 0;
     const int min_depth = limited ? std::clamp(options.min_depth, 1, max_depth) : max_depth;
 
     SearchContext ctx;
     ctx.node_budget = options.node_budget;
+    if (options.time_budget_ms > 0) {
+        ctx.deadline =
+            std::chrono::steady_clock::now() + std::chrono::milliseconds(options.time_budget_ms);
+    }
 
     // 固定深度模式只跑一轮；迭代加深模式逐层加深，只有完整搜完的层才覆盖结果。
     for (int depth = min_depth; depth <= max_depth; ++depth) {
@@ -294,6 +314,7 @@ SearchOutcome choose_expectiminimax(const core::GameState& state, const SearchOp
     }
 
     outcome.stats.nodes = ctx.nodes;
+    outcome.stats.time_aborted = ctx.time_aborted;
     return outcome;
 }
 

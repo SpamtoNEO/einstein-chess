@@ -61,12 +61,13 @@ inline constexpr std::array kEvalKinds = {EvalKind::Race, EvalKind::Ntuple};
 
 /// @brief 期望搜索参数。
 ///
-/// 两种模式由预算字段区分：
-/// - `node_budget == 0`：**固定深度**，只搜 `max_depth` 层；
-/// - 否则：**迭代加深**，从 `min_depth` 起逐层加深，预算耗尽就退回上一层的结果。
+/// 迭代加深由预算字段开启：
+/// - `node_budget == 0 && time_budget_ms == 0`：**固定深度**，只搜 `max_depth` 层；
+/// - 否则：**迭代加深**，从 `min_depth` 起逐层加深，任一预算耗尽就退回上一层的结果。
 ///
 /// 节点预算是确定性的：只累计进入搜索的节点数，不读墙钟，因此同一局面在同一种子、同一预算下
-/// 总是给出同一决策。
+/// 总是给出同一决策。墙钟预算则相反，它只用于"上限内尽量深"的场合（Botzone 适配层），
+/// 不承诺复现。
 struct SearchConfig {
     /// 固定深度模式下的搜索深度，按 ply（走子手数）计：1 只看当前这一步。
     /// 默认 5；`ai_benchmark` 显式使用深度 4，以保持性能基准口径。
@@ -76,6 +77,11 @@ struct SearchConfig {
     /// 一次决策的节点预算（进入搜索的节点数）；<=0 表示不限，按固定深度搜。
     /// 这是复现性依赖的预算口径：预算越大，同一局面下搜得越深。
     long long node_budget = 0;
+    /// 一次决策的墙钟预算（毫秒）；<=0 表示不设上限。
+    ///
+    /// 只有 Botzone 适配层会设它：平台给出硬时限，宁可少搜一层也不能判超时。产品侧
+    /// （界面档位、测试、匹配工具）必须保持 0，否则同一局面会因机器负载给出不同着法。
+    long long time_budget_ms = 0;
 };
 
 /// @brief 蒙特卡洛树搜索参数。
@@ -126,7 +132,7 @@ struct PlayerConfig {
     if (search.max_depth < 1 || search.min_depth < 1 || search.min_depth > search.max_depth) {
         return false;
     }
-    if (search.node_budget < 0) {
+    if (search.node_budget < 0 || search.time_budget_ms < 0) {
         return false;
     }
     const bool baseline = config.search == SearchKind::Random ||

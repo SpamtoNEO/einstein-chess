@@ -90,9 +90,12 @@ expect_contains(bad-max-plies "${MATCH_STDERR}" "--max-plies")
 run_match_tool(bad-weights 2 --weights-a nope.bin --param-a depth=2 --param-b depth=2 --games 2)
 expect_contains(bad-weights "${MATCH_STDERR}" "权重")
 
-# 8) 已删除的墙钟预算键必须落到"未知参数"分支，而不是被静默接受。
-run_match_tool(removed-param 2 --param-a time_budget_ms=100 --games 2)
-expect_contains(removed-param "${MATCH_STDERR}" "未知参数")
+# 8) 墙钟预算键只给 Botzone 这类无人值守调用用：负值必须在开赛前被拦住，
+#    正数则被接受并写进 spec 行，便于事后确认这一局是不是被墙钟截断的。
+run_match_tool(bad-time-budget 2 --param-a time_budget_ms=-1 --games 2)
+expect_contains(bad-time-budget "${MATCH_STDERR}" "超出范围")
+run_match_tool(time-budget 0 --param-a time_budget_ms=100 --param-b depth=2 --games 2)
+expect_contains(time-budget "${MATCH_STDOUT}" "ms=100")
 
 # 9) 分片合并：两个分片各自的组号都从 0 开始，块键必须带上种子，
 #    否则 2 个块会被并成 1 个，块级区间的独立单元随之失真。

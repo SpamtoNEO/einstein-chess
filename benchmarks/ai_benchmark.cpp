@@ -139,6 +139,7 @@ struct Options {
     int depth = kSearchDepth;       ///< 搜索深度（固定深度模式下为唯一深度）
     int min_depth = 1;              ///< 迭代加深的起始深度
     long long node_budget = 0;      ///< 节点预算；0 表示不限
+    long long time_budget_ms = 0;   ///< 墙钟预算（毫秒）；0 表示不设时限
     int repeats = kLatencyRepeats;  ///< 每个局面的重复次数
     bool no_self_play = false;      ///< 只测延迟，跳过 40 局自对弈
     bool help = false;              ///< 显示帮助
@@ -163,6 +164,7 @@ void print_usage(std::ostream& out) {
         << "  --min-depth <1-" << kMaxDepth
         << ">  迭代加深的起始深度（默认 1；仅当预算 >0 时生效）\n"
         << "  --node-budget <整数>  一次决策的节点预算，0 表示不限（默认 0）\n"
+        << "  --time-budget <毫秒>  一次决策的墙钟预算，0 表示不设时限（默认 0）\n"
         << "  --repeats <整数>      每个局面的重复次数，至少 " << kMinRepeats << "（默认 "
         << kLatencyRepeats << "）\n"
         << "  --no-self-play        只测单步延迟，跳过 40 局自对弈\n"
@@ -172,13 +174,14 @@ void print_usage(std::ostream& out) {
 }
 
 /// 本工具接受的选项清单；`parse::Args` 用它判定未知选项并拼用法提示。
-constexpr std::array<parse::OptionSpec, 7> kOptionSpecs{{
+constexpr std::array<parse::OptionSpec, 8> kOptionSpecs{{
     {"--help", false, ""},
     {"-h", false, ""},
     {"--depth", true, "<n>"},
     {"--repeats", true, "<n>"},
     {"--min-depth", true, "<n>"},
     {"--node-budget", true, "<n>"},
+    {"--time-budget", true, "<ms>"},
     {"--no-self-play", false, ""},
 }};
 
@@ -251,6 +254,15 @@ constexpr std::array<parse::OptionSpec, 7> kOptionSpecs{{
             options.node_budget = budget;
             continue;
         }
+        if (name == "--time-budget") {
+            int budget = 0;
+            if (!parse_int(value, budget) || budget < 0) {
+                error = "--time-budget 不能为负";
+                return std::nullopt;
+            }
+            options.time_budget_ms = budget;
+            continue;
+        }
         if (name == "--no-self-play") {
             options.no_self_play = true;
             continue;
@@ -289,6 +301,7 @@ LatencyStats measure_latency(const core::GameState& state, std::string_view name
     options.min_depth = config.expectiminimax.min_depth;
     options.max_depth = config.expectiminimax.max_depth;
     options.node_budget = config.expectiminimax.node_budget;
+    options.time_budget_ms = config.expectiminimax.time_budget_ms;
     const ai::detail::SearchOutcome probe = ai::detail::choose_expectiminimax(state, options);
 
     std::cout << std::left << std::setw(10) << name << std::right << std::fixed
@@ -347,10 +360,12 @@ int main(int argc, char** argv) {
         config.expectiminimax.max_depth = parsed->depth;
         config.expectiminimax.min_depth = parsed->min_depth;
         config.expectiminimax.node_budget = parsed->node_budget;
+        config.expectiminimax.time_budget_ms = parsed->time_budget_ms;
 
         std::cout << "AI 基准: depth=" << parsed->depth << ", min_depth=" << parsed->min_depth
-                  << ", node_budget=" << parsed->node_budget << ", repeats=" << parsed->repeats
-                  << "\n";
+                  << ", node_budget=" << parsed->node_budget
+                  << ", time_budget_ms=" << parsed->time_budget_ms
+                  << ", repeats=" << parsed->repeats << "\n";
         measure_latency(opening, "opening", config, parsed->repeats);
         measure_latency(fallback, "fallback", config, parsed->repeats);
         measure_latency(midgame, "midgame", config, parsed->repeats);

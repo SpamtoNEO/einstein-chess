@@ -622,6 +622,29 @@ int main() {
         config.expectiminimax.max_depth = 5;
         config.expectiminimax.node_budget = -1;
         expect(!ai::is_valid_player_config(config), "拒绝负数节点预算");
+        config.expectiminimax.node_budget = 0;
+        config.expectiminimax.time_budget_ms = -1;
+        expect(!ai::is_valid_player_config(config), "拒绝负数墙钟预算");
+    }
+
+    // 19. 墙钟预算耗尽：标记被截断、仍返回合法着法，且节点预算为 0 时也会开启迭代加深。
+    {
+        core::GameState state = base_state(core::Side::Red, 2);
+        put(state, {3, 3}, core::Side::Red, 1);
+        put(state, {2, 2}, core::Side::Red, 2);
+        put(state, {0, 4}, core::Side::Blue, 1);
+        put(state, {1, 4}, core::Side::Blue, 2);
+
+        ai::detail::SearchOptions options;
+        options.min_depth = 1;
+        options.max_depth = 8;
+        options.time_budget_ms = 1;
+        const ai::detail::SearchOutcome outcome = ai::detail::choose_expectiminimax(state, options);
+        expect(outcome.stats.time_aborted, "墙钟耗尽时标记被截断");
+        expect(outcome.stats.depth_reached < 8, "墙钟耗尽时达不到最大深度");
+        expect(
+            core::rules::check_move(state.rules_view(), outcome.move.from, outcome.move.to).empty(),
+            "墙钟耗尽时返回合法着法");
     }
 
     return test_support::finish();

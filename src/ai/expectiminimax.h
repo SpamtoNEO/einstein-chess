@@ -1,5 +1,5 @@
 /// @file src/ai/expectiminimax.h
-/// @brief Expectiminimax 搜索接口：固定深度，或按节点预算迭代加深。
+/// @brief Expectiminimax 搜索接口：固定深度，或按节点/墙钟预算迭代加深。
 
 #pragma once
 
@@ -13,18 +13,20 @@ class TranspositionTable;
 
 /// @brief 一次搜索的深度与预算。
 ///
-/// `node_budget` <= 0 时是固定深度搜索；否则从 `min_depth` 起逐层加深，任一层没搜完
-/// 就退回上一层的结果。
+/// 两个预算都为 0 时是固定深度搜索；任一为正时从 `min_depth` 起逐层加深，任一层没搜完
+/// 就退回上一层的结果。节点预算保证可复现，墙钟预算只保证不超时。
 struct SearchOptions {
-    int min_depth = 1;          ///< 迭代加深的起始深度
-    int max_depth = 5;          ///< 固定深度，或迭代加深的上限
-    long long node_budget = 0;  ///< 节点预算；<=0 表示不限
+    int min_depth = 1;             ///< 迭代加深的起始深度
+    int max_depth = 5;             ///< 固定深度，或迭代加深的上限
+    long long node_budget = 0;     ///< 节点预算；<=0 表示不限
+    long long time_budget_ms = 0;  ///< 墙钟预算（从进入搜索起算）；<=0 表示不限
 };
 
 /// @brief 一次决策的搜索统计。只读输出，不参与决策。
 struct SearchStats {
-    long long nodes = 0;    ///< 实际进入搜索的节点数
-    int depth_reached = 0;  ///< 完整搜完的最深层数；0 表示连起始深度都没搜完
+    long long nodes = 0;        ///< 实际进入搜索的节点数
+    int depth_reached = 0;      ///< 完整搜完的最深层数；0 表示连起始深度都没搜完
+    bool time_aborted = false;  ///< 本次决策是否被墙钟预算截断
 };
 
 /// @brief 一次决策的结果：着法 + 统计。
@@ -59,7 +61,7 @@ struct SearchOutcome {
 
 /// @brief 按深度与预算为当前回合方选择一步走法。
 /// @param state 当前对局状态
-/// @param options 深度与预算；预算都 <=0 时为固定深度搜索
+/// @param options 深度与预算；两个预算都 <=0 时为固定深度搜索
 /// @param ntuple 可选的 n-tuple 叶节点评估；为空时用竞速表
 /// @return 选定的着法与本次搜索统计
 /// @throws std::invalid_argument 枚举不到任何合法着法

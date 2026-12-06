@@ -71,13 +71,19 @@ int main() {
 
     // 1. 默认档必须是期望搜索档；档位列表、元数据表与解析接口必须一致。
     expect(ai::kDefaultLevel == ai::Level::Search, "默认档指向期望搜索档");
-    expect(ai::kBotzoneConfig.expectiminimax.node_budget == 300000,
-           "Botzone 配置用节点预算做迭代加深，延迟与机器无关");
+    expect(ai::kBotzoneConfig.expectiminimax.node_budget == 0,
+           "Botzone 配置不限节点，改由墙钟把时间用满");
+    expect(ai::kBotzoneConfig.expectiminimax.time_budget_ms > 0,
+           "Botzone 配置设置墙钟预算以避开平台硬时限");
     expect(ai::kBotzoneConfig.expectiminimax.max_depth == 8, "Botzone 配置保留深度上限作为保险");
     expect(ai::kBotzoneConfig.expectiminimax.min_depth == 4,
            "Botzone 配置的回退深度保证预算耗尽时仍有一手完整着法");
     expect(ai::is_valid_player_config(ai::kBotzoneConfig), "Botzone 配置是合法组合");
     expect(ai::kAllLevels.size() == ai::kLevelPresets.size(), "档位列表与预设表长度一致");
+    for (const ai::LevelPreset& preset : ai::kLevelPresets) {
+        expect(preset.config.expectiminimax.time_budget_ms == 0,
+               "界面档位不得设墙钟预算，否则同一局面会因机器负载走出不同着法");
+    }
     for (std::size_t i = 0; i < ai::kLevelPresets.size(); ++i) {
         const ai::LevelPreset& info = ai::kLevelPresets[i];
         expect(ai::kAllLevels[i] == info.level, "档位列表顺序与元数据表一致");
