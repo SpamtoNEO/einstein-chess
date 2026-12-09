@@ -50,8 +50,8 @@
 - **选择**：AI 决策在 UI 线程同步执行；各档的默认深度、模拟次数、叶节点修正深度与图节点
   预算由 `SearchConfig` / `MctsConfig` / `GraphConfig` 维护；`SearchConfig` 默认最大深度 5、
   节点预算 0（即只做一轮固定深度搜索），`ai_benchmark` 显式使用深度 4 以保持性能基准口径。
-  各档都不读墙钟、不设时间预算，Botzone 档位改用节点预算的迭代加深，见
-  [Botzone 接入](BOTZONE.md)。GUI 用三段过渡延迟（默认值见
+  界面档位、测试与匹配工具都不读墙钟；只有 Botzone 档位改用每手 800 ms 的墙钟迭代加深，
+  见 [Botzone 接入](BOTZONE.md)。GUI 用三段过渡延迟（默认值见
   `src/ui/gui/views/game_widget.h`）分隔掷骰确认、走子衔接与 AI 思考。
 - **原因**：单线程实现简单，局面状态不需要跨线程同步；GUI 本来就要展示“电脑思考中”的节奏；
   固定模拟次数让“种子 + 局面”的复现约定继续成立。
