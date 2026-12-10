@@ -32,6 +32,10 @@ namespace ai::detail {
 namespace {
 
 constexpr int kDiceFaces = core::kDiceFaceCount;
+/// @brief 单次 playout 的选层上限，纯粹是防御性上界。
+///
+/// 规则下每手至少移动一枚棋子，25 格棋盘不可能走出 128 层；设这个上界只是防止
+/// 状态机出 bug 时死循环。走到上界时按"叶子评估"结算，不视为终局。
 constexpr int kMaxSelectionDepth = 128;
 
 /// @brief 树节点类型：走子节点按 PUCT 选子，机会节点按骰点采样。

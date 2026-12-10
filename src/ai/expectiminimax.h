@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstddef>
+
 #include "core/game_state.h"
 #include "core/types.h"
 
@@ -24,9 +26,11 @@ struct SearchOptions {
 
 /// @brief 一次决策的搜索统计。只读输出，不参与决策。
 struct SearchStats {
-    long long nodes = 0;        ///< 实际进入搜索的节点数
-    int depth_reached = 0;      ///< 完整搜完的最深层数；0 表示连起始深度都没搜完
-    bool time_aborted = false;  ///< 本次决策是否被墙钟预算截断
+    long long nodes = 0;            ///< 实际进入搜索的节点数（预算按这个口径计）
+    long long chance_nodes = 0;     ///< 其中的机会节点数，单独暴露供诊断
+    int depth_reached = 0;          ///< 完整搜完的最深层数；0 表示连起始深度都没搜完
+    std::size_t tt_full_skips = 0;  ///< 置换表因表满放弃写入的次数
+    bool time_aborted = false;      ///< 本次决策是否被墙钟预算截断
 };
 
 /// @brief 一次决策的结果：着法 + 统计。

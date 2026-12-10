@@ -44,6 +44,8 @@ void TranspositionTable::store(const core::GameState& state, int depth, double v
     }
     const Key key = make_key(state, depth);
     if (entries_.size() >= max_entries_ && entries_.find(key) == entries_.end()) {
+        // 表满后静默停写：单独计数，调用方可以据此判断上限是否需要调整。
+        ++full_skips_;
         return;
     }
     entries_[key] = value;
@@ -63,6 +65,10 @@ std::size_t TranspositionTable::hits() const noexcept {
 
 std::size_t TranspositionTable::misses() const noexcept {
     return misses_;
+}
+
+std::size_t TranspositionTable::full_skips() const noexcept {
+    return full_skips_;
 }
 
 TranspositionTable::Key TranspositionTable::make_key(const core::GameState& state, int depth) {

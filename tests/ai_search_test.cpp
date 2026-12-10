@@ -506,6 +506,10 @@ int main() {
         another.board.setup_custom(core::Side::Red, {1, 2, 3, 4, 5, 6});
         tiny.store(another, 3, 0.75);
         expect(tiny.size() == 1, "置换表达到上限后停止插入");
+        // 表满后的丢弃必须可观测：否则上限设小了只会表现为"棋力莫名变差"。
+        expect(tiny.full_skips() == 1, "置换表记录表满跳过次数");
+        tiny.store(state, 3, 0.5);
+        expect(tiny.full_skips() == 1, "置换表覆盖已有键不算表满跳过");
     }
 
     // 14b. 深度键必须完整：255/256/270 不能互相覆盖或命中。
@@ -562,6 +566,10 @@ int main() {
         const ai::detail::SearchOutcome outcome = ai::detail::choose_expectiminimax(state, options);
         expect(outcome.stats.depth_reached == 4, "预算充足时到达最大深度");
         expect(outcome.stats.nodes > 0, "迭代加深统计到节点数");
+        // 机会节点单独计数：数量应介于 0 与总节点数之间，且深度 4 必然出现。
+        expect(outcome.stats.chance_nodes > 0, "统计到机会节点数");
+        expect(outcome.stats.chance_nodes <= outcome.stats.nodes, "机会节点数不超过总节点数");
+        expect(outcome.stats.tt_full_skips == 0, "置换表默认上限不会被填满");
         expect(outcome.move == ai::detail::choose_expectiminimax(state, 4, nullptr),
                "预算充足时与固定深度结果一致");
     }

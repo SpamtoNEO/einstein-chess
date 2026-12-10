@@ -47,8 +47,9 @@ constexpr long long kTimeCheckMask = 255;
 /// 墙钟预算（`deadline`）只在调用方设置时才参与判断，触发时同样置 `aborted`，并额外记下
 /// `time_aborted` 供调用方判断这次决策是否被截断。
 struct SearchContext {
-    long long nodes = 0;
-    long long node_budget = 0;  ///< <=0 表示不限
+    long long nodes = 0;         ///< 进入搜索的节点数：节点预算按这个口径计
+    long long chance_nodes = 0;  ///< 机会节点数：只做统计，不参与预算
+    long long node_budget = 0;   ///< <=0 表示不限
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     bool aborted = false;
     bool time_aborted = false;
@@ -136,7 +137,10 @@ double move_node_impl(const core::GameState& state, int depth, core::Side root,
 
 double chance_node_impl(const core::GameState& state, int depth, core::Side root,
                         const NtupleWeights* ntuple, TranspositionTable* tt, SearchContext& ctx) {
+    // 机会节点另记一份：`nodes` 沿用"进入搜索的节点"口径（预算按它算，历史标定不必重算），
+    // `chance_nodes` 单独计数，让"一步棋展开出多少机会节点"可以被观测。
     ++ctx.nodes;
+    ++ctx.chance_nodes;
     if (ctx.should_stop()) {
         return 0.0;
     }
@@ -314,6 +318,8 @@ SearchOutcome choose_expectiminimax(const core::GameState& state, const SearchOp
     }
 
     outcome.stats.nodes = ctx.nodes;
+    outcome.stats.chance_nodes = ctx.chance_nodes;
+    outcome.stats.tt_full_skips = table.full_skips();
     outcome.stats.time_aborted = ctx.time_aborted;
     return outcome;
 }

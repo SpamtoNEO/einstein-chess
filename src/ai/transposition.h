@@ -44,6 +44,9 @@ public:
     /// @brief 累计未命中次数，供测试和诊断使用。
     [[nodiscard]] std::size_t misses() const noexcept;
 
+    /// @brief 因表满而放弃写入的次数；非零表示当前上限正在限制表的效果。
+    [[nodiscard]] std::size_t full_skips() const noexcept;
+
 private:
     struct Key {
         std::array<std::uint8_t, core::Board::kCellCount> cells{};
@@ -66,6 +69,7 @@ private:
     std::size_t max_entries_ = 0;
     mutable std::size_t hits_ = 0;
     mutable std::size_t misses_ = 0;
+    mutable std::size_t full_skips_ = 0;
 };
 
 }  // namespace ai::detail
