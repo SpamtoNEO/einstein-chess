@@ -34,6 +34,13 @@ namespace {
 /// @brief “当前无骰子”的占位值；-1 与合法点数 1..kDiceFaceCount 不重叠。
 constexpr int kNoDice = -1;
 
+/// @brief 存档库结构版本，写进 PRAGMA user_version。
+/// @note 只随 `saves` 表的列布局或 data 编码格式变化而递增；产品版本号与它无关。
+constexpr int kSchemaVersion = 1;
+
+/// @brief 存档名上限（字节）。界面只允许 8 个汉字左右，这里留足余量。
+constexpr std::size_t kMaxSlotNameLength = 64;
+
 /// @brief 整数 token 的解析结果；区分“不是整数”与“溢出 32 位”两种拒绝原因。
 enum class IntParse { Ok, NotInteger, Overflow };
 
@@ -334,6 +341,9 @@ SavedGame deserialize(const std::string& data) {
 // 建表语句：IF NOT EXISTS 让重复打开同一数据库是幂等的。
 // name 做主键：天然保证槽位唯一，配合 INSERT OR REPLACE 实现"同名覆盖"。
 // timestamp 仅用于 list_saves 排序，保存时由 SQLite 自动填当前时间。
+// 结构校验不在这里做：构造函数只负责"能连上库"，表结构问题留到第一次真正
+// 读写时由 ensure_schema() 报出来，调用方（如 CLI）才能把异常圈在操作内、
+// 报告原因后回到菜单，而不是让程序在启动阶段直接退出。
 SaveManager::SaveManager(std::string_view db_path) : db_(std::string(db_path)) {
     Statement stmt(db_,
                    "CREATE TABLE IF NOT EXISTS saves (name TEXT PRIMARY KEY, data TEXT NOT NULL, "
@@ -341,8 +351,59 @@ SaveManager::SaveManager(std::string_view db_path) : db_(std::string(db_path)) {
     stmt.step();
 }
 
+void SaveManager::ensure_schema() {
+    if (schema_checked_) {
+        return;
+    }
+    // 校验既有表的列布局：库可能不是本程序建的，或列定义与本程序不一致。
+    {
+        Statement info(db_, "PRAGMA table_info(saves);");
+        bool has_name = false;
+        bool has_data = false;
+        while (info.step()) {
+            const std::string column = info.column_text(1);
+            has_name = has_name || column == "name";
+            has_data = has_data || column == "data";
+        }
+        if (!has_name || !has_data) {
+            throw std::runtime_error("存档库结构不匹配: saves 表缺少 name/data 列");
+        }
+    }
+
+    // 结构版本：0 表示尚未写入（新建库），统一升级到当前版本；
+    // 比当前版本新说明是被更新版本的程序写的，不猜语义，直接拒绝。
+    {
+        Statement version_query(db_, "PRAGMA user_version;");
+        int version = 0;
+        if (version_query.step()) {
+            version = version_query.column_int(0);
+        }
+        if (version > kSchemaVersion) {
+            throw std::runtime_error("存档库结构版本过新: " + std::to_string(version) +
+                                     "，本程序支持到 " + std::to_string(kSchemaVersion));
+        }
+        if (version != kSchemaVersion) {
+            Statement upgrade(db_,
+                              "PRAGMA user_version = " + std::to_string(kSchemaVersion) + ";");
+            upgrade.step();
+        }
+    }
+    schema_checked_ = true;
+}
+
 void SaveManager::save_game(const std::string& slot_name, const core::GameState& state,
                             ai::Level level, core::RngState rng) {
+    ensure_schema();
+    if (slot_name.empty()) {
+        throw std::invalid_argument("存档名不能为空");
+    }
+    if (slot_name.size() > kMaxSlotNameLength) {
+        throw std::invalid_argument("存档名过长: 最多 " + std::to_string(kMaxSlotNameLength) +
+                                    " 字节");
+    }
+    if (slot_name.find('\0') != std::string::npos) {
+        throw std::invalid_argument("存档名不能包含空字符");
+    }
     // INSERT OR REPLACE：主键冲突时先删旧行再插入新行，timestamp 也随之刷新。
     Statement stmt(db_, "INSERT OR REPLACE INTO saves (name, data) VALUES (?, ?);");
     stmt.bind(1, slot_name);
@@ -351,6 +412,12 @@ void SaveManager::save_game(const std::string& slot_name, const core::GameState&
 }
 
 std::optional<SavedGame> SaveManager::load_game(const std::string& slot_name) {
+    ensure_schema();
+    // 与保存端同一套命名规则；非法名字直接拒绝，而不是拿去查库。
+    if (slot_name.empty() || slot_name.size() > kMaxSlotNameLength ||
+        slot_name.find('\0') != std::string::npos) {
+        throw std::invalid_argument("非法的存档名");
+    }
     // name 是主键，最多命中一行，step() 一次即可判断槽位是否存在。
     Statement stmt(db_, "SELECT data FROM saves WHERE name = ?;");
     stmt.bind(1, slot_name);
@@ -361,6 +428,7 @@ std::optional<SavedGame> SaveManager::load_game(const std::string& slot_name) {
 }
 
 std::vector<std::string> SaveManager::list_saves() {
+    ensure_schema();
     // 按保存时间从新到旧。DATETIME 精度到秒；同一秒内用名称升序做稳定的
     // 次级排序键，避免 SQLite 扫描顺序让列表每次打开都不同。
     Statement stmt(db_, "SELECT name FROM saves ORDER BY timestamp DESC, name ASC;");

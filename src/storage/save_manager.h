@@ -63,7 +63,13 @@ public:
     [[nodiscard]] std::vector<std::string> list_saves();
 
 private:
+    /// @brief 首次读写前校验表结构与结构版本；不通过时抛 `std::runtime_error`。
+    /// @note 延迟到第一次操作而不是构造函数：库坏了应当让单次操作失败、由调用方
+    ///       报告并继续运行，而不是让整个程序在启动时退出。
+    void ensure_schema();
+
     Database db_;
+    bool schema_checked_ = false;
 };
 
 }  // namespace storage

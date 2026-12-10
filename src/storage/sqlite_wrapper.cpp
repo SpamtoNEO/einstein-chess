@@ -109,7 +109,11 @@ void Statement::bind(int index, double value) {
 void Statement::bind(int index, const std::string& value) {
     // SQLITE_TRANSIENT：让 SQLite 立即拷贝字符串内容。
     // 不用 SQLITE_STATIC，是因为调用方的 value 可能先于语句失效。
-    check_bind(sqlite3_bind_text(stmt_, index, value.c_str(), -1, SQLITE_TRANSIENT), stmt_);
+    // 长度显式传 value.size() 而不是 -1：-1 会让 SQLite 在第一个 NUL 处截断，
+    // 存档名或路径里混入 '\0' 时会静默丢掉后半段。
+    check_bind(sqlite3_bind_text(stmt_, index, value.data(),
+                                 static_cast<int>(value.size()), SQLITE_TRANSIENT),
+               stmt_);
 }
 
 void Statement::bind_null(int index) {
