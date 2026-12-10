@@ -110,7 +110,8 @@ constexpr std::size_t kWeightFileSize = kMagic.size() + 5U * sizeof(std::uint32_
                                         kNtupleWeightCount * sizeof(float) + sizeof(std::uint64_t);
 
 std::vector<std::uint8_t> read_file(const std::string& path) {
-    std::ifstream input(path, std::ios::binary);
+    // 用 filesystem::path 构造流：MSVC 的窄字符流按 ANSI 解释路径，非 ASCII 目录会打不开。
+    std::ifstream input{std::filesystem::path(path), std::ios::binary};
     if (!input) {
         throw std::runtime_error("无法打开 n-tuple 权重文件: " + path);
     }

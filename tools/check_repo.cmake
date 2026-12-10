@@ -189,7 +189,7 @@ report_section("头文件保护" "${before_pragma}")
 problem_count(before_hygiene)
 foreach(rel IN LISTS all_tracked)
     if(rel MATCHES "^third_party/"
-       OR rel MATCHES "\\.(png|jpg|jpeg|gif|ico|db|exe|dll)$")
+       OR rel MATCHES "\\.(png|jpg|jpeg|gif|ico|db|exe|dll|bin)$")
         continue()
     endif()
     file(READ "${REPO_ROOT}/${rel}" raw LIMIT 3 HEX)

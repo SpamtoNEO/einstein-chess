@@ -12,6 +12,7 @@
 #pragma once
 
 #include <cstddef>
+#include <filesystem>
 #include <fstream>
 #include <optional>
 #include <string>
@@ -161,7 +162,8 @@ namespace benchmark {
 /// @return 成功返回 true
 [[nodiscard]] inline bool load_starts(const std::string& path, std::vector<core::GameState>& states,
                                       std::string& error) {
-    std::ifstream input(path);
+    // 用 filesystem::path 构造：MSVC 窄字符流按 ANSI 解释路径，非 ASCII 路径会打不开。
+    std::ifstream input{std::filesystem::path(path)};
     if (!input) {
         error = "无法读取起始局面文件: " + path;
         return false;

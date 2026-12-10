@@ -306,17 +306,24 @@ ValidationResult validate(const ai::detail::NtupleWeights& weights,
     }
     double loss = 0.0;
     std::size_t correct = 0;
+    std::size_t decided = 0;
     for (const Sample& sample : samples) {
         const double prediction =
             std::clamp(sigmoid(evaluate_logit(weights, sample.state)), 1.0e-6, 1.0 - 1.0e-6);
         loss -= sample.target * std::log(prediction) +
                 (1.0 - sample.target) * std::log(1.0 - prediction);
-        if ((prediction >= 0.5) == (sample.target >= 0.5)) {
-            ++correct;
+        // 和局的 target 是 0.5，没有"该判哪边"的答案：把它算进准确率会让
+        // "全部预测成胜"看起来有一半准确率。准确率只统计非和局样本。
+        if (sample.target != 0.5) {
+            ++decided;
+            if ((prediction >= 0.5) == (sample.target > 0.5)) {
+                ++correct;
+            }
         }
     }
+    // decided 为 0 时（整个验证集都是和局）准确率没有定义，按 0 报。
     return {loss / static_cast<double>(samples.size()),
-            static_cast<double>(correct) / static_cast<double>(samples.size())};
+            decided == 0 ? 0.0 : static_cast<double>(correct) / static_cast<double>(decided)};
 }
 
 void generate_samples(const Options& options, std::vector<Sample>& train,
