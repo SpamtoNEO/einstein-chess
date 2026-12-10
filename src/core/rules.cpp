@@ -147,7 +147,11 @@ LegalMoveList collect_legal_moves(const RulesView& view) {
 
 void apply_move(Board& board, const RulesView& view, const Move& move) {
     // 再次校验而不是信任调用方：apply_move 是 public 接口，越界访问会直接崩。
-    assert(&view.board == &board);
+    // 视图必须指向同一块棋盘，否则 check_move 检查的和实际修改的不是同一份状态；
+    // 这里用运行期检查而非 assert，发布构建同样生效。
+    if (&view.board != &board) {
+        throw std::invalid_argument("执行着法时棋盘与视图不是同一份状态");
+    }
     std::string err = check_move(view, move.from, move.to);
     if (!err.empty()) {
         throw std::invalid_argument(err);

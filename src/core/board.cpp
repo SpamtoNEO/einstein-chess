@@ -38,10 +38,15 @@ Piece& Board::at(const Pos& p) {
 
 // 查询按全盘扫描：棋盘只有 kCellCount 格，不值得维护额外索引。
 // 空格子的 id 恒为 0，因此红/蓝方按 id 0 查找不会命中。
+// 直接读 cells_ 而不走 at()：这两个函数是评估与选子的热路径，at() 的边界检查
+// 与异常构造在里面没有意义（下标本身由循环保证在范围内）。
 bool Board::has_piece(Side side, int id) const {
-    for (std::size_t i = 0; i < kSize; ++i) {
-        for (std::size_t j = 0; j < kSize; ++j) {
-            if (at({i, j}).side == side && at({i, j}).id == id) {
+    if (side == Side::None) {
+        return false;
+    }
+    for (const auto& column : cells_) {
+        for (const Piece& piece : column) {
+            if (piece.side == side && piece.id == id) {
                 return true;
             }
         }
@@ -50,9 +55,13 @@ bool Board::has_piece(Side side, int id) const {
 }
 
 std::optional<Pos> Board::find_piece(Side side, int id) const {
+    if (side == Side::None) {
+        return std::nullopt;
+    }
     for (std::size_t i = 0; i < kSize; ++i) {
         for (std::size_t j = 0; j < kSize; ++j) {
-            if (at({i, j}).side == side && at({i, j}).id == id) {
+            const Piece& piece = cells_[i][j];
+            if (piece.side == side && piece.id == id) {
                 return Pos{i, j};
             }
         }

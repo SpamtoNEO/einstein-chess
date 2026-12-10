@@ -35,9 +35,10 @@ inline constexpr int kMaxLegalMoves = kDirectionsPerPiece * kMaxSelectablePieces
 /// @return 最多两个编号，-1 表示空位；同号在场时只返回该编号。
 ///         顺序与 get_selectable_ids 一致：先“小于点数的最大编号”，再“大于点数的最小编号”。
 /// @note 这是选子规则的单一口径：get_selectable_ids 与 AI 的竞速分布表都调用它。
+/// @note 不标 `noexcept`：`is_alive` 是调用方给的任意可调用对象，抛异常时应当继续上抛，
+///       在这里声明 `noexcept` 会直接 terminate。
 template <typename IsAlive>
-[[nodiscard]] std::array<int, kMaxSelectablePieces> selectable_ids_for(
-    int dice, IsAlive&& is_alive) noexcept {
+[[nodiscard]] std::array<int, kMaxSelectablePieces> selectable_ids_for(int dice, IsAlive&& is_alive) {
     std::array<int, kMaxSelectablePieces> result{-1, -1};
     if (dice < 1 || dice > kDiceFaceCount) {
         return result;

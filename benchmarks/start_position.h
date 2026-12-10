@@ -120,6 +120,12 @@ namespace benchmark {
         error = "格子数不是 25（实际 " + std::to_string(cell_index) + "）";
         return false;
     }
+    // 循环在凑满 25 格后退出，多出来的格子必须报错而不是静默丢弃：
+    // 否则"多写一段"的行会被当成合法局面，复现时对不上。
+    if (!cells.empty()) {
+        error = "格子数多于 25";
+        return false;
+    }
 
     const std::string_view dice_text = line.substr(second + 1);
     if (dice_text.size() != 1 || dice_text[0] < '1' || dice_text[0] > '6') {

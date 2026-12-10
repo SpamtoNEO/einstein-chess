@@ -71,6 +71,11 @@ std::mt19937 make_engine(const core::GameState& state) {
 
 core::Move pick_tied_move(const core::GameState& state, const std::vector<core::Move>& moves,
                           core::Side root) {
+    // 调用方保证 scores 里至少有一个最优着法；空表时返回默认着法而不是对 size()-1
+    // 取模（那是未定义行为）。
+    if (moves.empty()) {
+        return core::Move{};
+    }
     int best_distance = std::numeric_limits<int>::max();
     for (const core::Move& move : moves) {
         best_distance = std::min(best_distance, distance_to_goal(move.to, root));
@@ -312,7 +317,7 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config)
                 const std::string path = config.weights_path.empty()
                                              ? detail::default_ntuple_weights_path()
                                              : std::string(config.weights_path);
-                const detail::NtupleWeights weights = detail::NtupleWeights::load(path);
+                const detail::NtupleWeights& weights = detail::cached_ntuple_weights(path);
                 return detail::choose_expectiminimax(
                            state, to_search_options(config.expectiminimax), &weights)
                     .move;
@@ -324,7 +329,7 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config)
                 const std::string path = config.weights_path.empty()
                                              ? detail::default_ntuple_weights_path()
                                              : std::string(config.weights_path);
-                const detail::NtupleWeights weights = detail::NtupleWeights::load(path);
+                const detail::NtupleWeights& weights = detail::cached_ntuple_weights(path);
                 return detail::choose_mcts(state, config.mcts, &weights);
             }
         case SearchKind::Graph:
@@ -334,7 +339,7 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config)
                 const std::string path = config.weights_path.empty()
                                              ? detail::default_ntuple_weights_path()
                                              : std::string(config.weights_path);
-                const detail::NtupleWeights weights = detail::NtupleWeights::load(path);
+                const detail::NtupleWeights& weights = detail::cached_ntuple_weights(path);
                 return detail::choose_graph(state, config.graph, &weights);
             }
         default:
