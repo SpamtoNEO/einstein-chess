@@ -174,9 +174,10 @@ void GameWidget::start_new_game(core::Side human_side,
     core::Side ai_side = (human_side == core::Side::Red) ? core::Side::Blue : core::Side::Red;
     game_.submit_layout(ai_side, ai::decide_layout());
 
-    // 清掉上一局的选中格与历史，避免界面残留旧信息。
+    // 清掉上一局的选中格、历史与残留提示，避免界面残留旧信息。
     selected_pos_ = std::nullopt;
     history_list_->clear();
+    toast_->hide_now();
     update_ui();
     snapshot_scene();
 
@@ -201,6 +202,7 @@ void GameWidget::load_game_state(const core::GameState& state, ai::Level ai_leve
     abort_reason_.clear();
     selected_pos_ = std::nullopt;
     history_list_->clear();
+    toast_->hide_now();
     update_ui();
     snapshot_scene();
 

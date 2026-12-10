@@ -30,7 +30,7 @@ inline constexpr QRgb kLine = 0xFF2B3547;  ///< 分隔线与描边
 // ---- 文字三级 ----
 inline constexpr QRgb kTextHi = 0xFFE7EDF5;   ///< 主文字、状态栏
 inline constexpr QRgb kTextMid = 0xFF93A1B6;  ///< 次文字、说明
-inline constexpr QRgb kTextLow = 0xFF66718A;  ///< 弱文字、页脚
+inline constexpr QRgb kTextLow = 0xFF7C8AA3;  ///< 弱文字、页脚（深底上 4.6:1，满足辅助文字对比度）
 
 // ---- 强调色：只表示“当前可操作” ----
 inline constexpr QRgb kAccent = 0xFFE0A84E;

@@ -35,6 +35,10 @@ public:
     /// @note 重复调用会停掉进行中的动画与计时，从当前透明度重新淡入，不会出现两条提示叠加。
     void show_message(const QString& msg, int duration = 2500);
 
+    /// @brief 立即隐藏并复位：停掉计时与动画，不做淡出。
+    /// @note 用于局面切换（开局、读档）时收掉上一条提示，避免它跨局面残留在屏幕上。
+    void hide_now();
+
 private:
     /// @brief 从当前透明度渐变到完全不透明；重复调用时从动画当前值接着走，不会先跳回 0。
     void fade_in();

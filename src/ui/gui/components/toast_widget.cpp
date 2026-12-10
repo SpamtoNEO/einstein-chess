@@ -7,6 +7,7 @@
 
 #include "toast_widget.h"
 
+#include <QFontMetrics>
 #include <QGraphicsDropShadowEffect>
 #include <QGraphicsOpacityEffect>
 #include <QLabel>
@@ -73,9 +74,30 @@ ToastWidget::ToastWidget(QWidget* parent) : QWidget(parent) {
 }
 
 void ToastWidget::show_message(const QString& msg, int duration) {
+    // 先按父控件宽度算一个上限，再把超长文本省略：提示条只做一句反馈，不该撑满整个窗口。
+    // 40 是样式表里 padding 左右各 20 像素，扣掉它才是文字真正能用的宽度。
+    constexpr int kHorizontalPadding = 40;
+    constexpr int kMaxWidthRatioNum = 4;
+    constexpr int kMaxWidthRatioDen = 5;
+    const QString shown = [&]() {
+        if (!parentWidget()) {
+            return msg;
+        }
+        const int max_width = parentWidget()->width() * kMaxWidthRatioNum / kMaxWidthRatioDen;
+        label_->setMaximumWidth(max_width - 2 * kShadowMargin);
+        label_->setToolTip(QString());
+        if (label_->fontMetrics().horizontalAdvance(msg) <= label_->maximumWidth() - kHorizontalPadding) {
+            return msg;
+        }
+        // 截断后把完整文本挂到悬停提示上，长消息不至于丢信息。
+        label_->setToolTip(msg);
+        return label_->fontMetrics().elidedText(msg, Qt::ElideRight,
+                                                label_->maximumWidth() - kHorizontalPadding);
+    }();
+
     // 先设文本再 adjustSize()，容器的尺寸由布局按标签的 sizeHint 重算；
     // 顺序颠倒会沿用上一条消息的宽度。
-    label_->setText(msg);
+    label_->setText(shown);
     adjustSize();
 
     // 定位：横向按父子宽度差居中（阴影边距左右对称，视觉上仍是居中）；
@@ -96,6 +118,14 @@ void ToastWidget::show_message(const QString& msg, int duration) {
     // 重置计时，让新消息拿到完整的 duration，否则上一条的 timeout 会提前把它收掉。
     timer_->start(duration);
     fade_in();
+}
+
+void ToastWidget::hide_now() {
+    timer_->stop();
+    animation_->stop();
+    fading_out_ = false;
+    opacity_effect_->setOpacity(0.0);
+    hide();
 }
 
 void ToastWidget::fade_in() {
