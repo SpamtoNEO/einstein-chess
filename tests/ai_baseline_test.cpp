@@ -73,6 +73,22 @@ int main() {
         const core::Move defense_capture = ai::detail::choose_defense_move(capture);
         expect(defense_capture.to.x == 1 && defense_capture.to.y == 1, "防守没有吃掉即将进角的子");
 
+        // 没有合法着法时三个档位都抛异常，不能悄悄返回一个非法 Move。
+        const core::GameState stranded = test_support::make_thinking_state(core::Side::Blue, 1);
+        const auto expect_throws = [&stranded](core::Move (*choose)(const core::GameState&),
+                                               const char* name) {
+            bool threw = false;
+            try {
+                [[maybe_unused]] const core::Move ignored = choose(stranded);
+            } catch (const std::invalid_argument&) {
+                threw = true;
+            }
+            expect(threw, std::string(name) + " 在没有合法着法时没有抛异常");
+        };
+        expect_throws(ai::detail::choose_greedy_move, "贪婪");
+        expect_throws(ai::detail::choose_defense_move, "防守");
+        expect_throws(ai::detail::choose_random_move, "随机");
+
         return test_support::finish();
     } catch (const std::exception& error) {
         std::fprintf(stderr, "ai_baseline: %s\n", error.what());

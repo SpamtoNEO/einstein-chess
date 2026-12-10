@@ -186,15 +186,13 @@ void GameWidget::start_new_game(core::Side human_side,
 
 void GameWidget::load_game_state(const core::GameState& state, ai::Level ai_level,
                                  core::RngState rng) {
-    // 先取消排队中的旧动作，再整体覆盖对局。
+    // 先取消排队中的旧动作；旧定时器持有的是旧局面，不能让它落到新局上。
     cancel_pending_actions();
 
-    // 档位随局面一起恢复，后续 AI 回合与存档时一致。
-    ai_level_ = ai_level;
-
-    // load_game 整体覆盖、可能因局面不合法而抛异常；只有成功后才清除中止态，
-    // 否则失败的读档会把中止中的旧局误恢复成可操作。
+    // load_game 整体覆盖、可能因局面不合法而抛异常；档位等界面状态等它成功后再改，
+    // 失败时旧局与旧档位都保持原样。
     game_.load_game(state);
+    ai_level_ = ai_level;
     // 随机流同样来自存档：种子与已掷次数一起还原，AI 用同一个种子重新播种，
     // 读档后的骰序与 AI 决策才和存档前一致。
     game_.restore_rng_state(rng);

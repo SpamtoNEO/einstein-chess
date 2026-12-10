@@ -319,6 +319,13 @@ int main() {
         test_support::put_piece(state, {0, 4}, core::Side::Red, 1);
         expect(core::rules::check_winner(state.board) == core::Side::Blue, "蓝方占据 (0,0) 判胜");
     }
+    {
+        // 双方同时占角只可能来自手工构造：按无胜者处理，不因检查顺序单方面判红胜。
+        core::GameState state = test_support::make_thinking_state(core::Side::Red, 1);
+        test_support::put_piece(state, {4, 4}, core::Side::Red, 1);
+        test_support::put_piece(state, {0, 0}, core::Side::Blue, 1);
+        expect(core::rules::check_winner(state.board) == core::Side::None, "双方同时占角无胜者");
+    }
 
     // 12. 未分胜负的结算：换手、回到掷骰、清空本回合骰子。
     {

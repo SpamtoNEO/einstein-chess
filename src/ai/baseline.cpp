@@ -102,10 +102,14 @@ core::Move choose_random_move(const core::GameState& state) {
 
 core::Move choose_greedy_move(const core::GameState& state) {
     const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
-    if (moves.size() <= 1) {
-        return moves.size() == 1 ? moves[0] : core::Move{};
+    if (moves.empty()) {
+        throw std::invalid_argument("局面没有合法着法可走");
+    }
+    if (moves.size() == 1) {
+        return moves[0];
     }
     const core::Side me = state.current_side;
+    const core::Side opp = opponent_of(me);
     double best_value = -1.0;
     core::Move best_move = moves[0];
     for (std::size_t i = 0; i < moves.size(); ++i) {
@@ -114,6 +118,10 @@ core::Move choose_greedy_move(const core::GameState& state) {
             return moves[i];
         }
         const core::GameState child = child_after(state, moves[i]);
+        // 吃光对手同样立刻结束：竞速表不含吃子，看不到这类胜利。
+        if (child.board.count_pieces(opp) == 0) {
+            return moves[i];
+        }
         const double value = 1.0 - win_rate(child, child.current_side);
         if (value > best_value) {
             best_value = value;
@@ -127,7 +135,7 @@ core::Move choose_defense_move(const core::GameState& state) {
     const core::rules::RulesView view = state.rules_view();
     const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(view);
     if (moves.empty()) {
-        return core::Move{};
+        throw std::invalid_argument("局面没有合法着法可走");
     }
     const core::Side me = state.current_side;
     const core::Side opp = opponent_of(me);
@@ -135,6 +143,10 @@ core::Move choose_defense_move(const core::GameState& state) {
     core::Move best_move = moves[0];
     for (std::size_t i = 0; i < moves.size(); ++i) {
         const core::GameState after_state = child_after(state, moves[i]);
+        // 吃光对手直接获胜；竞速表只算谁先到角，看不出这类胜利。
+        if (after_state.board.count_pieces(opp) == 0) {
+            return moves[i];
+        }
         const Leader leader = leader_of(after_state.board, me);
         const Threat threat = count_threats(after_state.board, opp, leader);
         // 权重让“对手能赢”压过一切，“能吃领跑子”压过推进距离。

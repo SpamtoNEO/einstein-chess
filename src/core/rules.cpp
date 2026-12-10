@@ -160,7 +160,10 @@ namespace detail {
 
 void apply_legal_move(Board& board, const RulesView& view, const Move& move) {
     assert(&view.board == &board);
-    assert(view.dice.has_value());
+    // 骰点是可选的：这里不靠 assert 兜底，发布构建里解引用空 optional 是未定义行为。
+    if (!view.dice.has_value()) {
+        throw std::invalid_argument("执行着法需要骰子点数");
+    }
     assert(board.is_in_bounds(move.from));
     assert(board.is_in_bounds(move.to));
 
@@ -201,10 +204,17 @@ Side check_winner(const Board& board) {
     }
 
     // 再判"抵达对方角"：红方目标 (4,4)，蓝方目标 (0,0)。
-    if (board.at({Board::kSize - 1, Board::kSize - 1}).side == Side::Red) {
+    // 双方同时占角只会来自手工构造的局面；与"双方同时全灭"一致，按无胜者处理，
+    // 不因为检查顺序把胜利单方面判给红方。
+    const bool red_corner = board.at({Board::kSize - 1, Board::kSize - 1}).side == Side::Red;
+    const bool blue_corner = board.at({0, 0}).side == Side::Blue;
+    if (red_corner && blue_corner) {
+        return Side::None;
+    }
+    if (red_corner) {
         return Side::Red;
     }
-    if (board.at({0, 0}).side == Side::Blue) {
+    if (blue_corner) {
         return Side::Blue;
     }
 
