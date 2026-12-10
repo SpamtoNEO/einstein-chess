@@ -16,7 +16,7 @@ namespace gui {
 /// @brief 棋盘绘制控件：纯展示组件，所有状态由 update_state() 从外部灌入。
 ///
 /// 职责边界：
-/// - 画：棋盘格 → 红/蓝初始区 → 网格线 → 棋子 → 三种高亮圈（顺序见 .cpp）；
+/// - 画：棋盘格 → 红/蓝初始区 → 网格线 → 棋子 → 选中与可达标记（顺序见 .cpp）；
 /// - 收：把鼠标点击换算成棋盘坐标，通过 cell_clicked 抛给 GameWidget；
 /// - 不判断：轮次、走法是否合法、目标格有没有子，一概不看，给什么高亮就画什么。
 ///
@@ -32,8 +32,9 @@ public:
     /// @brief 用一整份对局快照加三组高亮信息刷新界面，内部只做保存并触发重绘。
     /// @param state 当前对局快照，按值复制进成员，调用方之后改动不影响本控件
     /// @param selected_pos 当前选中的棋子坐标；std::nullopt 表示没有选中任何棋子
-    /// @param selectable_pieces 本回合规则允许挑选的棋子位置，画成绿色虚线整圈
-    /// @param reachable_targets 选中棋子的可达落点，画成绿色虚线圆圈；可含己方棋子所在格
+    /// @param selectable_pieces 本回合规则允许挑选的棋子位置，画成琥珀色虚线整圈
+    /// @param reachable_targets 选中棋子的可达落点：空格画小实心点，有子的格子画实线圈
+    ///        （表示吃子）；可含己方棋子所在格
     /// @note 三个列表与 state 之间不做任何一致性校验，传进来什么就原样画出来。
     void update_state(const core::GameState& state, std::optional<core::Pos> selected_pos,
                       const std::vector<core::Pos>& selectable_pieces,

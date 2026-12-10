@@ -426,6 +426,29 @@ int main(int argc, char** argv) {
         if (output.has_parent_path()) {
             std::filesystem::create_directories(output.parent_path());
         }
+
+        // 训练后统计每组 tuple 的非零权重比例：布局写重复或写到不可达的格子组时，
+        // 该组几乎没有梯度，权重停在初值 0，推理端等于随机猜测，但训练输出看不出异常。
+        const std::vector<float>& table = weights.weights();
+        bool starved = false;
+        for (int group = 0; group < ai::detail::kNtupleTupleCount; ++group) {
+            const auto begin =
+                table.begin() + static_cast<std::ptrdiff_t>(group) * ai::detail::kNtupleTableSize;
+            const std::size_t nonzero = static_cast<std::size_t>(
+                std::count_if(begin, begin + ai::detail::kNtupleTableSize,
+                              [](float weight) { return weight != 0.0F; }));
+            const double ratio = static_cast<double>(nonzero) / ai::detail::kNtupleTableSize;
+            std::cout << "tuple " << group << " 非零权重 " << nonzero << "/"
+                      << ai::detail::kNtupleTableSize << "（" << (ratio * 100.0) << "%）\n";
+            if (ratio < 0.01) {
+                starved = true;
+            }
+        }
+        if (starved) {
+            std::cerr << "警告：有 tuple 组的非零权重不足 1%，该组基本没有训练到；"
+                         "检查 tuple 布局是否重复或落在不可达的格子上。\n";
+        }
+
         weights.save(options.output);
         std::cout << "权重已写入 " << options.output << "\n";
     } catch (const std::exception& error) {
