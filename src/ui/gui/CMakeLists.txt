@@ -37,6 +37,11 @@ set_target_properties(einstein_gui_lib PROPERTIES AUTOMOC ON)
 
 add_executable(einstein_gui main_gui.cpp resources.qrc)
 
+# Windows 的文件图标来自 PE 资源（app.rc 里的 IDI_ICON1），与 qrc 是两套机制：
+# qrc 供运行时 QIcon 取图，.rc 供资源管理器在还没运行程序时显示图标。
+# 其他平台没有这个资源格式，用生成器表达式挡住。
+target_sources(einstein_gui PRIVATE $<$<PLATFORM_ID:Windows>:app.rc>)
+
 target_link_libraries(einstein_gui PRIVATE einstein_gui_lib einstein_warnings)
 
 # AUTORCC 把 .qrc 编译进可执行文件本身，保证资源一定被注册。
