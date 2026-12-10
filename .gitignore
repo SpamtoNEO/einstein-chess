@@ -1,11 +1,11 @@
+# 构建目录：CMake 生成物、可执行文件与临时探针都在里面，收尾时整体删除
 build/
-build-bench/
+# 编辑器与 IDE 的本机配置，各人不同，不进仓库
 .vscode/
+# 运行期产物：命令行与界面的存档、场景库
 *.db
+# Windows 下构建产物的兜底；正常产物都在 build/ 里
 *.exe
+# 不随仓库分发的协作文档与本地工作笔记
 AGENTS.md
-botzonedata/
-botzonedata2/
-botzonedata3/
-replays-*.json
 mesh/
