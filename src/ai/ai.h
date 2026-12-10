@@ -55,13 +55,18 @@ struct LevelPreset {
 /// @note token 必须唯一且非空；`kAllLevels` 由这张表派生，避免两份档位列表漂移。
 /// @note 这里的顺序是界面菜单与算法谱系顺序，不表示实测强度；Graph 与 Mcts
 ///       对 Search 的胜率在统计误差内接近，二者顺序不代表强弱。
+/// @note 预算分两套口径：`config.h` 里的字段默认值是**基准口径**（匹配赛矩阵与
+///       `docs/EXPERIMENTS.md` 的已发布数字都按它测），不是最优预算；下面是**可玩口径**，
+///       以参考机上每手 p95 不超过 100 ms 为目标（Graph 20000 节点约 62 ms、
+///       Mcts 1500 模拟约 79 ms、Search 固定深度 5 约 62 ms）。基准口径刻意不跟随
+///       可玩口径：改了它，历史数字就失去可比性。
 inline constexpr std::array kLevelPresets = {
     LevelPreset{Level::Search, "search", "期望搜索",
                 PlayerConfig{SearchKind::Expectiminimax, EvalKind::Race, {}, {}, {}, {}}},
     LevelPreset{Level::Graph, "graph", "有界图搜索",
-                PlayerConfig{SearchKind::Graph, EvalKind::Race, {}, {}, {}, GraphConfig{50000}}},
+                PlayerConfig{SearchKind::Graph, EvalKind::Race, {}, {}, {}, GraphConfig{20000}}},
     LevelPreset{Level::Mcts, "mcts", "蒙特卡洛树搜索",
-                PlayerConfig{SearchKind::Mcts, EvalKind::Race, {}, {}, {}}},
+                PlayerConfig{SearchKind::Mcts, EvalKind::Race, {}, MctsConfig{1500}, {}}},
     LevelPreset{Level::Random, "random", "随机",
                 PlayerConfig{SearchKind::Random, EvalKind::Race, {}, {}, {}}},
 };

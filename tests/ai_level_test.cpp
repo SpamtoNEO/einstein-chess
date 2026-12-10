@@ -109,7 +109,22 @@ int main() {
     expect(ai::level_name(static_cast<ai::Level>(99)) == "未知", "越界档位显示未知");
     expect(ai::level_token(static_cast<ai::Level>(99)).empty(), "越界档位没有 token");
 
-    // 1b. 预设、搜索/评估 token 与组合展示名必须互相对得上。
+    // 1b. 两套预算口径各自固定：字段默认值是基准口径（匹配赛与文档数字按它测），
+    //     预设是可玩口径（参考机每手 p95 约 100 ms）。改动任何一边都要同时更新另一边。
+    expect(ai::MctsConfig{}.playouts == 4000, "MCTS 基准预算为 4000");
+    expect(ai::GraphConfig{}.max_nodes == 50000, "图搜索基准预算为 50000");
+    const ai::PlayerConfig* graph_preset = ai::level_preset(ai::Level::Graph);
+    const ai::PlayerConfig* mcts_preset = ai::level_preset(ai::Level::Mcts);
+    const ai::PlayerConfig* search_preset = ai::level_preset(ai::Level::Search);
+    expect(graph_preset != nullptr && mcts_preset != nullptr && search_preset != nullptr,
+           "三种搜索档位都有预设");
+    if (graph_preset != nullptr && mcts_preset != nullptr && search_preset != nullptr) {
+        expect(graph_preset->graph.max_nodes == 20000, "图搜索档位预算为 20000");
+        expect(mcts_preset->mcts.playouts == 1500, "MCTS 档位预算为 1500");
+        expect(search_preset->expectiminimax.max_depth == 5, "搜索档位深度为 5");
+    }
+
+    // 1c. 预设、搜索/评估 token 与组合展示名必须互相对得上。
     for (const ai::LevelPreset& preset : ai::kLevelPresets) {
         expect(ai::is_valid_player_config(preset.config), "预设组合合法");
         expect(ai::player_name(preset.config) == std::string(preset.name),
@@ -125,7 +140,7 @@ int main() {
     expect(!ai::parse_search_token("").has_value(), "空搜索 token 被拒绝");
     expect(!ai::parse_eval_token("unknown").has_value(), "未知评估 token 被拒绝");
 
-    // 1c. PlayerConfig 是统一入口：能表达随机、期望搜索、MCTS 的组合。
+    // 1d. PlayerConfig 是统一入口：能表达随机、期望搜索、MCTS 的组合。
     {
         ai::set_random_seed(7);
         const core::Move by_random = ai::decide_move(
