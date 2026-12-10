@@ -12,9 +12,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <functional>
 #include <limits>
+#include <queue>
 #include <random>
 #include <stdexcept>
 #include <unordered_map>
@@ -154,11 +154,11 @@ void build_graph(const core::GameState& root, std::size_t budget, const NtupleWe
         return;
     }
 
-    std::deque<int> pending;
-    pending.push_back(root_index);
+    std::queue<int> pending;
+    pending.push(root_index);
     while (!pending.empty()) {
         const int node_index = pending.front();
-        pending.pop_front();
+        pending.pop();
         if (nodes[static_cast<std::size_t>(node_index)].expanded) {
             continue;
         }
@@ -194,7 +194,7 @@ void build_graph(const core::GameState& root, std::size_t budget, const NtupleWe
                 if (child_index < 0) {
                     edge.boundary[slot] = static_value(with_dice, ntuple);
                 } else {
-                    pending.push_back(child_index);
+                    pending.push(child_index);
                 }
             }
             edges.push_back(edge);
