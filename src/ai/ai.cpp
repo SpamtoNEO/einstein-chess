@@ -26,6 +26,7 @@
 #include "core/game_state.h"
 #include "core/rules.h"
 #include "core/types.h"
+#include "core/validation.h"
 #include "expectiminimax.h"
 #include "fnv1a.h"
 #include "graph.h"
@@ -297,6 +298,9 @@ std::array<int, core::Board::kChessCount> decide_layout() {
 
 core::Move decide_move(const core::GameState& state, const PlayerConfig& config) {
     require_thinking_phase(state);
+    // 入口校验局面：搜索内部对"棋子位置与骰面是否自洽"是暗含假设的，外部传进来的
+    // 坏局面会让搜索给出穿越棋盘的着法，而不是在调用边界报错。
+    core::require_valid_state(state);
     if (!is_valid_player_config(config)) {
         throw std::invalid_argument("不支持的 AI 搜索/评估组合");
     }

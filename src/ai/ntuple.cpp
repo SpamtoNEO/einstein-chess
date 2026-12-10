@@ -103,19 +103,26 @@ float read_float(const std::vector<std::uint8_t>& bytes, std::size_t& offset) {
     return value;
 }
 
+// 权重文件的合法长度由格式常量唯一决定：头部 + tuple 表 + 权重 + 校验和。
+// 读取时按这个长度精确分配，不信任文件自己报告的大小（伪造长度会触发巨额分配）。
+constexpr std::size_t kWeightFileSize = kMagic.size() + 5U * sizeof(std::uint32_t) +
+                                        kNtupleTupleCount * kNtupleTupleSize +
+                                        kNtupleWeightCount * sizeof(float) + sizeof(std::uint64_t);
+
 std::vector<std::uint8_t> read_file(const std::string& path) {
-    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    std::ifstream input(path, std::ios::binary);
     if (!input) {
         throw std::runtime_error("无法打开 n-tuple 权重文件: " + path);
     }
-    const std::streamsize size = input.tellg();
-    if (size <= 0) {
-        throw std::runtime_error("n-tuple 权重文件为空: " + path);
+    std::vector<std::uint8_t> bytes(kWeightFileSize);
+    if (!input.read(reinterpret_cast<char*>(bytes.data()),
+                    static_cast<std::streamsize>(kWeightFileSize))) {
+        throw std::runtime_error("n-tuple 权重文件过短: " + path);
     }
-    input.seekg(0, std::ios::beg);
-    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
-    if (!input.read(reinterpret_cast<char*>(bytes.data()), size)) {
-        throw std::runtime_error("读取 n-tuple 权重文件失败: " + path);
+    // 多一个字节也算损坏：格式是定长的，尾部残留说明文件被拼接或写坏。
+    char extra = '\0';
+    if (input.read(&extra, 1)) {
+        throw std::runtime_error("n-tuple 权重文件长度不符: " + path);
     }
     return bytes;
 }
@@ -203,6 +210,13 @@ NtupleWeights NtupleWeights::load(const std::string& path) {
             }
         }
     }
+    // 文件里的 tuple 布局必须与编译期常量一致：拿别的布局训练出来的权重算出的
+    // 索引完全不同，静默加载会把棋力变成噪声。
+    for (std::size_t i = 0; i < result.tuples_.size(); ++i) {
+        if (result.tuples_[i].cells != kTuples[i].cells) {
+            throw std::runtime_error("n-tuple 权重文件的 tuple 布局与本程序不符: " + path);
+        }
+    }
 
     const std::size_t weight_bytes = kNtupleWeightCount * sizeof(float);
     if (offset + weight_bytes + sizeof(std::uint64_t) != bytes.size()) {
@@ -258,14 +272,37 @@ void NtupleWeights::save(const std::string& path) const {
     }
     append_u64(bytes, checksum(bytes));
 
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
-    if (!output) {
-        throw std::runtime_error("无法写入 n-tuple 权重文件: " + path);
+    // 先写临时文件再替换：写到一半崩溃时旧权重仍然完整可用。
+    // 目标文件在 Windows 上存在时 rename 会失败，所以失败后先删再改名；
+    // 删除与改名之间有一个极短的窗口，它挡不住这一瞬，但挡住了"写一半"。
+    const std::filesystem::path target(path);
+    const std::filesystem::path staging(path + ".tmp");
+    {
+        std::ofstream output(staging, std::ios::binary | std::ios::trunc);
+        if (!output) {
+            throw std::runtime_error("无法写入 n-tuple 权重文件: " + path);
+        }
+        output.write(reinterpret_cast<const char*>(bytes.data()),
+                     static_cast<std::streamsize>(bytes.size()));
+        output.flush();
+        if (!output) {
+            std::error_code ignored;
+            std::filesystem::remove(staging, ignored);
+            throw std::runtime_error("写入 n-tuple 权重文件失败: " + path);
+        }
     }
-    output.write(reinterpret_cast<const char*>(bytes.data()),
-                 static_cast<std::streamsize>(bytes.size()));
-    if (!output) {
-        throw std::runtime_error("写入 n-tuple 权重文件失败: " + path);
+    std::error_code error;
+    std::filesystem::rename(staging, target, error);
+    if (error) {
+        std::error_code ignored;
+        std::filesystem::remove(target, ignored);
+        error.clear();
+        std::filesystem::rename(staging, target, error);
+    }
+    if (error) {
+        std::error_code ignored;
+        std::filesystem::remove(staging, ignored);
+        throw std::runtime_error("替换 n-tuple 权重文件失败: " + path);
     }
 }
 

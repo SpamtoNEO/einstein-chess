@@ -111,8 +111,8 @@ void Statement::bind(int index, const std::string& value) {
     // 不用 SQLITE_STATIC，是因为调用方的 value 可能先于语句失效。
     // 长度显式传 value.size() 而不是 -1：-1 会让 SQLite 在第一个 NUL 处截断，
     // 存档名或路径里混入 '\0' 时会静默丢掉后半段。
-    check_bind(sqlite3_bind_text(stmt_, index, value.data(),
-                                 static_cast<int>(value.size()), SQLITE_TRANSIENT),
+    check_bind(sqlite3_bind_text(stmt_, index, value.data(), static_cast<int>(value.size()),
+                                 SQLITE_TRANSIENT),
                stmt_);
 }
 
@@ -151,7 +151,12 @@ double Statement::column_double(int col) const {
 std::string Statement::column_text(int col) const {
     // 列值为 SQL NULL（或内存不足）时返回 nullptr，这里统一折叠成空串。
     const unsigned char* text = sqlite3_column_text(stmt_, col);
-    return text ? reinterpret_cast<const char*>(text) : "";
+    if (text == nullptr) {
+        return {};
+    }
+    // 按列长度取，而不是按 C 字符串：列值里混入 '\0' 时后半段不该被静默丢掉。
+    const int bytes = sqlite3_column_bytes(stmt_, col);
+    return std::string(reinterpret_cast<const char*>(text), static_cast<std::size_t>(bytes));
 }
 
 sqlite3_stmt* Statement::get() const {

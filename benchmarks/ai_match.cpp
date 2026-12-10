@@ -343,6 +343,12 @@ inline constexpr std::array<ParamSpec, 8> kParamSpecs{{
         error = "参数 " + std::string(key) + " 需要一个数字";
         return false;
     }
+    // strtod 接受 "nan"/"inf"：nan 能通过下面所有比较（NaN 与任何值比较都是假），
+    // 于是会一路进入排序与百分位统计。这里显式拒绝非有限值。
+    if (!std::isfinite(value)) {
+        error = "参数 " + std::string(key) + " 需要有限的数字";
+        return false;
+    }
     if (spec->is_integer && std::floor(value) != value) {
         error = "参数 " + std::string(key) + " 需要一个整数";
         return false;

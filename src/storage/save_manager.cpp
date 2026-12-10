@@ -270,9 +270,10 @@ SavedGame deserialize(const std::string& data) {
     }
 
     // 头部最后三个标量：AI 档位、随机种子、已掷次数，三个都必填。
+    // 先按整数验范围再窄化：Level 的底层类型是 uint8_t，直接转换会让 257 变成 1。
     const int level_int = parse_checked(header_tail_tokens[0], "AI 档位");
     const ai::Level level = static_cast<ai::Level>(level_int);
-    if (!ai::is_valid_level(level)) {
+    if (static_cast<int>(level) != level_int || !ai::is_valid_level(level)) {
         throw std::runtime_error("反序列化失败: AI 档位 " + std::to_string(level_int) +
                                  " 不在可选范围内");
     }
@@ -383,8 +384,7 @@ void SaveManager::ensure_schema() {
                                      "，本程序支持到 " + std::to_string(kSchemaVersion));
         }
         if (version != kSchemaVersion) {
-            Statement upgrade(db_,
-                              "PRAGMA user_version = " + std::to_string(kSchemaVersion) + ";");
+            Statement upgrade(db_, "PRAGMA user_version = " + std::to_string(kSchemaVersion) + ";");
             upgrade.step();
         }
     }
@@ -431,7 +431,11 @@ std::vector<std::string> SaveManager::list_saves() {
     ensure_schema();
     // 按保存时间从新到旧。DATETIME 精度到秒；同一秒内用名称升序做稳定的
     // 次级排序键，避免 SQLite 扫描顺序让列表每次打开都不同。
-    Statement stmt(db_, "SELECT name FROM saves ORDER BY timestamp DESC, name ASC;");
+    // 上限 1000 条：列表只用于选择，不承担"全量导出"，避免库被写脏后
+    // 一次性把几十万条名字读进内存。
+    constexpr int kMaxListedSaves = 1000;
+    Statement stmt(db_, "SELECT name FROM saves ORDER BY timestamp DESC, name ASC LIMIT ?;");
+    stmt.bind(1, kMaxListedSaves);
     std::vector<std::string> names;
     while (stmt.step()) {
         names.push_back(stmt.column_text(0));
