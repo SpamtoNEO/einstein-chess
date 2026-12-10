@@ -169,18 +169,29 @@ int select_decision_child(const MctsTree& tree, int index, core::Side root, doub
         return -1;
     }
 
+    // 未访问节点也按 PUCT 选：先验高的先展开。纯随机展开会让好着法排到后面，
+    // 在小预算下尤其明显（先验来自叶评估，见 expand_decision）。
     std::vector<int> unvisited;
     for (const int child : node.children) {
         if (tree.nodes[static_cast<std::size_t>(child)].visits == 0) {
             unvisited.push_back(child);
         }
     }
-    if (!unvisited.empty()) {
-        std::uniform_int_distribution<std::size_t> pick(0, unvisited.size() - 1);
-        return unvisited[pick(rng)];
-    }
-
     const double log_parent = std::log(static_cast<double>(node.visits) + 1.0);
+    if (!unvisited.empty()) {
+        const double fpu = node.visits > 0 ? node.value / static_cast<double>(node.visits) : 0.5;
+        int best_unvisited = unvisited.front();
+        double best_unvisited_score = -std::numeric_limits<double>::infinity();
+        for (const int child : unvisited) {
+            const MctsNode& candidate = tree.nodes[static_cast<std::size_t>(child)];
+            const double score = fpu + exploration * candidate.prior * std::sqrt(log_parent);
+            if (score > best_unvisited_score) {
+                best_unvisited_score = score;
+                best_unvisited = child;
+            }
+        }
+        return best_unvisited;
+    }
     int best = -1;
     double best_score = -std::numeric_limits<double>::infinity();
     std::vector<int> ties;
@@ -243,7 +254,7 @@ core::Move choose_mcts(const core::GameState& state, const MctsConfig& config,
     }
 
     const int playouts = std::max(1, config.playouts);
-    const int leaf_depth = std::max(1, config.leaf_search_depth);
+    const int leaf_depth = std::max(0, config.leaf_search_depth);
     const double exploration = std::max(0.0, config.exploration);
     std::mt19937 rng = make_engine(state);
 

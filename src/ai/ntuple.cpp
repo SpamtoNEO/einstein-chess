@@ -23,7 +23,7 @@ namespace ai::detail {
 namespace {
 
 constexpr std::array<char, 8> kMagic = {'E', 'N', 'T', 'U', 'P', 'L', 'E', '2'};
-constexpr std::uint32_t kVersion = 2;
+constexpr std::uint32_t kVersion = 3;
 
 // 把二维坐标转成棋盘线性下标；布局只依赖 Board::kSize。
 constexpr std::uint8_t cell_index(int x, int y) {
@@ -33,13 +33,15 @@ constexpr std::uint8_t cell_index(int x, int y) {
 
 // 8 个 tuple 的布局。覆盖全部 kCellCount 格，并优先覆盖目标角、中心、起点与两条对角线。
 // 布局一旦写进权重文件就固定，不能在不升版本时改。
+// 第 6 组末格原为 (4,4)，与第 1 组重复，导致 (4,0) 始终没有任何 tuple 覆盖；
+// 这里换为 (4,0)，让 25 个格子全部进至少一个 tuple。
 constexpr std::array<NtupleTuple, kNtupleTupleCount> kTuples{{
     NtupleTuple{{cell_index(4, 4), cell_index(4, 3), cell_index(3, 4), cell_index(3, 3)}},
     NtupleTuple{{cell_index(2, 2), cell_index(2, 3), cell_index(3, 2), cell_index(3, 3)}},
     NtupleTuple{{cell_index(0, 0), cell_index(0, 1), cell_index(1, 0), cell_index(1, 1)}},
     NtupleTuple{{cell_index(0, 4), cell_index(1, 3), cell_index(2, 2), cell_index(3, 1)}},
     NtupleTuple{{cell_index(0, 0), cell_index(1, 1), cell_index(2, 2), cell_index(3, 3)}},
-    NtupleTuple{{cell_index(4, 4), cell_index(4, 2), cell_index(2, 4), cell_index(2, 2)}},
+    NtupleTuple{{cell_index(4, 0), cell_index(4, 2), cell_index(2, 4), cell_index(2, 2)}},
     NtupleTuple{{cell_index(0, 2), cell_index(1, 2), cell_index(2, 1), cell_index(2, 0)}},
     NtupleTuple{{cell_index(0, 3), cell_index(1, 4), cell_index(3, 0), cell_index(4, 1)}},
 }};
@@ -313,10 +315,10 @@ std::string default_ntuple_weights_path() {
     }
 
     const std::array<std::string, 4> candidates = {
-        "data/ntuple_einstein_v2.bin",
-        "../data/ntuple_einstein_v2.bin",
-        "../../data/ntuple_einstein_v2.bin",
-        "../../../data/ntuple_einstein_v2.bin",
+        "data/ntuple_einstein_v3.bin",
+        "../data/ntuple_einstein_v3.bin",
+        "../../data/ntuple_einstein_v3.bin",
+        "../../../data/ntuple_einstein_v3.bin",
     };
     for (const std::string& candidate : candidates) {
         std::ifstream input(candidate, std::ios::binary);

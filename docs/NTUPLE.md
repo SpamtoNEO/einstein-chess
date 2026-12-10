@@ -47,6 +47,11 @@ Using N-Tuple Networks*, IEEE 8356933），该数字不能直接换算成本项�
 单个 tuple 的下标空间是 `13^4 = 28561`，8 个表共 `8 × 28561 = 228488` 个 `float32` 权重，
 文件约 0.9 MB。布局写进权重文件；改动布局必须提升文件版本，不能只换代码。
 
+> **版本 3 的改动**：版本 2 的第 6 组末格是 `(4,4)`，与第 1 组重复，导致 `(4,0)` 从未被任何
+> tuple 覆盖（第 6 组的区域描述"目标角附近的横向与纵向组合"实际只覆盖了一半）。版本 3 把该格换为
+> `(4,0)`，25 个格子全部进入至少一个 tuple。权重文件随之升到 `ntuple_einstein_v3.bin`，
+> 与版本 2 不兼容。
+
 ## 4. 推理
 
 对局面 `s` 和视角 `p`：
@@ -65,7 +70,7 @@ Using N-Tuple Networks*, IEEE 8356933），该数字不能直接换算成本项�
 
 ```bash
 cmake --build build --target einstein_train_ntuple --parallel 8
-./build/bin/einstein_train_ntuple --games 2000 --epochs 3 --output data/ntuple_einstein_v2.bin
+./build/bin/einstein_train_ntuple --games 2000 --epochs 3 --output data/ntuple_einstein_v3.bin
 ```
 
 训练流程：
@@ -90,7 +95,7 @@ cmake --build build --target einstein_train_ntuple --parallel 8
 | `--max-plies` | 160 | 单局手数上限 |
 | `--validation-every` | 10 | 每隔多少局留一局验证 |
 | `--no-augment` | 关闭 | 关闭训练集增广 |
-| `--output` | `data/ntuple_einstein_v2.bin` | 权重输出路径 |
+| `--output` | `data/ntuple_einstein_v3.bin` | 权重输出路径 |
 
 ## 6. 权重文件
 
@@ -115,11 +120,11 @@ cmake --build build --target einstein_train_ntuple --parallel 8
 
 默认路径由 `ai::detail::default_ntuple_weights_path()` 决定：先看环境变量
 `EINSTEIN_NTUPLE_WEIGHTS`，否则按当前工作目录依次尝试 `data/`、`../data/`、`../../data/`、
-`../../../data/` 下的 `ntuple_einstein_v2.bin`。GUI 启动时会把工作目录切到可执行文件目录，CLI
+`../../../data/` 下的 `ntuple_einstein_v3.bin`。GUI 启动时会把工作目录切到可执行文件目录，CLI
 与 `einstein_match` 则沿用调用者的工作目录；需要换权重时设置环境变量或在
 `ai::PlayerConfig::weights_path` 里指定路径。
 
-仓库随附 `data/ntuple_einstein_v2.bin`（约 0.9 MB）；Botzone 上需要把同一文件上传到“管理存储空间”，
+仓库随附 `data/ntuple_einstein_v3.bin`（约 0.9 MB）；Botzone 上需要把同一文件上传到“管理存储空间”，
 程序从 `data` 路径读取。缺失时选择 n-tuple 评估会抛异常，不会自动降级，避免在平台上静默选择其他算法。
 
 ## 7. 配置与测量

@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <limits>
 #include <random>
@@ -71,7 +72,7 @@ struct StateKeyHash {
 struct MoveEdge {
     core::Move move{};
     std::array<int, kDiceFaces> children{};
-    std::array<float, kDiceFaces> boundary{};
+    std::array<double, kDiceFaces> boundary{};
 };
 
 /// @brief 图节点。
@@ -153,11 +154,11 @@ void build_graph(const core::GameState& root, std::size_t budget, const NtupleWe
         return;
     }
 
-    std::vector<int> pending;
+    std::deque<int> pending;
     pending.push_back(root_index);
     while (!pending.empty()) {
-        const int node_index = pending.back();
-        pending.pop_back();
+        const int node_index = pending.front();
+        pending.pop_front();
         if (nodes[static_cast<std::size_t>(node_index)].expanded) {
             continue;
         }
@@ -176,7 +177,7 @@ void build_graph(const core::GameState& root, std::size_t budget, const NtupleWe
             if (child.winner != core::Side::None) {
                 // 终局没有下一个行棋方；对手胜率取 0（当前方赢）或 1（当前方输）。
                 const double opponent_win = child.winner == state.current_side ? 0.0 : 1.0;
-                edge.boundary.fill(static_cast<float>(opponent_win));
+                edge.boundary.fill(opponent_win);
                 edge.children.fill(-1);
                 edges.push_back(edge);
                 continue;
@@ -191,7 +192,7 @@ void build_graph(const core::GameState& root, std::size_t budget, const NtupleWe
                 const std::size_t slot = static_cast<std::size_t>(dice - 1);
                 edge.children[slot] = child_index;
                 if (child_index < 0) {
-                    edge.boundary[slot] = static_cast<float>(static_value(with_dice, ntuple));
+                    edge.boundary[slot] = static_value(with_dice, ntuple);
                 } else {
                     pending.push_back(child_index);
                 }

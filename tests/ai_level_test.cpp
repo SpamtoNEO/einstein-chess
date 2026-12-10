@@ -79,6 +79,30 @@ int main() {
     expect(ai::kBotzoneConfig.expectiminimax.min_depth == 4,
            "Botzone 配置的回退深度保证预算耗尽时仍有一手完整着法");
     expect(ai::is_valid_player_config(ai::kBotzoneConfig), "Botzone 配置是合法组合");
+
+    {
+        // MCTS 与 Graph 的参数也要拦：以前只看期望搜索，非法组合能一路走到运行时。
+        ai::PlayerConfig config = ai::kLevelPresets[0].config;
+        config.search = ai::SearchKind::Mcts;
+        config.mcts = ai::MctsConfig{};
+        expect(ai::is_valid_player_config(config), "默认 MCTS 参数合法");
+        config.mcts.playouts = 0;
+        expect(!ai::is_valid_player_config(config), "playouts 为 0 的组合被拒绝");
+        config.mcts = ai::MctsConfig{};
+        config.mcts.leaf_search_depth = -1;
+        expect(!ai::is_valid_player_config(config), "叶搜索深度为负的组合被拒绝");
+        config.mcts = ai::MctsConfig{};
+        config.mcts.leaf_search_depth = 9;
+        expect(!ai::is_valid_player_config(config), "叶搜索深度超过 8 的组合被拒绝");
+        config.mcts = ai::MctsConfig{};
+        config.mcts.exploration = 0.0;
+        expect(!ai::is_valid_player_config(config), "探索系数为 0 的组合被拒绝");
+        config.mcts = ai::MctsConfig{};
+        config.graph = ai::GraphConfig{};
+        expect(ai::is_valid_player_config(config), "默认 Graph 参数合法");
+        config.graph.max_nodes = 0;
+        expect(!ai::is_valid_player_config(config), "图节点数为 0 的组合被拒绝");
+    }
     expect(ai::kAllLevels.size() == ai::kLevelPresets.size(), "档位列表与预设表长度一致");
     for (const ai::LevelPreset& preset : ai::kLevelPresets) {
         expect(preset.config.expectiminimax.time_budget_ms == 0,

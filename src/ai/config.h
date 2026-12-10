@@ -11,6 +11,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <string_view>
 
@@ -138,6 +139,16 @@ struct PlayerConfig {
         return false;
     }
     if (search.node_budget < 0 || search.time_budget_ms < 0) {
+        return false;
+    }
+    // MCTS 与 Graph 的参数同样要校验：playouts 为 0 没有意义，叶搜索深度落在 0~8，
+    // 探索系数必须是正有限数（0 会让 PUCT 退化成只贪当前胜率），图节点数至少为 1。
+    if (config.mcts.playouts < 1 || config.mcts.leaf_search_depth < 0 ||
+        config.mcts.leaf_search_depth > 8 || !(config.mcts.exploration > 0.0) ||
+        !std::isfinite(config.mcts.exploration)) {
+        return false;
+    }
+    if (config.graph.max_nodes < 1) {
         return false;
     }
     const bool baseline = config.search == SearchKind::Random ||
