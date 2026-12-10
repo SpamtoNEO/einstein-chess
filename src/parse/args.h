@@ -1,9 +1,10 @@
 /// @file src/parse/args.h
 /// @brief 命令行参数扫描：把 `argv` 依次切成"选项 + 值"或"位置参数"。
 ///
-/// 只负责**切分与分类**：识别 `--名字 值` 与 `--名字=值` 两种写法、判定缺少值、
-/// 拒绝未知选项、判定不要值的选项多给了值。具体取值是否合法、错误文案怎么写，
-/// 由各工具自己决定 —— 那些属于该工具对用户的承诺，测试也按工具分别断言。
+/// 只负责**切分与分类**：识别 `--名字 值` 与 `--名字=值` 两种写法、把 `-h` 视作
+/// `--help`、用 `--` 结束选项扫描、判定缺少值、拒绝未知选项、判定不要值的选项多给了值。
+/// 具体取值是否合法、错误文案怎么写，由各工具自己决定 —— 那些属于该工具对用户的承诺，
+/// 测试也按工具分别断言。
 ///
 /// 不依赖 Qt、SQLite 或游戏核心，任何命令行程序都可以直接使用。
 #pragma once
@@ -67,6 +68,7 @@ private:
     int argc_;
     char* const* argv_;
     int index_ = 1;
+    bool end_of_options_ = false;
     const OptionSpec* specs_;
     std::size_t spec_count_;
 };
@@ -78,57 +80,75 @@ private:
 
 inline Args::Status Args::next(Option& option) {
     option = Option{};
-    if (index_ >= argc_) {
-        return Status::Done;
-    }
+    while (index_ < argc_) {
+        const std::string_view token(argv_[index_]);
 
-    const std::string_view token(argv_[index_]);
-    if (!looks_like_option(token)) {
-        option.value = token;
-        option.has_value = true;
+        // `--` 之后一律按位置参数处理，便于把以 `-` 开头的文件名原样传下去。
+        if (!end_of_options_ && token == "--") {
+            end_of_options_ = true;
+            ++index_;
+            continue;
+        }
+
+        // `-h` 是 `--help` 的简写；只认这一个单字母选项，不把 `-x` 一律当选项。
+        if (!end_of_options_ && token == "-h") {
+            ++index_;
+            if (find("--help") == nullptr) {
+                option.name = token;
+                return Status::Unknown;
+            }
+            option.name = "--help";
+            return Status::Option;
+        }
+
+        if (end_of_options_ || !looks_like_option(token)) {
+            option.value = token;
+            option.has_value = true;
+            ++index_;
+            return Status::Positional;
+        }
+
+        std::string_view name = token;
+        std::string_view inline_value;
+        bool has_inline = false;
+        const std::size_t equals = token.find('=');
+        if (equals != std::string_view::npos) {
+            name = token.substr(0, equals);
+            inline_value = token.substr(equals + 1);
+            has_inline = true;
+        }
+
+        const OptionSpec* const spec = find(name);
         ++index_;
-        return Status::Positional;
-    }
+        if (spec == nullptr) {
+            option.name = name;
+            return Status::Unknown;
+        }
 
-    std::string_view name = token;
-    std::string_view inline_value;
-    bool has_inline = false;
-    const std::size_t equals = token.find('=');
-    if (equals != std::string_view::npos) {
-        name = token.substr(0, equals);
-        inline_value = token.substr(equals + 1);
-        has_inline = true;
-    }
-
-    const OptionSpec* const spec = find(name);
-    ++index_;
-    if (spec == nullptr) {
         option.name = name;
-        return Status::Unknown;
-    }
+        if (!spec->takes_value) {
+            if (has_inline) {
+                option.value = inline_value;
+                option.has_value = true;
+                return Status::UnexpectedValue;
+            }
+            return Status::Option;
+        }
 
-    option.name = name;
-    if (!spec->takes_value) {
         if (has_inline) {
             option.value = inline_value;
             option.has_value = true;
-            return Status::UnexpectedValue;
+            return Status::Option;
         }
-        return Status::Option;
-    }
-
-    if (has_inline) {
-        option.value = inline_value;
+        if (index_ >= argc_ || looks_like_option(std::string_view(argv_[index_]))) {
+            return Status::MissingValue;
+        }
+        option.value = argv_[index_];
         option.has_value = true;
+        ++index_;
         return Status::Option;
     }
-    if (index_ >= argc_ || looks_like_option(std::string_view(argv_[index_]))) {
-        return Status::MissingValue;
-    }
-    option.value = argv_[index_];
-    option.has_value = true;
-    ++index_;
-    return Status::Option;
+    return Status::Done;
 }
 
 inline bool Args::take_positional(std::string_view& value) {
@@ -136,7 +156,7 @@ inline bool Args::take_positional(std::string_view& value) {
         return false;
     }
     const std::string_view token(argv_[index_]);
-    if (looks_like_option(token)) {
+    if (!end_of_options_ && looks_like_option(token)) {
         return false;
     }
     value = token;

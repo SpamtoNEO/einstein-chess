@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -69,12 +70,13 @@ enum class SeedPolicy {
 
 /// @brief 一局对局的结果与复现信息。
 struct GameRecord {
-    int index = 0;                         ///< 批次内局号，从 0 开始
-    int group = 0;                         ///< 配对组号；未配对时等于局号
-    std::uint32_t ai_seed = 0;             ///< 本局生效的 AI 随机种子
-    std::uint32_t dice_seed = 0;           ///< 本局骰子随机源的种子
-    std::size_t layout_a_index = 0;        ///< A 方布阵在 layouts_a 中的下标
-    std::size_t layout_b_index = 0;        ///< B 方布阵在 layouts_b 中的下标
+    int index = 0;                ///< 批次内局号，从 0 开始
+    int group = 0;                ///< 配对组号；未配对时等于局号
+    std::uint32_t ai_seed = 0;    ///< 本局生效的 AI 随机种子
+    std::uint32_t dice_seed = 0;  ///< 本局骰子随机源的种子
+    /// 布阵在各自集合中的下标；从指定局面开局（starts 非空）时没有布阵来源，两者为空。
+    std::optional<std::size_t> layout_a_index;
+    std::optional<std::size_t> layout_b_index;
     core::Side a_side = core::Side::None;  ///< A 方本局阵营
     core::Side winner = core::Side::None;  ///< 胜者；和棋或异常为 None
     int plies = 0;                         ///< 实际走子手数
@@ -209,19 +211,24 @@ struct MatchResult {
             ai::set_random_seed(ai_seed);
         }
 
-        const auto [layout_a, layout_a_index] = pick_layout(config.layouts_a, group);
-        const auto [layout_b, layout_b_index] = pick_layout(config.layouts_b, group);
         const core::Side a_side = (index % 2 == 0) ? core::Side::Red : core::Side::Blue;
         const core::Side b_side = (a_side == core::Side::Red) ? core::Side::Blue : core::Side::Red;
 
         // 复用 core::Game 的门面：布阵、掷骰、走子结算与阶段校验都走同一份实现。
         core::Game game(dice_seed);
+        std::optional<std::size_t> layout_a_index;
+        std::optional<std::size_t> layout_b_index;
         if (config.starts.empty()) {
+            const auto [layout_a, layout_a_pick] = pick_layout(config.layouts_a, group);
+            const auto [layout_b, layout_b_pick] = pick_layout(config.layouts_b, group);
+            layout_a_index = layout_a_pick;
+            layout_b_index = layout_b_pick;
             game.prepare_new_game(core::Side::Red);
             game.submit_layout(a_side, layout_a);
             game.submit_layout(b_side, layout_b);
         } else {
             // 从指定局面开局：棋盘已定，跳过布阵提交；同组两局从同一局面出发。
+            // 此路径没有布阵来源，记录里两个布阵下标保持空值。
             const std::size_t start_index = static_cast<std::size_t>(group) % config.starts.size();
             game.load_game(config.starts[start_index]);
         }

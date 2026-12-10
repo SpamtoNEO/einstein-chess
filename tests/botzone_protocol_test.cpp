@@ -408,6 +408,35 @@ int main() {
     expect(throws_protocol_error(
                [] { [[maybe_unused]] const auto& ignored = botzone::handle_line("{"); }),
            "畸形 JSON 行是协议错误");
+    expect(throws_protocol_error([] {
+               [[maybe_unused]] const auto& ignored =
+                   botzone::handle_line(std::string(1024 * 1024 + 1, ' '));
+           }),
+           "超长输入行被拒绝");
+    {
+        // 200 层嵌套：括号合法但超过解析深度上限，必须在交给解析器之前拒绝。
+        std::string deep;
+        for (int i = 0; i < 200; ++i) {
+            deep += '[';
+        }
+        for (int i = 0; i < 200; ++i) {
+            deep += ']';
+        }
+        expect(throws_protocol_error(
+                   [&deep] { [[maybe_unused]] const auto& ignored = botzone::handle_line(deep); }),
+               "过深嵌套的输入行被拒绝");
+    }
+    {
+        json request;
+        request["requests"] = json::array();
+        for (int i = 0; i < 1025; ++i) {
+            request["requests"].push_back(json::object());
+        }
+        expect(throws_protocol_error([&request] {
+                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
+               }),
+               "超长历史被拒绝");
+    }
 
     // 12. 协议结构错误：requests/phase/board 的类型与维度必须被拒绝。
     {

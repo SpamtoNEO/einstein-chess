@@ -73,8 +73,7 @@ int main() {
         const core::Move defense_capture = ai::detail::choose_defense_move(capture);
         expect(defense_capture.to.x == 1 && defense_capture.to.y == 1, "防守没有吃掉即将进角的子");
 
-        std::printf("ai_baseline: 全部通过\n");
-        return 0;
+        return test_support::finish();
     } catch (const std::exception& error) {
         std::fprintf(stderr, "ai_baseline: %s\n", error.what());
         return 1;

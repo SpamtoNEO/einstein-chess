@@ -3,6 +3,7 @@
 
 #include "validation.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <stdexcept>
@@ -82,6 +83,57 @@ void validate_board(std::vector<StateIssue>& issues, const Board& board) {
 
 }  // namespace
 
+// 布阵阶段已就位的一方的棋形必须自洽：正好 6 枚、编号 1..6 各一次、且都落在本方布阵区。
+// 不查会让残缺的布阵局面混过校验，读档后要么卡在布阵界面，要么进入不可能的棋形。
+[[nodiscard]] Side opposite_side(Side side) {
+    return side == Side::Red ? Side::Blue : Side::Red;
+}
+
+void validate_ready_layout(std::vector<StateIssue>& issues, const GameState& state, Side side) {
+    const std::array<Pos, Board::kChessCount>& start = Board::start_positions(side);
+    std::array<bool, Board::kChessCount> seen{};
+    bool duplicate = false;
+    bool outside_region = false;
+    int count = 0;
+    for (std::size_t x = 0; x < Board::kSize; ++x) {
+        for (std::size_t y = 0; y < Board::kSize; ++y) {
+            const Piece& piece = state.board.at({x, y});
+            if (piece.side != side) {
+                continue;
+            }
+            ++count;
+            if (piece.id >= 1 && piece.id <= Board::kChessCount) {
+                const auto slot = static_cast<std::size_t>(piece.id) - 1;
+                if (seen[slot]) {
+                    duplicate = true;
+                }
+                seen[slot] = true;
+            }
+            bool in_region = false;
+            for (const Pos& cell : start) {
+                if (cell.x == x && cell.y == y) {
+                    in_region = true;
+                    break;
+                }
+            }
+            if (!in_region) {
+                outside_region = true;
+            }
+        }
+    }
+    if (count != Board::kChessCount) {
+        add_issue(issues, "board", "布阵阶段已就位一方的棋子必须正好 6 枚");
+    }
+    const bool complete_ids =
+        std::all_of(seen.begin(), seen.end(), [](bool present) { return present; });
+    if (duplicate || !complete_ids) {
+        add_issue(issues, "board", "布阵阶段已就位一方的棋子编号必须是 1..6 各一次");
+    }
+    if (outside_region) {
+        add_issue(issues, "board", "布阵阶段已就位一方的棋子必须落在本方布阵区");
+    }
+}
+
 std::vector<StateIssue> validate_state(const GameState& state) {
     std::vector<StateIssue> issues;
 
@@ -113,6 +165,13 @@ std::vector<StateIssue> validate_state(const GameState& state) {
             }
             if (state.player1_ready && state.player2_ready) {
                 add_issue(issues, "ready", "布阵阶段不能双方都已就绪");
+            }
+            // 已就位的一方棋形必须自洽，否则读档后会停在布阵界面或得到不可能的棋形。
+            if (state.player1_ready && is_playable_side(state.player1_side)) {
+                validate_ready_layout(issues, state, state.player1_side);
+            }
+            if (state.player2_ready && is_playable_side(state.player1_side)) {
+                validate_ready_layout(issues, state, opposite_side(state.player1_side));
             }
             break;
         case Phase::ThrowingDice:

@@ -48,7 +48,8 @@ core::GameState make_layout_state() {
     state.player2_ready = true;
     state.board.at({0, 0}) = {core::Side::Red, 1};
     state.board.at({1, 1}) = {core::Side::Red, 2};
-    state.board.at({4, 4}) = {core::Side::Blue, 1};
+    // 已就位的一方必须棋形完整：蓝方 6 子全部落在本方布阵区。
+    state.board.setup_custom(core::Side::Blue, {1, 2, 3, 4, 5, 6});
     return state;
 }
 
@@ -270,6 +271,24 @@ int main() {
         state.player1_ready = true;  // make_layout_state 的 player2_ready 已是 true
         expect_issue(state, "ready", "布阵阶段双方都已就绪被拒绝");
         expect(load_throws(state), "load_game 拒绝双方都已就绪的布阵局面");
+    }
+
+    // 13b. 已就位一方的棋形必须自洽：子数、编号、布阵区。
+    {
+        core::GameState state = make_layout_state();
+        state.board.at({4, 4}) = core::Piece{};
+        expect_issue(state, "board", "已就位一方少一个子被拒绝");
+    }
+    {
+        core::GameState state = make_layout_state();
+        state.board.at({4, 4}) = core::Piece{core::Side::Blue, 3};
+        state.board.at({2, 2}) = core::Piece{core::Side::Blue, 6};
+        expect_issue(state, "board", "已就位一方有子落在布阵区外被拒绝");
+    }
+    {
+        core::GameState state = make_layout_state();
+        state.board.at({4, 4}) = core::Piece{core::Side::Blue, 2};
+        expect_issue(state, "board", "已就位一方编号重复被拒绝");
     }
 
     return test_support::finish();

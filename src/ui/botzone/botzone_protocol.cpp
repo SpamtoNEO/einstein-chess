@@ -25,6 +25,46 @@ namespace {
 
 using json = nlohmann::json;
 
+/// 单帧输入的字节上限，与 main_botzone 的读入上限保持一致。
+constexpr std::size_t kMaxFrameBytes = 1024 * 1024;
+
+/// 历史条数上限：正常对局不超过百余手，超过这个数只可能是伪造或损坏的帧。
+constexpr std::size_t kMaxRequests = 1024;
+
+/// JSON 嵌套深度上限：解析器是递归下降，深嵌套会把栈打穿，索性先数一遍。
+constexpr std::size_t kMaxNesting = 64;
+
+/// @brief 统计文本里 JSON 的括号嵌套深度（跳过字符串字面量与转义）。
+/// @return 是否超过 limit
+[[nodiscard]] bool nesting_too_deep(std::string_view text, std::size_t limit) {
+    std::size_t depth = 0;
+    bool in_string = false;
+    bool escaped = false;
+    for (const char ch : text) {
+        if (in_string) {
+            if (escaped) {
+                escaped = false;
+            } else if (ch == '\\') {
+                escaped = true;
+            } else if (ch == '"') {
+                in_string = false;
+            }
+            continue;
+        }
+        if (ch == '"') {
+            in_string = true;
+        } else if (ch == '{' || ch == '[') {
+            ++depth;
+            if (depth > limit) {
+                return true;
+            }
+        } else if ((ch == '}' || ch == ']') && depth > 0) {
+            --depth;
+        }
+    }
+    return false;
+}
+
 // 阵营取值约定（裁判在 request 的 color 字段里给出）：0 = 红方（先手），1 = 蓝方。
 constexpr int kBotzoneRedPlayer = 0;
 constexpr int kBotzoneBluePlayer = 1;
@@ -144,31 +184,35 @@ json handle_request(const json& input) {
 
     // 缺 requests 字段按"空历史"处理。必须显式判断类型：value() 不会拒绝
     // requests 是对象/数字等协议错误，后面 empty()/back() 的行为会变得不可控。
-    json requests = json::array();
+    // 这里只取引用，不复制整段历史：一个伪造的超长历史不应该先被整份拷贝一遍。
+    const json* requests = nullptr;
     if (input.contains("requests")) {
         if (!input["requests"].is_array()) {
             throw ProtocolError("requests 必须是数组");
         }
-        requests = input["requests"];
+        requests = &input["requests"];
     }
 
-    if (requests.empty()) {
+    if (requests == nullptr || requests->empty()) {
         // 平台正常流程不会走到这里：布阵帧同样带 phase == "layout"。
         // 只有本地手工用例会给空 requests，按布阵回复即可。
         // std::array<int, 6> 会被 nlohmann 直接序列化成 JSON 数组。
         output["response"]["layout"] = ai::decide_layout();
         return output;
     }
+    if (requests->size() > kMaxRequests) {
+        throw ProtocolError("requests 超过 " + std::to_string(kMaxRequests) + " 条");
+    }
 
     // 历史里混入非对象会让后续按字段读取的行为不可控，整帧直接拒绝。
-    for (const auto& item : requests) {
+    for (const auto& item : *requests) {
         if (!item.is_object()) {
             throw ProtocolError("requests 的每个元素必须是 JSON 对象");
         }
     }
 
     // 只看最后一个 request；更早的历史与本步决策无关。
-    const json& latest_req = requests.back();
+    const json& latest_req = requests->back();
     if (latest_req.contains("phase") && !latest_req["phase"].is_string()) {
         throw ProtocolError("phase 必须是字符串");
     }
@@ -240,6 +284,14 @@ json handle_request(const json& input) {
 }
 
 json handle_line(std::string_view line) {
+    // 先做与内容无关的两项硬约束，再交给解析器：超长与深嵌套都可能让解析器直接崩掉。
+    if (line.size() > kMaxFrameBytes) {
+        throw ProtocolError("Botzone 输入超过 " + std::to_string(kMaxFrameBytes) + " 字节");
+    }
+    if (nesting_too_deep(line, kMaxNesting)) {
+        throw ProtocolError("Botzone 输入嵌套超过 " + std::to_string(kMaxNesting) + " 层");
+    }
+
     // JSON 语法错误属于协议错误，统一转成 ProtocolError；AI 内部错误保持原类型。
     try {
         return handle_request(json::parse(line.begin(), line.end()));

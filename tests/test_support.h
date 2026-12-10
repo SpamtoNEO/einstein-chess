@@ -36,7 +36,7 @@ inline void expect(bool condition, std::string_view what, const char* file = __b
 
 /// @brief 打印测试总结并返回适合 main 的退出码；总结行可被 CTest 直接阅读。
 /// @return 全部通过返回 0，否则返回 1
-inline int finish() {
+[[nodiscard]] inline int finish() {
     if (failures == 0) {
         std::cout << "全部通过\n";
         return 0;

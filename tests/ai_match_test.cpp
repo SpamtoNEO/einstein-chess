@@ -62,7 +62,8 @@ int main() {
     expect(first.games[0].layout_b_index == first.games[1].layout_b_index, "同组共用 B 方布阵");
     expect(first.games[0].a_side == core::Side::Red, "偶数局 A 方执红");
     expect(first.games[1].a_side == core::Side::Blue, "奇数局 A 方执蓝");
-    expect(first.games[2].layout_a_index == 1 && first.games[3].layout_a_index == 1,
+    expect(first.games[2].layout_a_index == std::size_t{1} &&
+               first.games[3].layout_a_index == std::size_t{1},
            "第二组轮换到第二个布阵");
     expect(first.games[0].ai_seed == config.ai_seed, "第一组使用基准种子");
     expect(first.games[2].ai_seed == config.ai_seed + 1, "第二组种子递增");
@@ -93,9 +94,10 @@ int main() {
     const benchmark::MatchResult bound_result = benchmark::run_match(bound);
     expect(bound_result.errors == 0, "不同布阵集合不产生异常");
     for (const benchmark::GameRecord& game : bound_result.games) {
-        expect(game.layout_b_index == 0, "B 方只有一个布阵，始终用它");
+        expect(game.layout_b_index == std::size_t{0}, "B 方只有一个布阵，始终用它");
     }
-    expect(bound_result.games[0].layout_a_index == 0 && bound_result.games[2].layout_a_index == 1,
+    expect(bound_result.games[0].layout_a_index == std::size_t{0} &&
+               bound_result.games[2].layout_a_index == std::size_t{1},
            "A 方布阵按组独立轮换");
 
     // 5. Once 只播种一次，逐局记录都指向同一个基准种子。
@@ -166,11 +168,14 @@ int main() {
     expect(round_trip.current_dice.value_or(0) == 1, "往返后骰点一致");
     expect(round_trip.board.at(core::Pos{3, 3}).id == 1, "往返后红方 1 号位置一致");
 
+    // 起始局面自带棋盘，布阵来源不参与：即使两个布阵集合为空也必须能跑。
     benchmark::MatchConfig from_start = make_config();
     from_start.a = ai::PlayerConfig{
         ai::SearchKind::Expectiminimax, ai::EvalKind::Race, ai::SearchConfig{4, 1}, {}, {}};
     from_start.b = from_start.a;
     from_start.games = 2;
+    from_start.layouts_a.clear();
+    from_start.layouts_b.clear();
     from_start.starts = {win_in_one};
     const benchmark::MatchResult start_result = benchmark::run_match(from_start);
     expect(start_result.errors == 0, "从起始局面开局不产生异常");
@@ -178,6 +183,10 @@ int main() {
            "同一起始局面下双方各胜一局（换边）");
     expect(start_result.games[0].plies == 1 && start_result.games[1].plies == 1,
            "起始局面离终局只有一手");
+    for (const benchmark::GameRecord& game : start_result.games) {
+        expect(!game.layout_a_index.has_value() && !game.layout_b_index.has_value(),
+               "从起始局面开局时没有布阵下标");
+    }
 
     core::GameState no_dice = win_in_one;
     no_dice.current_dice.reset();

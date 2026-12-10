@@ -36,6 +36,5 @@ int main() {
     gui::run_guarded_start([]() { throw 42; }, [&](const QString& message) { error = message; });
     expect(error == QString::fromUtf8("未知错误"), "未知异常应有兜底文案");
 
-    std::puts("通过 开局异常边界");
-    return 0;
+    return test_support::finish();
 }

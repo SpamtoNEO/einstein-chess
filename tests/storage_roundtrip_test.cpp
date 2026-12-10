@@ -292,6 +292,13 @@ int main() {
     write_raw("档位负数零", "1 1 3 1 0 1 1 -0 42 0\n" + two_piece_board + "\n");
     //    棋盘行之后还有第三行：数据只有两行，多出来的行按损坏拒绝。
     write_raw("棋盘行后多出内容", "1 1 3 1 0 1 1 1 42 0\n" + two_piece_board + "\n0\n");
+    //    枚举越界：Side/Phase 的底层类型是 uint8_t，直接 static_cast 会把 257 窄化成 1，
+    //    让损坏的存档冒充成合法局面。
+    write_raw("先手方越界", "257 1 3 1 0 1 1 1 42 0\n" + two_piece_board + "\n");
+    write_raw("当前方越界", "1 300 3 1 0 1 1 1 42 0\n" + two_piece_board + "\n");
+    write_raw("阶段越界", "1 1 9 1 0 1 1 1 42 0\n" + two_piece_board + "\n");
+    write_raw("胜者越界", "1 1 4 -1 257 1 1 1 42 0\n" + two_piece_board + "\n");
+    write_raw("骰点越界", "1 1 3 7 0 1 1 1 42 0\n" + two_piece_board + "\n");
 
     {
         storage::SaveManager manager(kDbPath);
@@ -307,6 +314,11 @@ int main() {
         expect(load_throws(manager, "格子负数零"), "棋盘格写成 -0 被拒绝");
         expect(load_throws(manager, "档位负数零"), "档位写成 -0 被拒绝");
         expect(load_throws(manager, "棋盘行后多出内容"), "棋盘行之后多出内容被拒绝");
+        expect(load_throws(manager, "先手方越界"), "先手方枚举越界被拒绝");
+        expect(load_throws(manager, "当前方越界"), "当前行动方枚举越界被拒绝");
+        expect(load_throws(manager, "阶段越界"), "阶段枚举越界被拒绝");
+        expect(load_throws(manager, "胜者越界"), "胜者枚举越界被拒绝");
+        expect(load_throws(manager, "骰点越界"), "骰点越界被拒绝");
     }
 
     // 连接全部析构后再删文件，否则 Windows 上会因文件被占用而失败。

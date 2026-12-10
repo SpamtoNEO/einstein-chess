@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "core/board.h"
+#include "core/dice.h"
 #include "core/game.h"
 #include "core/game_state.h"
 #include "core/types.h"
@@ -230,10 +231,29 @@ SavedGame deserialize(const std::string& data) {
         throw std::runtime_error("反序列化失败: ready 字段不是 0 或 1");
     }
 
-    state.player1_side = static_cast<core::Side>(p1_side);
-    state.current_side = static_cast<core::Side>(cur_side);
-    state.phase = static_cast<core::Phase>(phase);
-    state.winner = static_cast<core::Side>(winner);
+    // 枚举按底层整数写盘，读回时必须先确认落在合法区间再转型：直接 static_cast 会把
+    // 257 窄化成 1（Side 的底层类型是 uint8_t），让损坏的存档冒充成合法局面。
+    const auto checked_side = [](int raw, const char* field) {
+        if (raw < 0 || raw > 2) {
+            throw std::runtime_error(std::string("反序列化失败: ") + field + " 不是合法的阵营值");
+        }
+        return static_cast<core::Side>(raw);
+    };
+    const auto checked_phase = [](int raw) {
+        if (raw < 0 || raw > 4) {
+            throw std::runtime_error("反序列化失败: 对局阶段 " + std::to_string(raw) +
+                                     " 不在可选范围内");
+        }
+        return static_cast<core::Phase>(raw);
+    };
+    if (dice != kNoDice && (dice < 1 || dice > core::kDiceFaceCount)) {
+        throw std::runtime_error("反序列化失败: 骰子点数 " + std::to_string(dice) + " 越界");
+    }
+
+    state.player1_side = checked_side(p1_side, "先手方");
+    state.current_side = checked_side(cur_side, "当前行动方");
+    state.phase = checked_phase(phase);
+    state.winner = checked_side(winner, "胜者");
     state.player1_ready = static_cast<bool>(p1_ready);
     state.player2_ready = static_cast<bool>(p2_ready);
 

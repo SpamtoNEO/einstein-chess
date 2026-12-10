@@ -61,7 +61,11 @@ std::optional<Pos> Board::find_piece(Side side, int id) const {
 }
 
 // 只统计 side 匹配的格子；由于允许吃己方棋子，结果可能小于 kChessCount。
+// Side::None 不是一个可落子的阵营，按"没有棋子"返回 0，避免悄悄落到蓝方分支。
 int Board::count_pieces(Side side) const {
+    if (side == Side::None) {
+        return 0;
+    }
     const std::pair<int, int> counts = count_both_pieces();
     return side == Side::Red ? counts.first : counts.second;
 }

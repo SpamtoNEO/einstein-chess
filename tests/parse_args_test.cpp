@@ -110,6 +110,26 @@ void test_errors() {
            "无值选项写了 =值 返回 UnexpectedValue");
 }
 
+void test_help_alias_and_terminator() {
+    const std::array<parse::OptionSpec, 2> specs{{{"--help", false, ""}, {"--db", true, "<路径>"}}};
+
+    std::vector<std::string> help_storage{"-h"};
+    std::vector<char*> help_argv = make_argv(help_storage);
+    parse::Args help(static_cast<int>(help_argv.size()), help_argv.data(), specs);
+    parse::Args::Option option;
+    expect(help.next(option) == parse::Args::Status::Option, "-h 被识别为选项");
+    expect(option.name == "--help", "-h 等价于 --help");
+
+    std::vector<std::string> terminator_storage{"--", "--db", "x.db", "-h"};
+    std::vector<char*> terminator_argv = make_argv(terminator_storage);
+    parse::Args terminator(static_cast<int>(terminator_argv.size()), terminator_argv.data(), specs);
+    std::string_view value;
+    expect(terminator.next(option) == parse::Args::Status::Positional, "-- 之后一律按位置参数");
+    expect(option.value == "--db", "-- 之后的 --db 原样成为位置参数");
+    expect(terminator.take_positional(value) && value == "x.db", "位置参数继续按顺序读出");
+    expect(terminator.take_positional(value) && value == "-h", "-- 之后的 -h 也是位置参数");
+}
+
 void test_usage() {
     std::vector<std::string> storage{};
     std::vector<char*> argv = make_argv(storage);
@@ -124,6 +144,7 @@ int main() {
     test_inline_value();
     test_flag_and_positional();
     test_errors();
+    test_help_alias_and_terminator();
     test_usage();
     return test_support::finish();
 }

@@ -453,7 +453,18 @@ int main() {
                "非法布阵不置就绪标志");
     }
 
-    // 15. Board::at 的越界异常必须带坐标，方便定位误用。
+    // 16. count_pieces 只统计真实阵营：Side::None 不是可落子的阵营，必须返回 0
+    //     而不是悄悄落到蓝方分支。
+    {
+        core::Board board;
+        board.setup_custom(core::Side::Red, {1, 2, 3, 4, 5, 6});
+        board.at({2, 2}) = core::Piece{core::Side::Blue, 1};
+        expect(board.count_pieces(core::Side::Red) == 6, "红方棋子数正确");
+        expect(board.count_pieces(core::Side::Blue) == 1, "蓝方棋子数正确");
+        expect(board.count_pieces(core::Side::None) == 0, "Side::None 不统计任何棋子");
+    }
+
+    // 17. Board::at 的越界异常必须带坐标，方便定位误用。
     {
         core::Board board;
         bool threw = false;
