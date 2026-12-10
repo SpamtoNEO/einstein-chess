@@ -8,9 +8,12 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/board.h"
@@ -327,6 +330,30 @@ std::string default_ntuple_weights_path() {
         }
     }
     return candidates.front();
+}
+
+const NtupleWeights& cached_ntuple_weights(const std::string& path) {
+    // 缓存的是"最后一次加载成功的文件"。文件被替换（训练脚本重写）时修改时间变化，
+    // 这里会重新加载；读不出来的情况直接抛给调用方，不保留旧权重冒充新权重。
+    struct CacheEntry {
+        std::string path;
+        std::filesystem::file_time_type modified{};
+        NtupleWeights weights;
+    };
+    static std::optional<CacheEntry> cache;
+
+    std::error_code ec;
+    const std::filesystem::file_time_type modified = std::filesystem::last_write_time(path, ec);
+    if (cache.has_value() && cache->path == path && !ec && cache->modified == modified) {
+        return cache->weights;
+    }
+
+    CacheEntry entry;
+    entry.path = path;
+    entry.modified = modified;
+    entry.weights = NtupleWeights::load(path);
+    cache = std::move(entry);
+    return cache->weights;
 }
 
 }  // namespace ai::detail

@@ -80,8 +80,8 @@ inline constexpr std::array kLevelPresets = {
 /// @note 墙钟预算只在这里启用：界面档位、测试与匹配工具一律保持 0，因此产品侧仍然
 ///       逐位可复现；只有 Botzone 这一路不承诺同一局面给同一着法（见 `docs/BOTZONE.md`）。
 /// @note `max_depth` 8 是保险：残局若已到 d8，再深既无收益又会放大置换表内存。
-/// @note 早先用节点预算标定（500k→300k），每改一次计数口径都要重标定；墙钟预算把这件事
-///       变成"留够余量即可"，代价是放弃可复现。
+/// @note 节点预算标定每改一次计数口径都要重标定；墙钟预算把这件事变成"留够余量即可"，
+///       代价是放弃可复现。
 inline constexpr PlayerConfig kBotzoneConfig{SearchKind::Expectiminimax,
                                              EvalKind::Race,
                                              SearchConfig{8, 4, 0, 800},
