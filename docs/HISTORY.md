@@ -53,6 +53,18 @@
 | [`#collect-negative-cast`](#collect-negative-cast)         | 负坐标先转 `size_t` 再判越界     |
 | [`#pair-block-shard-key`](#pair-block-shard-key)           | 分片组号重复把配对块并成一块     |
 | [`#weights-silently-ignored`](#weights-silently-ignored)   | 不存在的权重文件被静默忽略       |
+| [`#save-enum-clamp`](#save-enum-clamp) | 越界枚举被静默窄化 |
+| [`#botzone-input-unbounded`](#botzone-input-unbounded) | 平台输入没有上限 |
+| [`#layout-ready-unvalidated`](#layout-ready-unvalidated) | 布阵就绪后的棋形无人校验 |
+| [`#both-sides-finish`](#both-sides-finish) | 双方同时占角被判红方胜 |
+| [`#cli-help-unreachable`](#cli-help-unreachable) | `-h` 走不到、`--` 无法终止选项 |
+| [`#gui-load-partial-mutation`](#gui-load-partial-mutation) | 读档失败时档位已被改掉 |
+| [`#baseline-contract-mismatch`](#baseline-contract-mismatch) | 三个基线对空着法处理不一致 |
+| [`#graph-float-boundary`](#graph-float-boundary) | 图搜索的胜率边界用 `float` 舍入 |
+| [`#graph-dfs-starved`](#graph-dfs-starved) | 图搜索的待展开集合是后进先出 |
+| [`#mcts-uniform-expansion`](#mcts-uniform-expansion) | MCTS 展开时忽略先验 |
+| [`#config-validation-incomplete`](#config-validation-incomplete) | 只校验期望搜索的参数 |
+| [`#ntuple-duplicate-cell`](#ntuple-duplicate-cell) | n-tuple 有两组重复、`(4,0)` 未覆盖 |
 
 ## 对局与存档
 
@@ -111,6 +123,26 @@
   存档追加随机种子与已掷次数（见 [存档格式](SAVE_FORMAT.md)）。
 - **回归**：`game_seed`、`ai_level`、`save_level`。
 - **来源**：代码审查（2026-11-27，基线 `f3942aa`）第 1 条。
+
+### `#layout-ready-unvalidated` 布阵就绪后的棋形无人校验
+
+- **现象**：`LayOut` 阶段一方宣布就绪后，棋盘可以不是本方布阵区里完整的 6 子棋形；
+  读档能把这种局面带进对局。
+- **触发**：手工构造存档，或界面异常中断后残留的状态。
+- **根因**：`validate_state` 只校验阶段与骰点，没有校验“已就位一方的布阵区”。
+- **修复**：`42db5fb` 新增 `validate_ready_layout`，在 `LayOut` 分支调用；空棋盘与部分布阵
+  仍然放行。
+- **回归**：`state_validation_test` 的“已就位一方棋形完整”，以及同文件的空/部分布阵用例。
+- **来源**：`CODE_REVIEW_DEEPSEEK.md` P1-1（2026-12-10）。
+
+### `#both-sides-finish` 双方同时占角被判红方胜
+
+- **现象**：红蓝同时占角时 `check_winner` 返回红方，胜负取决于检查顺序而不是局面。
+- **触发**：手工构造的终局局面（正常规则下几乎不可能由对局产生）。
+- **根因**：先查红方目标角并立即返回，没有先判断“两边都到”。
+- **修复**：`7ae5439` 双方都占角时返回 `Side::None`。
+- **回归**：`core_rules_test` 的“双方同时占角无胜者”。
+- **来源**：`CODE_REVIEW_GLM.md` L-5、`CODE_REVIEW_KIMI.md` P2-03（2026-12-10）。
 
 ## 图形界面
 
@@ -202,6 +234,15 @@
   模态对话框与实际落盘失败仍不在自动化范围内。
 - **来源**：代码审查（2026-11-27，基线 `f3942aa`）低 1 条。
 
+### `#gui-load-partial-mutation` 读档失败时档位已被改掉
+
+- **现象**：读档先提交档位、再换局面；局面校验失败时档位停在新值，界面与实际状态不一致。
+- **根因**：提交顺序写反，没有把“换局面”做成先构造后交换。
+- **修复**：`7ae5439` 先构造并校验新局面，成功后才提交档位。
+- **回归**：无自动化用例：Qt 控件没有暴露档位读取；修复把档位提交放在 `core::Game`
+  构造成功之后，靠提交顺序保证。
+- **来源**：`CODE_REVIEW_GEMINI.md`（2026-12-10）。
+
 ## 存储
 
 ### `#storage-bind-ignored` SQLite 参数绑定失败被忽略
@@ -239,6 +280,16 @@
 - **修复**：`3ffa578` 写入前用 `ai::is_valid_level` 拒绝。
 - **回归**：`save_level`。
 - **来源**：外部审查（基线 `32853af`）第 4 条。
+
+### `#save-enum-clamp` 越界枚举被静默窄化
+
+- **现象**：存档里 `Side`/`Phase` 写成 257、300 这类值时，`static_cast` 按 `uint8_t` 窄化成
+  1、44，读出一个看似合法的局面，而不是报错。
+- **触发**：手工改写存档，或旧版本写出的越界值。
+- **根因**：先转换后使用，没有先按整数范围校验再转换。
+- **修复**：`42db5fb` 在读入时先按底层整数范围校验，越界即报“数值越界”。
+- **回归**：`storage_roundtrip_test` 的“先手方越界”“当前方越界”“阶段越界”三例。
+- **来源**：`CODE_REVIEW_DEEPSEEK.md` P1-2（2026-12-10，基线 `6b6d1e1`）。
 
 ## 命令行
 
@@ -317,6 +368,14 @@
 - **回归**：`match_cli` 的 `bad-weights` 用例。
 - **来源**：外部评审（2026-12-03，基线 `b04de44`）。
 
+### `#cli-help-unreachable` `-h` 走不到、`--` 无法终止选项
+
+- **现象**：`-h` 被当作未知选项；`--` 之后仍继续解析选项，无法传以 `-` 开头的路径。
+- **根因**：`-h` 只认全名 `--help`；扫描器不识别终止符。
+- **修复**：`42db5fb` 把 `-h` 归一化成 `--help`，`--` 之后一律按位置参数。
+- **回归**：`parse_args_test` 的“`-h` 视为 `--help`”“`--` 之后一律按位置参数”。
+- **来源**：`CODE_REVIEW_GLM.md` T-1（2026-12-10）。
+
 ## Botzone
 
 ### `#botzone-invalid-piece` 非法棋子编号被当作真实棋子
@@ -338,6 +397,16 @@
 - **修复**：`73f3d86` 增加 `checked_json_int()`，先按 64 位读取再检查范围。
 - **回归**：`botzone_protocol`。
 - **来源**：外部审查（基线 `32853af`）第 1 条。
+
+### `#botzone-input-unbounded` 平台输入没有上限
+
+- **现象**：单行长度、JSON 嵌套层数、历史条数都不设限；每个回合把 `requests` 整表深拷贝。
+- **触发**：平台返回超长行、超深嵌套或超长历史。
+- **根因**：解析层直接信任输入，边解析边整表复制。
+- **修复**：`42db5fb` 加 1 MiB 行上限、1 MiB 帧上限、64 层嵌套上限、最近 1024 条历史上限。
+- **回归**：`botzone_protocol_test` 的“超长输入行被拒绝”“过深嵌套的输入行被拒绝”
+  “超长历史被拒绝”。
+- **来源**：`CODE_REVIEW_KIMI.md` P1-03、`CODE_REVIEW_GEMINI.md` P0-3（2026-12-10）。
 
 ## AI
 
@@ -481,4 +550,63 @@
 - **修复**：`3cac8f8`改用 `a_wins + b_wins + draws`，完成局数为 0 时输出 0。
 - **回归**：`ai_benchmark` 的 40 局输出（正常路径）；异常路径由 runner 的 errors 计数覆盖。
 - **来源**：`CODE_REVIEW1.md` P3-8（2026-12-01，基线 `8174715`）。
+
+### `#baseline-contract-mismatch` 三个基线对空着法的处理不一致
+
+- **现象**：没有可选着法时，贪婪与随机抛异常，防守返回默认着法，调用方无法统一处理；
+  防守还漏了“吃光对方即胜”。
+- **根因**：三个函数各自实现同一契约，没有对照。
+- **修复**：`7ae5439` 统一抛 `std::invalid_argument`；贪婪与防守在吃光对手时直接获胜，
+  不再依赖竞速表（它看不到这类终局）。
+- **回归**：`ai_baseline_test` 的“没有合法着法时三个档位都抛异常”与“一步能进角时贪婪与
+  防守都走进去”。
+- **来源**：`CODE_REVIEW_CLAUDE.md` P1-3、`CODE_REVIEW_GLM.md` L-1/L-3（2026-12-10）。
+
+### `#graph-float-boundary` 图搜索的胜率边界用 `float` 舍入
+
+- **现象**：图搜索把边界胜率存成 `float`，与竞速表的 `double` 口径不一致，边界值被舍入。
+- **根因**：结构体字段类型选宽了又选窄，没有统一到评估器的数值类型。
+- **修复**：`d0d3c3d` 边界数组改 `std::array<double, 7>`，去掉两处 `static_cast<float>`。
+- **回归**：`ai_search_test` 的图搜索档位用例（`max_nodes` 2000 下的胜率与着法）。
+- **来源**：内部分析（2026-12-10，图搜索审查）。
+
+### `#graph-dfs-starved` 图搜索的待展开集合是后进先出
+
+- **现象**：深链局面下，节点预算被最深处的一条链吃光，宽度方向的兄弟节点根本没展开，
+  返回的着法质量随预算抖动。
+- **根因**：待展开集合用 `std::vector` 的 `back()`/`pop_back()`，语义是栈而不是队列。
+- **修复**：`49a37ae` 改用 `std::queue<int>`（`push`/`front`/`pop`），先进先出。
+- **回归**：`ai_search_test` 的图搜索档位用例；`COMMENTING.md` 第 18 条把“队列用
+  `std::queue`”写成了强制规则。
+- **来源**：`CODE_REVIEW_GPT.md`（2026-12-10）。
+
+### `#mcts-uniform-expansion` MCTS 展开时忽略先验
+
+- **现象**：未访问的子节点被均等地随机取一个，先验分布只在回传时起作用，展开顺序与评估
+  无关。
+- **根因**：`select_decision_child` 对 `visits == 0` 的子节点走 `uniform_int_distribution`。
+- **修复**：`d0d3c3d` 改为按 PUCT 先验打分（`fpu + exploration * prior * sqrt(log_parent)`），
+  先验为零的着法不再被均等抬举。
+- **回归**：`ai_search_test` 的 MCTS 档位用例；先验对称时退化为均等，行为不变。
+- **来源**：内部分析（2026-12-10）。
+
+### `#config-validation-incomplete` 只校验期望搜索的参数
+
+- **现象**：`playouts = 0`、`leaf_search_depth = 9`、`exploration = -1`、`max_nodes = 0`
+  这类组合能通过校验，在运行时才炸。
+- **根因**：`is_valid_player_config` 只看 `search == Expectiminimax` 那一支。
+- **修复**：`d0d3c3d` 补 MCTS（`playouts >= 1`、`leaf_search_depth` 0~8、`exploration`
+  为正有限数）与 Graph（`max_nodes >= 1`）校验。
+- **回归**：`ai_level_test` 的 6 条非法组合断言。
+- **来源**：`CODE_REVIEW_GLM.md` L-4、`CODE_REVIEW_KIMI.md` P2-02（2026-12-10）。
+
+### `#ntuple-duplicate-cell` n-tuple 有一组与另一组重复、(4,0) 从未被覆盖
+
+- **现象**：第 6 组 tuple 与第 1 组完全重复，`(4,0)` 这一格从未进入任何特征，评估器对这些
+  局面系统性失明。
+- **根因**：手工誊写 tuple 布局时复制粘贴，没有做覆盖检查。
+- **修复**：`d0d3c3d` 把第 6 组末格改为 `(4,0)`，版本号升到 3，重训 `data/ntuple_einstein_v3.bin`
+  （5000 局、150688 样本、验证准确率 58.7%）。
+- **回归**：`ai_search_test` 的 n-tuple 评估器用例；权重文件随提交入库。
+- **来源**：`CODE_REVIEW_GPT.md`（2026-12-10）。
 
