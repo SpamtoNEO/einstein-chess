@@ -70,7 +70,7 @@ Windows 下可执行文件带 `.exe` 后缀。`--help` 列出全部参数与默�
 | `playouts`          | `mcts`          | 1~1000000   | 模拟次数                               |
 | `leaf_search_depth` | `mcts`          | 0~8         | 叶节点处的静态搜索深度                 |
 | `exploration`       | `mcts`          | 0~10        | UCB 探索系数                           |
-| `max_nodes`         | `graph`         | 1~100000000 | 有界图搜索的节点预算                   |
+| `max_nodes`         | `graph`         | 1~2000000   | 有界图搜索的节点预算；代码里夹在 1~2,000,000 |
 
 新增搜索参数只需在 `benchmarks/ai_match.cpp` 的 `kParamSpecs` 表里加一行，参数校验与帮助文案自动生效。
 

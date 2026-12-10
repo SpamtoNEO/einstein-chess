@@ -111,8 +111,8 @@ n-tuple 的训练、权重格式与部署见 [n-tuple 评估](docs/NTUPLE.md)。
 
 ## ⚠️ 当前限制
 
-- **AI 档位**：`ai::Level` 选择档位，清单与展示名以 `ai::kLevelPresets` 为准。期望搜索用迭代加深与
-  节点预算，不含 alpha-beta 剪枝；档位按算法谱系排列，不承诺强度递增。
+- **AI 档位**：`ai::Level` 选择档位，清单与展示名以 `ai::kLevelPresets` 为准。期望搜索在界面档位里
+  按固定深度走，不含 alpha-beta 剪枝；只有 Botzone 适配层用墙钟预算做迭代加深。档位按算法谱系排列，不承诺强度递增。
   算法与评估说明见 [设计取舍](docs/DESIGN.md)，训练与部署见 [n-tuple 评估](docs/NTUPLE.md)。
 - **验证平台单一**：构建、测试与运行只在 Windows + MSYS2 UCRT64（GCC 16.2、Qt 6.11）上验证，
   CI 也只覆盖该平台；Linux 与 macOS 未验证，其他编译器在 `-Werror` 下的告警差异可能带来额外修改。

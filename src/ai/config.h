@@ -19,8 +19,8 @@ namespace ai {
 
 /// @brief 决策者种类：搜索算法与启发式策略放在同一维度，因为它们都由 `decide_move()` 分发。
 ///
-/// 前四项是搜索，后三项是不做搜索（或只做一层）的基线，用于对手池与行为对照，
-/// 不参与界面档位。
+/// 搜索类是 `Expectiminimax`、`Mcts`、`Graph`；`Random`、`Greedy`、`Defense` 不做搜索
+/// （或只做一层），用于对手池与行为对照，不参与界面档位。枚举值写进存档，只能追加。
 enum class SearchKind : std::uint8_t {
     Random,          ///< 均匀随机，作为基线。
     Expectiminimax,  ///< 固定深度 Expectiminimax。
