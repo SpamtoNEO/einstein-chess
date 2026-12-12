@@ -17,6 +17,25 @@ ctest --test-dir build --output-on-failure
 并行度按机器的内存和 CPU 调整。单配置构建的程序位于 `build/bin/`。
 Visual Studio 等多配置生成器在构建时加 `--config Release`，测试时加 `-C Release`。
 
+## 只构建需要的程序
+
+日常开发推荐完整构建，便于运行所有测试。只准备课程演示时，在完成配置后指定目标即可。
+
+```sh
+cmake --build build --target einstein_gui --parallel 8
+```
+
+| 用途 | 目标 |
+| --- | --- |
+| 图形对局和课程展示 | `einstein_gui` |
+| 终端对局和复现 GUI 快照 | `einstein_cli` |
+| 本地验证平台请求和响应 | `einstein_botzone` |
+| 测量单步延迟或对比棋力 | `einstein_benchmark`、`einstein_match` |
+| 离线训练 | `einstein_train_ntuple` |
+
+指定目标只会编译它和它需要的库。单独构建 GUI 后，换电脑演示还要准备 Qt 和编译器运行库。
+Botzone 目标生成本地可执行程序，平台提交方式见[协议说明](BOTZONE.md)。
+
 ## 无 GUI 构建
 
 没有 Qt 或只需要终端与比赛程序时，单独使用一个构建目录，避免覆盖桌面版配置。
@@ -27,7 +46,14 @@ cmake --build build/nogui --parallel 8
 ctest --test-dir build/nogui --output-on-failure
 ```
 
-此配置跳过 Qt、图形界面和 GUI 测试。只需程序时，配置阶段可加 `-DEINSTEIN_BUILD_TESTS=OFF`。
+此配置跳过 Qt、图形界面和 GUI 测试。如果只想验证 Botzone 入口，可使用单独的目录。
+
+```sh
+cmake -S . -B build/botzone -DCMAKE_BUILD_TYPE=Release -DEINSTEIN_BUILD_GUI=OFF -DEINSTEIN_BUILD_TESTS=OFF
+cmake --build build/botzone --target einstein_botzone --parallel 8
+```
+
+`EINSTEIN_BUILD_TESTS=OFF` 只关闭测试。省略 `--target` 时，比赛、基准和训练工具仍会一起编译。
 
 ## 运行与排错
 

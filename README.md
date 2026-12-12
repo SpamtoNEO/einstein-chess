@@ -13,7 +13,7 @@
 
 **基于 C++17 与 Qt6 的 5×5 爱因斯坦棋人机对弈程序**
 
-提供 GUI、CLI 与 Botzone 对战平台三个入口，支持图形化布阵、走法高亮提示，以及基于 SQLite 的本地多存档。
+在图形界面中布阵、对弈和保存多局游戏。命令行版可以继续对局或复现现场，Botzone 入口用于平台比赛。
 
 </div>
 
@@ -45,7 +45,7 @@ cmake --build build --parallel 8
 ```
 
 按机器负载调整并行度。构建完成后用 `ctest --test-dir build --output-on-failure` 跑测试。
-没有 Qt6 时可按[构建说明](docs/BUILD.md)关闭 GUI。
+只需要单个程序或没有 Qt6 时，见[构建说明](docs/BUILD.md)。
 
 ## 📚 阅读指南
 
@@ -75,7 +75,7 @@ cmake --build build --parallel 8
 │       ├── cli/          # 终端入口
 │       └── botzone/      # Botzone 协议适配
 ├── tests/                # CTest 用例、固定输入与共享测试头
-├── benchmarks/           # 每手延迟、随机基线与棋力匹配，可执行文件由测试脚本调用
+├── benchmarks/           # 单步耗时测量与 AI 换边配对比赛
 ├── tools/                # n-tuple 权重训练器与仓库自检
 ├── third_party/          # SQLite amalgamation 与 nlohmann/json 单头文件
 ├── CMakeLists.txt        # C++17、统一 -Werror、产物输出到 build/bin

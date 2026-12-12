@@ -1,172 +1,85 @@
 # 架构说明
 
-本文描述模块划分、构建目标、对局状态机与一次回合的调用路径。规则细节见
-[棋盘规则](RULES.md)，存档字段见 [存档格式](SAVE_FORMAT.md)，取舍理由见
-[设计取舍](DESIGN.md)。
+## 从哪里开始读
 
-## 1. 分层与依赖
+| 想了解的流程 | 程序入口 | 接着看 |
+| --- | --- | --- |
+| 图形界面，日常游玩与课程演示 | [main_gui.cpp](../src/ui/gui/main_gui.cpp) | [主窗口切换页面](../src/ui/gui/main_window.cpp) → [对局页](../src/ui/gui/views/game_widget.cpp) |
+| 命令行，终端对局与现场复现 | [main_cli.cpp](../src/ui/cli/main_cli.cpp) | 同文件的 `game_loop()` 负责整局交互，[启动选项](../src/ui/cli/cli_options.cpp)处理种子和路径 |
+| Botzone，平台对战 | [main_botzone.cpp](../src/ui/botzone/main_botzone.cpp) | [协议转换](../src/ui/botzone/botzone_protocol.cpp) → [AI 决策](../src/ai/ai.cpp) |
 
-依赖方向是单向的，上层可以依赖下层，下层不反向依赖：
+三个入口各自处理输入输出。GUI 和 CLI 都用 `core::Game` 保持一整局游戏。
+Botzone 每次只处理一条请求。收到走棋请求时，它从请求重建局面，交给 AI 选一步，回复后退出。
+
+## 一手棋怎样走完
+
+以玩家在 GUI 上掷骰、选子和落子为例。
+
+1. 点“掷骰子”后，`GameWidget` 禁用按钮。定时器到点，`Game::roll_dice()` 生成点数，切到思考阶段。
+2. `update_ui()` 根据规则给可选棋子画圈。选中起点后，从 `collect_legal_moves()` 中筛出以它为起点的走法，高亮落点。
+3. 再点一格，`on_cell_clicked()` 把起点和落点交给 `Game::make_move()`。点回原格会取消选择。
+   [规则允许吃己方棋子](RULES.md)，所以点另一枚己方棋子时，能走就吃，不能走才考虑改选。
+4. [对局对象](../src/core/game.cpp)检查是否到了走子阶段，[规则模块](../src/core/rules.cpp)检查这一步是否合法。
+   走法合法时，程序在棋盘副本上落子并判胜。分出胜负就结束，否则换边。两种情况都会清除骰点。
+5. 界面用落子前的棋盘记录谁吃了谁，刷新棋盘并保存现场快照。如果轮到电脑，定时器会安排电脑掷骰和走子。
+
+电脑走棋时，`ai::decide_move()` 只负责选一步。实际落子仍走 `Game::make_move()`。
+搜索过程中，AI 已经从规则模块取得合法走法，可以省去逐手重复校验。
+两条路径都用 `settle_after_move()` 判胜和换边。
+
+CLI 用循环等待一整行输入。GUI 收到点击或计时事件才推进一步，玩家在等待期间可以保存或返回主页。
+打开保存对话框时暂停计时，关闭后按剩余时间恢复。离开对局、开始新局或读档时取消旧动作。
+**AI 计算仍在界面线程同步执行**，定时器只让玩家看清各步变化。
+
+## 对局状态机
+
+[GameState](../src/core/game_state.h) 记录当前棋盘和阶段。`Player1` 指发起方，`Player2` 指另一方。
+在 GUI 和 CLI 中，人类总是 `Player1`。人类选蓝方时，红方电脑先手。
 
 ```text
-parse           纯 C++17，外部文本 → 程序内的值（严格解析，只依赖标准库）
-core            纯 C++17，只用标准库；棋盘、规则、局面校验、对局对象
-  ↑
-ai              AI 档位、搜索与评估实现，只依赖 core
-  ↑
-storage         SQLite 封装与存档读写，依赖 core、ai 与第三方 sqlite3
-  ↑
-ui/gui          Qt Widgets 界面
-ui/cli          标准库命令行
-ui/botzone      nlohmann/json 协议适配
+准备新局 → 布阵 → 等待掷骰 → 当前一方思考 → 落子
+落子后有胜者 → 终局
+落子后无胜者 → 换边 → 等待掷骰
 ```
-
-`parse` 与 `core` 是两个互不依赖的底层模块：`core` 管棋盘与规则，`parse` 管“把外部
-文本变成值”，任何上层都可以使用 `parse`，它自己只依赖标准库。命令行选项的切分也在
-`parse`（`parse::Args`），四个命令行入口只负责给每个选项填值，`argv` 循环只写一遍。
-
-`storage` 是唯一直接接触数据库的模块；`ui` 三个入口互不依赖，各自只依赖 `core`、
-`ai`、`storage` 中需要的部分。`core` 不包含任何 Qt、SQLite、JSON 类型，因此可以脱离界面
-单独测试，也可以被 Botzone 与基准程序复用。
-
-`SearchKind` 指定走棋策略，`EvalKind` 指定如何给局面打分。
-`Random` 也作为界面档位，贪婪和防守策略只用于对照实验。
-
-## 2. 目录与构建目标
-
-| 目标                        | 类型   | 源目录           | 直接依赖                             |
-| --------------------------- | ------ | ---------------- | ------------------------------------ |
-| `einstein_core`             | 静态库 | `src/core`       | 标准库                               |
-| `einstein_parse`            | INTERFACE | `src/parse`      | 标准库                               |
-| `einstein_ai`               | 静态库 | `src/ai`         | `core`                               |
-| `einstein_storage`          | 静态库 | `src/storage`    | `core`、`ai`、`sqlite3`              |
-| `einstein_cli`              | 可执行 | `src/ui/cli`     | `core`、`ai`、`storage`、`parse`     |
-| `einstein_gui_lib`          | 静态库 | `src/ui/gui`     | `core`、`ai`、`storage`、Qt6 Widgets |
-| `einstein_gui`              | 可执行 | `src/ui/gui`     | `gui_lib`、Qt6                       |
-| `einstein_botzone_protocol` | 静态库 | `src/ui/botzone` | `core`、`ai`、nlohmann/json          |
-| `einstein_botzone`          | 可执行 | `src/ui/botzone` | `botzone_protocol`                   |
-| `einstein_benchmark`        | 可执行 | `benchmarks`     | `core`、`ai`、`parse`                |
-| `einstein_match`            | 可执行 | `benchmarks`     | `core`、`ai`、`parse`                |
-| `einstein_train_ntuple`     | 可执行 | `tools`          | `core`、`ai`、`parse`                |
-
-测试目标由 `tests/CMakeLists.txt` 按用例逐个创建，命名规则是 `test_<用例名>`，与被测库的对应关系
-也写在该文件里。构建目标之间的完整依赖关系以各级 `CMakeLists.txt` 为准。
-
-GUI 拆成静态库加薄入口有两个原因：测试要链接 `gui_lib` 而不需要 `main()`；`einstein_gui`
-在 Release 下用 `WIN32_EXECUTABLE` 去掉控制台窗口，Debug 下保留控制台方便看 `qDebug`。
-
-## 3. 对局状态机
-
-局面用 `core::GameState` 表示，阶段是 `core::Phase`。五个阶段与其余字段的组合由
-`core::validate_state` 约束：
 
 | 阶段              | `current_side`                | `current_dice` | `winner` | 其他约束                                              |
 | ----------------- | ----------------------------- | -------------- | -------- | ----------------------------------------------------- |
-| `LayOut`          | `None`                        | 无             | `None`   | 双方不得同时 ready；允许空棋盘或部分棋子              |
-| `ThrowingDice`    | 红或蓝                        | 无             | `None`   | 双方各至少 1 子；棋盘不得已满足胜利条件               |
+| `LayOut`          | `None`                        | 无             | `None`   | 双方不能同时就绪，允许空盘或部分棋子              |
+| `ThrowingDice`    | 红或蓝                        | 无             | `None`   | 双方各至少 1 子，棋盘不得已满足胜利条件               |
 | `Player1Thinking` | 等于 `player1_side`           | 1~6 必有       | `None`   | 同上                                                  |
 | `Player2Thinking` | 红或蓝且不等于 `player1_side` | 1~6 必有       | `None`   | 同上                                                  |
-| `GameOver`        | 任意（含 `None`）             | 无             | 红或蓝   | 不得双方皆空；`winner` 必须等于 `rules::check_winner` |
+| `GameOver`        | 任意（含 `None`）             | 无             | 红或蓝   | 不得双方皆空，`winner` 必须等于 `rules::check_winner` |
 
-`Player1` 与 `Player2` 是“发起方 / 另一方”的角色名，不是固定的红蓝：GUI 与 CLI 里人类固定占
-`player1_side`，AI 占另一方；人类选蓝时全部分支照常成立。
+布阵结束后双方都应就绪。[局面校验](../src/core/validation.cpp)还检查棋子编号、阵营以及棋盘与胜负是否一致。
+`validate_state()` 列出发现的问题，`require_valid_state()` 把这些问题合并成异常。
+`Game::load_game()` 校验通过后才替换局面。
 
-允许的阶段转换只有下面五条，其他路径都会被状态机守卫拒绝：
+## 存档如何接着玩
 
-```text
-prepare_new_game()              → LayOut
-双方 submit_layout() 完成        → ThrowingDice（先手固定红方）
-roll_dice()                     → Player1Thinking 或 Player2Thinking
-apply_move_and_settle() 无胜者   → 换边并回到 ThrowingDice
-apply_move_and_settle() 有胜者   → GameOver
-```
+[存档模块](../src/storage/save_manager.cpp)负责 SQLite 读写，按[存档格式](SAVE_FORMAT.md)保存局面、AI 档位、随机种子和已掷次数。
+只有棋盘还不够。例如保存时玩家已经掷出 3，读档要让玩家接着走这一步，下一次掷骰也要接着原来的序列。
 
-`Game::load_game()` 在校验并拷贝外部局面之前会再跑一次 `require_valid_state`：存档来自磁盘，
-不能假设调用方已经校验过；校验失败时对局对象保持原局面。
+- `Game::restore_rng_state()` 从种子开始重放已掷的次数。AI 用同一个种子和当前局面生成决策所需的随机数。
+- GUI 开局和读档都在 `enter_game()` 重置界面、更新快照并检查是否轮到电脑。CLI 读档后直接进入 `game_loop()`。
+- 同平台、同构建、同配置和同输入下，可以用 CLI [继续 GUI 的现场快照](USAGE.md#现场快照)。
+  Botzone 的限时搜索受机器负载影响，见[设计取舍](DESIGN.md)。
 
-## 4. 一次回合的调用路径
+## 修改功能时看哪里
 
-人类回合：
+| 需要改动 | 位置 | 怎样验证 |
+| --- | --- | --- |
+| 合法着法与胜负 | `src/core`，只依赖标准库 | [规则对照](../tests/core_rules_test.cpp) |
+| 电脑算法与档位 | [档位预设](../src/ai/ai.h)和 `src/ai` 各算法，依赖 `core` | [档位测试](../tests/ai_level_test.cpp)和[配对比赛](MATCH.md) |
+| 保存和恢复 | `src/storage`，使用局面、AI 档位和 SQLite | [存档往返](../tests/storage_roundtrip_test.cpp)和[续局骰序](../tests/cli_flow_test.cmake) |
+| 棋盘点击与显示 | `src/ui/gui`，使用 Qt Widgets | [鼠标操作](../tests/gui_game_widget_test.cpp)和[状态提示](../tests/gui_status_test.cpp) |
+| 平台消息 | `src/ui/botzone`，使用 JSON，独立于 Qt 和 SQLite | [协议测试](../tests/botzone_protocol_test.cpp)和[程序入口测试](../tests/botzone_process_test.cmake) |
 
-1. 点击“掷骰子” → 按钮禁用并改文案 → `roll_delay_ms_` 后由 `roll_timer_` 调用
-   `Game::roll_dice()`；
-2. `update_ui()` 按 `current_dice` 高亮可动棋子，棋盘只接受这两类点击：换选起点、确认落点；
-3. 确认落点 → `Game::make_move()` → 追加历史 → 若未终局，`after_move_delay_ms_`
-   后把回合交给 AI。
+[构建说明](BUILD.md)列出常用目标。[测试](../tests/README.md)、[基准](BENCHMARK.md)、[配对比赛](MATCH.md)以及[训练器](NTUPLE.md)用于开发验证，玩家运行游戏时无需启动它们。
 
-AI 回合：
+## 输入与异常处理
 
-1. `ai_timer_` 到点 → `Game::roll_dice()` → `think_delay_ms_` 后调用
-   `ai::decide_move()`；
-2. `Game::make_move()` → `update_ui()`，回合交回人类。
-
-三段的默认值写在 `GameWidget` 的成员声明处；它们都由成员 `QTimer` 承担，而不是
-`QTimer::singleShot`：开新局或读档时
-必须能取消上一局已经排队的回调。保存对话框打开期间，两个定时器按剩余时间暂停，关闭后恢复，
-保证“点击保存时看到的局面”就是存进库里的局面。
-
-## 5. 着法生成与结算各只有一份实现
-
-`core::rules::collect_legal_moves(const rules::RulesView&)` 按固定顺序生成当前回合的全部合法着法，
-返回固定容量的 `LegalMoveList`。`RulesView` 只含棋盘、行棋方与骰点，不包含阶段、胜者或布阵
-标志；顺序是调用契约：先按 `selectable_ids_for` 的编号顺序，再按 `find_piece` 的位置，最后按
-红/蓝方向表。AI 的固定种子复现依赖它，顺序本身写在 `core::rules::collect_legal_moves` 的注释里。
-
-“落子 → 判胜 → 换手 → 清骰”的结算过程只在 `src/core/game.cpp` 的匿名
-`settle_after_move()` 中维护一份。公共入口 `core::apply_move_and_settle(const GameState&, Pos, Pos)`
-先调用校验版 `rules::apply_move`；AI 热路径在已经由 `collect_legal_moves` 生成着法后调用
-`core::detail::apply_legal_move_and_settle`，跳过重复校验，但结算仍走同一函数。这样
-GUI、CLI、Botzone 与搜索不会各自维护一套“走完子之后怎么变”的逻辑。胜负条件与优先级见
-[棋盘规则](RULES.md) 第 6 节。
-
-## 6. 校验分层
-
-五层校验各管一段，互不重复：
-
-| 层         | 位置                        | 职责                                               | 失败表现               |
-| ---------- | --------------------------- | -------------------------------------------------- | ---------------------- |
-| 着法枚举   | `rules::collect_legal_moves` | 按固定顺序生成全部合法着法                         | 无合法着法时为空列表   |
-| 每手合法性 | `rules::check_move`         | 边界、起点归属、是否可动、方向                     | 返回中文原因字符串     |
-| 局面一致性 | `core::validate_state`      | 字段值域、阶段与字段组合、棋盘编号、胜负与阶段一致 | 返回 `StateIssue` 列表 |
-| 抛出边界   | `core::require_valid_state` | 把问题列表拼成一条 `std::invalid_argument`         | 抛异常                 |
-| 存档边界   | `storage` 写读两端          | 格式、数值范围、档位必填，再转交 `validate_state`  | 抛异常，不写库         |
-
-`validate_state` 只读不抛，因此可以一次报告全部问题；`require_valid_state` 才负责把问题变成
-异常。GUI 与 CLI 在用户操作的边界上捕获这些异常并转成提示，不让异常穿出事件循环或 `main`。
-
-## 7. 线程与异常约定
-
-- 全部代码在单线程里运行：AI 是同步计算，GUI 只用定时器把同步计算切成三段，避免一次点击
-  之内连续做“掷骰 + 思考 + 落子”。
-- `core`、`ai`、`storage` 的错误一律用异常报告：参数非法抛 `std::invalid_argument`，
-  违反对象状态或调用时序抛 `std::logic_error`，外部数据或 I/O 失败抛 `std::runtime_error`，
-  坐标越界抛 `std::out_of_range`；`what()` 为中文。
-- 用户输入的格式错误不算异常：`parse::*` 返回 `std::optional`，调用方提示后重新询问；
-  菜单编号按 1 起算，`cli::menu_number` 返回用户看到的编号，调用方取下标时减一。
-- GUI 在每个用户动作的入口捕获异常：可以恢复的用 Toast 提示，无法继续的进入“对局异常”中止态，
-  只改界面、不改局面。
-- Botzone 入口把协议错误与内部错误分开：前者是 `ProtocolError`，后者是其他 `std::exception`，
-  两者都只写 stderr 并输出空响应，退出码保持 0。
-
-## 8. 平台分支
-
-Windows 下，CLI 通过控制台 API 切换到 UTF-8，避免启动子进程干扰重定向输入。
-GUI 的 Release 构建隐藏控制台，Debug 保留控制台供调试。两项设置都不影响规则与存档。
-
-## 9. 随机流与复现
-
-- `core::Game` 持有骰子的随机引擎。存档记录种子与已掷次数，读档时 `restore_rng_state()`
-  按原分布重放掷骰，恢复下一次掷骰的位置。
-- `ai::set_random_seed()` 设置 AI 种子。每次决策用种子和当前局面重新构造随机引擎，
-  不需要保存搜索树。GUI 写入的现场快照走同一套[存档流程](SAVE_FORMAT.md)。
-- 复现要求使用同一平台、构建、配置、种子和输入。界面档位关闭时间预算，
-  [档位测试](../tests/ai_level_test.cpp)会检查这一点。Botzone 和主动指定时间预算的匹配赛
-  受运行时负载影响，详见[设计取舍](DESIGN.md)。
-
-## 10. 公共代码的边界
-
-多个入口共用、行为稳定的逻辑适合提取到公共模块。只服务于一个入口的交互和文案留在本地。
-
-`parse` 只依赖标准库与同目录头文件。命令行入口通过 `parse::Args` 拆分参数，
-各程序各自判断选项值是否合法。例如解析器只负责读出 `--games` 的值，
-比赛程序负责判断配对赛的局数是否为偶数。
+- `src/parse` 只依赖标准库。`parse::Args` 负责拆分命令行选项，各程序自行检查取值。菜单编号从 1 开始，输入错误由 CLI 提示重试。
+- 参数非法通常抛 `std::invalid_argument`，操作时序错误抛 `std::logic_error`，坐标越界抛 `std::out_of_range`。
+  存档损坏或读写失败通常抛 `std::runtime_error`。
+- 界面提示可以纠正的错误。电脑无法继续走棋时，GUI 停止推进并保留现场，CLI 返回主菜单。
+- Botzone 把协议错误和内部错误分别写到标准错误，按[协议说明](BOTZONE.md)返回空响应。
