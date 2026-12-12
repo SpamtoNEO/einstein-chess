@@ -250,7 +250,7 @@ harness，复现等级 C。
 `min_depth=4, max_depth=8, node_budget=500000`，对手为固定 depth5 与固定 depth4，各 2000 局
 配对，Release 构建，10 片 × 200 局。
 
-**节点 ↔ 延迟校准**（单进程，Release，`einstein_benchmark --no-self-play`）：
+**节点 ↔ 延迟校准**（单进程，Release，当时用 `einstein_benchmark --no-self-play`，现在直接运行 `einstein_benchmark`）：
 
 | 局面 | depth4 节点/耗时 | depth5 节点/耗时 | depth6 节点/耗时 |
 | ---- | ---------------- | ---------------- | ---------------- |
