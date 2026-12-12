@@ -75,9 +75,31 @@ jobs:
         run: cmake -P tools/check_repo.cmake
 
   windows-ucrt64:
-    name: Windows UCRT64 (Qt GUI)
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows UCRT64 (Qt GUI)
+            config: Release
+            gui: "ON"
+            qt: mingw-w64-ucrt-x86_64-qt6-base
+            timeout: 30
+            log: full
+          - name: Windows UCRT64 (no GUI)
+            config: Release
+            gui: "OFF"
+            qt: ""
+            timeout: 25
+            log: nogui
+          - name: Windows UCRT64 Debug (no GUI)
+            config: Debug
+            gui: "OFF"
+            qt: ""
+            timeout: 25
+            log: debug
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.timeout }}
     defaults:
       run:
         shell: msys2 {0}
@@ -94,14 +116,15 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-qt6-base
+            ${{ matrix.qt }}
 
       - name: Configure
         run: |
           # 从 gcc 的位置推导 MSYS2 前缀，避免写死 C:/msys64。
           MINGW_PREFIX="$(dirname "$(dirname "$(command -v gcc)")")"
           cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_BUILD_TYPE=${{ matrix.config }} \
+            -DEINSTEIN_BUILD_GUI=${{ matrix.gui }} \
             -DCMAKE_PREFIX_PATH="$(cygpath -m "$MINGW_PREFIX")" \
             -DEINSTEIN_BUILD_TESTS=ON
 
@@ -115,98 +138,11 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: ctest-log-full
+          name: ctest-log-${{ matrix.log }}
           path: build/Testing/Temporary/LastTest.log
           if-no-files-found: ignore
 
-  windows-ucrt64-nogui:
-    name: Windows UCRT64 (no GUI)
-    runs-on: windows-latest
-    timeout-minutes: 25
-    defaults:
-      run:
-        shell: msys2 {0}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup MSYS2
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: UCRT64
-          update: true
-          install: >-
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-ninja
-
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DEINSTEIN_BUILD_TESTS=ON \
-            -DEINSTEIN_BUILD_GUI=OFF
-
-      - name: Build
-        run: cmake --build build --parallel
-
-      - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel 2
-
-      - name: Upload CTest log
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ctest-log-nogui
-          path: build/Testing/Temporary/LastTest.log
-          if-no-files-found: ignore
-
-  # Release 会定义 NDEBUG，assert 分支不参与编译；再跑一套 Debug 才能覆盖调试断言。
-  windows-ucrt64-debug:
-    name: Windows UCRT64 Debug (no GUI)
-    runs-on: windows-latest
-    timeout-minutes: 25
-    defaults:
-      run:
-        shell: msys2 {0}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup MSYS2
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: UCRT64
-          update: true
-          install: >-
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-ninja
-
-      - name: Configure
-        run: |
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DEINSTEIN_BUILD_TESTS=ON \
-            -DEINSTEIN_BUILD_GUI=OFF
-
-      - name: Build
-        run: cmake --build build --parallel
-
-      - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel 2
-
-      - name: Upload CTest log
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ctest-log-debug
-          path: build/Testing/Temporary/LastTest.log
-          if-no-files-found: ignore
-
-  # Linux + GCC：补上非 Windows 平台的编译与测试覆盖。SQLite 是仓库内嵌的 amalgamation，
-  # 不额外装依赖。`continue-on-error` 先观测一轮：GCC 的告警集合与 MSVC/MinGW 不同，
-  # 稳定变绿后再改成阻断。
+  # Linux 两项任务用于观察移植问题，暂不阻断合并。
   linux-gcc:
     name: Linux GCC (no GUI)
     runs-on: ubuntu-latest
@@ -225,7 +161,7 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 2
 
-  # Sanitizer：ASan + UBSan 抓越界与未定义行为。同样是先观测后阻断。
+  # ASan 和 UBSan 补充检查越界与未定义行为。
   sanitizer:
     name: Linux GCC (ASan + UBSan, no GUI)
     runs-on: ubuntu-latest

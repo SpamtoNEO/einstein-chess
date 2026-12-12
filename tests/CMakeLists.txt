@@ -4,8 +4,6 @@
 # C++ 用例由 einstein_add_test 注册。需要传入程序路径和输入文件的脚本用例
 # 直接用 add_test 注册。写数据库的用例使用独立目录或文件名，避免并行时互相覆盖。
 
-include(CMakeParseArguments)
-
 # einstein_add_test(<测试名> <可执行目标>
 #                   [TIMEOUT <秒>]
 #                   [LABEL <标签>...]
@@ -99,8 +97,9 @@ set_tests_properties(ntuple_train_depth PROPERTIES TIMEOUT 90 LABELS ai)
 set_tests_properties(ntuple_train_validation PROPERTIES TIMEOUT 30 LABELS ai)
 
 add_executable(test_botzone_protocol botzone_protocol_test.cpp)
-# 协议库已 PUBLIC 暴露 core/ai 与 third_party 的 include，测试只需链接它。
-target_link_libraries(test_botzone_protocol PRIVATE einstein_botzone_protocol einstein_warnings)
+# 测试用规则和 AI 单独核对协议结果。
+target_link_libraries(test_botzone_protocol PRIVATE
+    einstein_botzone_protocol einstein_core einstein_ai einstein_warnings)
 einstein_add_test(botzone_protocol test_botzone_protocol TIMEOUT 60 LABEL botzone)
 
 add_test(NAME botzone_process
@@ -218,13 +217,13 @@ set_tests_properties(match_cli PROPERTIES
 
 # 纯解析单测：不启动进程、不依赖 Qt/SQLite，专门覆盖整行数字与菜单编号的边界。
 add_executable(test_parse_integer parse_integer_test.cpp)
-target_link_libraries(test_parse_integer PRIVATE einstein_parse)
+target_link_libraries(test_parse_integer PRIVATE einstein_parse einstein_warnings)
 einstein_add_test(parse_integer test_parse_integer TIMEOUT 30 LABEL cli)
 
 add_executable(test_menu_input menu_input_test.cpp)
-target_link_libraries(test_menu_input PRIVATE einstein_parse)
+target_link_libraries(test_menu_input PRIVATE einstein_parse einstein_warnings)
 einstein_add_test(menu_input test_menu_input TIMEOUT 30 LABEL cli)
 
 add_executable(test_parse_args parse_args_test.cpp)
-target_link_libraries(test_parse_args PRIVATE einstein_parse)
+target_link_libraries(test_parse_args PRIVATE einstein_parse einstein_warnings)
 einstein_add_test(parse_args test_parse_args TIMEOUT 30 LABEL cli)

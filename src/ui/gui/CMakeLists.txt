@@ -1,6 +1,3 @@
-# einstein_gui：Qt6 Widgets 图形界面。
-# 源文件按 视图（views）/ 组件（components）/ 弹窗（dialogs）分层组织，
-# resources.qrc 内嵌样式表等资源。
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
 # 界面逻辑单独做成静态库：可执行文件与 tests/ 下的回归测试共用同一份对象，
@@ -31,8 +28,6 @@ target_link_libraries(einstein_gui_lib
     PRIVATE einstein_warnings
 )
 
-# AUTOMOC 处理带 Q_OBJECT 的类。资源不放这里：静态库里的 rcc 对象可能因为
-# 没有被引用而在链接时被丢弃，样式表就会静默失效，因此 .qrc 留在可执行文件一侧。
 set_target_properties(einstein_gui_lib PROPERTIES AUTOMOC ON)
 
 add_executable(einstein_gui main_gui.cpp resources.qrc)
@@ -44,8 +39,8 @@ target_sources(einstein_gui PRIVATE $<$<PLATFORM_ID:Windows>:app.rc>)
 
 target_link_libraries(einstein_gui PRIVATE einstein_gui_lib einstein_warnings)
 
-# AUTORCC 把 .qrc 编译进可执行文件本身，保证资源一定被注册。
-set_target_properties(einstein_gui PROPERTIES AUTOMOC ON AUTORCC ON)
+# 直接把资源编入可执行文件，避免静态库中没有显式引用的资源对象被链接器丢弃。
+set_target_properties(einstein_gui PROPERTIES AUTORCC ON)
 
 # Release 使用 Windows GUI 子系统，双击启动时不弹出控制台窗口；
 # Debug 仍保持 Console 子系统，便于查看日志和调试输出。
