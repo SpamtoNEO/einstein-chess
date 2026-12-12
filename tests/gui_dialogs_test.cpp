@@ -13,6 +13,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
+#include <QDir>
 #include <QGridLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -22,10 +23,10 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QString>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QWidget>
 #include <array>
-#include <cstdio>
 #include <stdexcept>
 #include <string>
 
@@ -44,12 +45,6 @@
 using test_support::expect;
 
 namespace {
-
-/// @brief 删除当前工作目录下的默认存档库，保证每个用例从干净状态开始。
-void remove_default_db() {
-    const std::string path(storage::kDefaultDbPath);
-    std::remove(path.c_str());
-}
 
 /// @brief 取网格布局中 (x,y) 位置的按钮；越界或类型不符返回 nullptr。
 QPushButton* grid_button_at(QGridLayout* grid, int x, int y) {
@@ -216,7 +211,18 @@ core::GameState make_minimal_state() {
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
-    std::remove("test_gui_dialogs_scene.db");
+
+    // 对话框使用相对路径。直接运行测试时，启动目录可能有玩家的真实存档。
+    const QString original_dir = QDir::currentPath();
+    QTemporaryDir sandbox(QDir(original_dir).filePath(QStringLiteral("gui_dialogs-XXXXXX")));
+    if (!sandbox.isValid()) {
+        expect(false, sandbox.errorString().toStdString());
+        return test_support::finish();
+    }
+    if (!QDir::setCurrent(sandbox.path())) {
+        expect(false, "进入独立的存档测试目录");
+        return test_support::finish();
+    }
 
     // 1. 布阵对话框：红方默认、编号 1~6 按区域顺序铺满、默认档位为 kDefaultLevel。
     {
@@ -289,7 +295,6 @@ int main(int argc, char* argv[]) {
     }
 
     // 5. 存档对话框：空库提示、无选中项。
-    remove_default_db();
     {
         gui::SaveLoadDialog dialog(gui::DialogMode::Load);
         QListWidget* list = dialog.findChild<QListWidget*>();
@@ -415,10 +420,9 @@ int main(int argc, char* argv[]) {
     }
 
     // 11. 构造即开库：坏 schema 必须把异常抛给调用方，而不是在对话框内部吞掉。
-    remove_default_db();
     {
         storage::Database db(std::string(storage::kDefaultDbPath));
-        storage::Statement stmt(db, "CREATE TABLE saves (x TEXT);");
+        storage::Statement stmt(db, "ALTER TABLE saves RENAME COLUMN name TO invalid_name;");
         stmt.step();
     }
     bool constructor_threw = false;
@@ -428,8 +432,7 @@ int main(int argc, char* argv[]) {
         constructor_threw = true;
     }
     expect(constructor_threw, "保存对话框向上抛出 schema 错误");
-    remove_default_db();
 
-    std::remove("test_gui_dialogs_scene.db");
+    expect(QDir::setCurrent(original_dir), "退出临时存档目录");
     return test_support::finish();
 }
