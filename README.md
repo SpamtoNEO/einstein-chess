@@ -25,19 +25,14 @@
 
 ## 📖 规则速览
 
-> **规则基准**：本项目以 Botzone 爱因斯坦棋裁判代码为准，不是自行设计的变体。下面只列容易与
-> 常见棋类直觉冲突的要点，完整规则、骰点映射表与边界例见 [棋盘规则](docs/RULES.md)。
+红方先手，向右、下或右下走，目标是右下角。蓝方方向相反，目标是左上角。
+**任一枚棋子走到自己的目标角，或吃光对方的棋子，即可获胜。**
 
-- **棋盘与目标**：5×5 棋盘，每方 6 枚棋子，编号 1–6 各一枚。红方从左上初始区出发，目标是右下角
-  `(4,4)`；蓝方从右下镜像区出发，目标是左上角 `(0,0)`。
-- **回合流程**：当前行棋方先掷骰，再移动一枚可选棋子，一次一格；双方布阵完成后红方先手。
-- **掷骰选子**：优先选编号等于骰点的棋子；该编号不在场时，小于骰点的最大编号与大于骰点的
-  最小编号都可选，可能有两枚。
-- **走子方向**：红方向下、向右、向右下；蓝方向向上、向左、向左上，每手一格且不能越出棋盘。
-- **可以吃己方棋子**：落点上的棋子无论敌我都会被移除。这是规则允许的合法着法，不是实现缺漏，
-  也不是本项目添加的变体。
-- **胜负**：一方棋子被全部吃光，或任一枚棋子到达对方目标角即获胜；两个条件不会指向不同
-  胜者，判定顺序不影响结果。
+1. 每回合先掷骰。点数对应的棋子还在，就只能动它。
+2. 如果它已被吃掉，向两边各找最近的在场编号。例如掷出 3，己方只剩 1、2、5、6 时，可以选 2 或 5。
+3. 选中的棋子前进一步，不能越界。落点上有棋子就吃掉它，**包括自己的棋子**。
+
+完整布阵、骰点表与边界情况见[棋盘规则](docs/RULES.md)。
 
 ## 🚀 快速开始
 
@@ -49,27 +44,19 @@ cmake --build build --parallel 8
 ./build/bin/einstein_gui    # 或 ./build/bin/einstein_cli
 ```
 
-`--parallel 8` 的数值按 CPU 核数与内存调整，不要写成裸 `-j`。构建完成后用 `ctest --test-dir build`
-跑全部用例（35 个；职责、oracle 与 HISTORY 锚点见 [测试职责表](tests/README.md)，目标与标签见 `tests/CMakeLists.txt`；`EINSTEIN_BUILD_GUI=OFF` 时跳过 `gui` 标签的用例）。无 GUI 构建、Qt6 查找、生成器与常见构建问题见
-[构建与测试](docs/BUILD.md)；启动参数、布阵与存档落点见 [使用说明](docs/USAGE.md)。
+按机器负载调整并行度。构建完成后用 `ctest --test-dir build --output-on-failure` 跑测试。
+没有 Qt6 时可按[构建说明](docs/BUILD.md)关闭 GUI。
 
-## 📚 文档索引
+## 📚 阅读指南
 
-| 主题 | 文档                                 | 内容                                 |
-| ---- | ------------------------------------ | ------------------------------------ |
-| 规则 | [棋盘规则](docs/RULES.md)            | 坐标、选子映射、方向、吃子与胜负顺序 |
-| 操作 | [使用说明](docs/USAGE.md)            | GUI/CLI/Botzone 的操作流程与常见问题 |
-| 构建 | [构建与测试](docs/BUILD.md)          | 依赖、测试清单、CI 与构建故障        |
-| 架构 | [架构说明](docs/ARCHITECTURE.md)     | 分层、状态机与回合调用路径           |
-| 存档 | [存档格式](docs/SAVE_FORMAT.md)      | 数据串字段、棋盘编码与读写校验       |
-| 取舍 | [设计取舍](docs/DESIGN.md)           | 十四项有意为之的设计与重新考虑的条件 |
-| 性能 | [AI 性能基准](docs/BENCHMARK.md)     | 每手延迟、随机基线胜率与测量局限     |
-| 棋力 | [AI 棋力匹配](docs/MATCH.md)         | 配对协议、胜率、置信区间与局限       |
-| 实验 | [实验台账](docs/EXPERIMENTS.md)      | 已尝试方向、负结果与复现等级         |
-| 学习 | [n-tuple 评估](docs/NTUPLE.md)       | 编码、tuple 布局、训练与权重格式     |
-| 协议 | [Botzone 协议](docs/BOTZONE.md)      | 单行 JSON、严格校验与错误处理        |
-| 缺陷 | [缺陷台账](docs/HISTORY.md)          | 已修复缺陷的现象、根因、修复与回归   |
-| 注释 | [注释与文档规范](docs/COMMENTING.md) | 注释层级、术语与措辞要求             |
+| 想了解什么 | 从这里开始 |
+| --- | --- |
+| 怎样开始一局棋 | [使用说明](docs/USAGE.md) · [棋盘规则](docs/RULES.md) |
+| 一手棋从点击到判胜经历什么 | [架构说明](docs/ARCHITECTURE.md) · [设计取舍](docs/DESIGN.md) |
+| 怎样保存对局或接入比赛平台 | [存档格式](docs/SAVE_FORMAT.md) · [Botzone 协议](docs/BOTZONE.md) |
+| 怎样构建和验证程序 | [构建与排错](docs/BUILD.md) · [测试指南](tests/README.md) · [编码规范](docs/COMMENTING.md) |
+| 怎样衡量 AI | [性能基准](docs/BENCHMARK.md) · [配对比赛](docs/MATCH.md) · [n-tuple 评估](docs/NTUPLE.md) |
+| 怎样追溯已有工作 | [实验记录](docs/EXPERIMENTS.md) · [缺陷记录](docs/HISTORY.md) |
 
 ## 📂 项目结构
 
@@ -77,7 +64,7 @@ cmake --build build --parallel 8
 .
 ├── .clang-format         # 格式基线，CI 用它做 --dry-run 检查
 ├── .github/workflows/    # CI：构建、测试与格式检查
-├── docs/                 # 规则、使用、构建、架构、存档、取舍、性能、棋力、实验、n-tuple、协议、缺陷台账、注释规范
+├── docs/                 # 使用、设计、开发与实验记录
 ├── src/
 │   ├── core/             # 纯 C++：棋盘、规则、局面校验、对局对象
 │   ├── ai/               # AI 档位、搜索与评估实现，只依赖 core
@@ -89,34 +76,18 @@ cmake --build build --parallel 8
 │       └── botzone/      # Botzone 协议适配
 ├── tests/                # CTest 用例、固定输入与共享测试头
 ├── benchmarks/           # 每手延迟、随机基线与棋力匹配，可执行文件由测试脚本调用
-├── tools/                # 离线工具：n-tuple 权重训练器
+├── tools/                # n-tuple 权重训练器与仓库自检
 ├── third_party/          # SQLite amalgamation 与 nlohmann/json 单头文件
 ├── CMakeLists.txt        # C++17、统一 -Werror、产物输出到 build/bin
 ├── LICENSE
 └── THIRD_PARTY_NOTICES.md
 ```
 
-## 🧱 构建目标
+## ⚠️ 使用边界
 
-产物统一输出到 `build/bin/`，共六个可执行程序：`einstein_gui`、`einstein_cli`、`einstein_botzone`、
-`einstein_benchmark`、`einstein_match`、`einstein_train_ntuple`（Windows 下带 `.exe` 后缀）。库与可执行目标之间的依赖关系见
-[架构说明](docs/ARCHITECTURE.md)；测试目标由 `tests/CMakeLists.txt` 逐个创建。
-
-## 📈 AI 性能基准
-
-延迟、对随机基线与各档配对结果见 [AI 性能基准](docs/BENCHMARK.md) 与
-[AI 棋力匹配](docs/MATCH.md)。配对棋力数据以 `docs/MATCH.md` 为准，本文不抄写具体胜率与耗时；
-档位清单与展示名以 `ai.h` 的 `ai::kLevelPresets` 为准，默认档取当前匹配赛最强的一档。
-n-tuple 的训练、权重格式与部署见 [n-tuple 评估](docs/NTUPLE.md)。
-
-## ⚠️ 当前限制
-
-- **AI 档位**：`ai::Level` 选择档位，清单与展示名以 `ai::kLevelPresets` 为准。期望搜索在界面档位里
-  按固定深度走，不含 alpha-beta 剪枝；只有 Botzone 适配层用墙钟预算做迭代加深。档位按算法谱系排列，不承诺强度递增。
-  算法与评估说明见 [设计取舍](docs/DESIGN.md)，训练与部署见 [n-tuple 评估](docs/NTUPLE.md)。
-- **验证平台单一**：构建、测试与运行只在 Windows + MSYS2 UCRT64（GCC 16.2、Qt 6.11）上验证，
-  CI 也只覆盖该平台；Linux 与 macOS 未验证，其他编译器在 `-Werror` 下的告警差异可能带来额外修改。
-- **Toast 是绝对定位浮层**：坐标只在弹出时计算一次，父窗口缩放后提示条会停在上一次的位置。
+- AI 档位代表不同走棋算法。菜单顺序不表示难度高低，桌面与 Botzone 的思考时间也不同。
+- 桌面版以 Windows + MSYS2 UCRT64 为主要验证环境。其他平台的验证范围见[构建说明](docs/BUILD.md)。
+- 棋盘需要鼠标操作。窗口缩放期间，已显示的临时提示会保留弹出时的位置。
 
 ## 📄 许可证
 
