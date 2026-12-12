@@ -21,7 +21,7 @@ jobs:
   # 格式检查独立成一个 job：不需要 Qt/MSYS2，失败信息也最直观。
   # 版本以 .clang-format 顶部的基线注释为准，安装后核对，避免本地/CI 结果不一致。
   format:
-    name: clang-format (23.1.1)
+    name: clang-format
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -59,10 +59,10 @@ jobs:
             echo "No C++ files found under src/, tests/, benchmarks/ or tools/" >&2
             exit 1
           fi
-          echo "Checking ${#files[@]} C++ files with clang-format 23.1.1"
+          echo "Checking ${#files[@]} C++ files with clang-format"
           clang-format --dry-run --Werror "${files[@]}"
 
-  # 文档与注释检查独立成 job：只依赖 CMake 本身，不依赖 Qt/MSYS2。
+  # 仓库自检只需要 CMake 和 Git。
   docs:
     name: 文档与注释一致性
     runs-on: ubuntu-latest

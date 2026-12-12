@@ -1,8 +1,8 @@
 # 回归测试：覆盖核心规则、状态校验、存储、CLI、Botzone 与 GUI 的可自动化断言。
 # 图形用例统一在 offscreen 平台上跑，无显示器的 CI 环境同样可用。
 #
-# 所有用例都经 einstein_add_test 注册，把超时、标签、工作目录等 CTest 级
-# 约束集中在一处，避免单个用例漏配超时、或并行时抢同一个数据库文件。
+# C++ 用例由 einstein_add_test 注册。需要传入程序路径和输入文件的脚本用例
+# 直接用 add_test 注册。写数据库的用例使用独立目录或文件名，避免并行时互相覆盖。
 
 include(CMakeParseArguments)
 
