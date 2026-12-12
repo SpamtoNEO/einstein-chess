@@ -18,7 +18,7 @@
 - **根因**：反序列化只校验单个字段的值域，不校验阶段与当前方、骰点、棋盘胜负的组合一致性。
 - **修复**：`f7b591c` 把 `core::validate_state` 接入读写两端；`aec4d76` 先加两条手工检查，
   `32aa7b0` 去掉重复检查。
-- **回归**：`state_validation`、`storage_roundtrip`。
+- **回归**：`state_validation`、`save_format`。
 - **来源**：外部评审记录（2026-11-25）第 1 条。
 
 ### `#core-invariant-gaps` 公共 API 不强制阶段顺序
@@ -52,7 +52,7 @@
 - **修复**：`efa0fe8` 让 `Game` 支持显式种子并计数掷骰；`319f7b0` 让 CLI 用同一棵种子
   同时播种两个随机源并打印本局种子；`4bb488f` 让 AI 只由“种子 + 局面”决定；
   存档追加随机种子与已掷次数（见 [存档格式](SAVE_FORMAT.md)）。
-- **回归**：`game_seed`、`ai_level`、`save_level`。
+- **回归**：`game_seed`、`ai_level`、`storage_roundtrip`。
 - **来源**：代码审查（2026-11-27，基线 `f3942aa`）第 1 条。
 
 ### `#layout-ready-unvalidated` 布阵就绪后的棋形无人校验
@@ -93,7 +93,7 @@
 - **根因**：枚举没有固定底层类型，越界值转枚举不保证保留原值。
 - **修复**：`e264ad7`给 `Side`/`Phase`/`Level`/`SearchKind`/`EvalKind` 加
   `: std::uint8_t`；先按整数范围校验，再转枚举。
-- **回归**：`save_level` 的损坏/溢出断言、`ai_level` 的越界断言。
+- **回归**：`save_format` 的损坏/溢出断言、`ai_level` 的越界断言。
 - **来源**：`CODE_REVIEW3.md` L-02（2026-12-01，基线 `8174715`）。
 
 ### `#ready-invariant-missing` 思考局面可以未就绪
@@ -104,7 +104,7 @@
 - **根因**：校验只检查布阵阶段的就绪标志，没有要求非布阵阶段双方都已就绪。
 - **修复**：`3cac8f8`在 `validate_state` 增加“非 LayOut 阶段双方必须就绪”，并修正
   `botzone_protocol` 与测试夹具。
-- **回归**：`state_validation`、`game_state_guard`、`botzone_protocol`、`save_level`。
+- **回归**：`state_validation`、`game_state_guard`、`botzone_protocol`、`save_format`。
 - **来源**：`CODE_REVIEW3.md` L-06（2026-12-01，基线 `8174715`）。
 
 ### `#prepare-new-game-rng` 新局沿用上一局已消耗的随机流
@@ -260,7 +260,7 @@
 - **触发**：构造末尾档位为 30 个 9 的数据串。
 - **根因**：流提取把溢出置为 `failbit`，判断 `!iss.eof()` 时误判为“读到结尾”，仍以默认档继续。
 - **修复**：`3ffa578` 改用 `from_chars` 并检查完整消费与溢出。
-- **回归**：`save_level`。
+- **回归**：`save_format`。
 - **来源**：外部审查（基线 `32853af`）第 2 条。
 
 ### `#layout-save-unrecoverable` 布阵阶段的存档读不回来
@@ -269,7 +269,7 @@
 - **触发**：布阵未确认时存档，再读档。
 - **根因**：存储层只校验字段，允许 `LayOut`；应用层没有对应的续接路径。
 - **修复**：`3ffa578` 在写入与读取两端都拒绝 `LayOut`。
-- **回归**：`save_level`、`storage_roundtrip`。
+- **回归**：`save_format`、`storage_roundtrip`。
 - **来源**：外部审查（基线 `32853af`）第 3 条。
 
 ### `#save-level-unvalidated` 写入端不校验档位
@@ -278,7 +278,7 @@
 - **触发**：调用 `save_game(name, state, static_cast<ai::Level>(99))`。
 - **根因**：写入前没有校验档位是否属于 `kAllLevels`。
 - **修复**：`3ffa578` 写入前用 `ai::is_valid_level` 拒绝。
-- **回归**：`save_level`。
+- **回归**：`storage_roundtrip`。
 - **来源**：外部审查（基线 `32853af`）第 4 条。
 
 ### `#save-enum-clamp` 越界枚举被静默窄化
@@ -288,7 +288,7 @@
 - **触发**：手工改写存档，或旧版本写出的越界值。
 - **根因**：先转换后使用，没有先按整数范围校验再转换。
 - **修复**：`42db5fb` 在读入时先按底层整数范围校验，越界即报“数值越界”。
-- **回归**：`storage_roundtrip_test` 的“先手方越界”“当前方越界”“阶段越界”三例。
+- **回归**：`save_format` 的“先手方越界”“当前方越界”“阶段越界”三例。
 - **来源**：`CODE_REVIEW_DEEPSEEK.md` P1-2（2026-12-10，基线 `6b6d1e1`）。
 
 ## 命令行

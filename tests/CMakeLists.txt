@@ -119,25 +119,13 @@ add_executable(test_botzone_protocol botzone_protocol_test.cpp)
 target_link_libraries(test_botzone_protocol PRIVATE einstein_botzone_protocol einstein_warnings)
 einstein_add_test(botzone_protocol test_botzone_protocol TIMEOUT 60 LABEL botzone)
 
-add_executable(test_save_level save_level_test.cpp)
-# 测试要直接改 SQLite 里的 data 列来伪造缺档位的数据，因此显式链接 sqlite3；
-# storage 自身只 PRIVATE 依赖它，不会自动传递过来。
-target_link_libraries(test_save_level PRIVATE einstein_storage sqlite3 einstein_warnings)
-# 每个用例独占一个工作目录：存档文件名由测试自己决定，不同时跑也不会互删。
-set(SAVE_LEVEL_WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/save_level)
-file(MAKE_DIRECTORY ${SAVE_LEVEL_WORK_DIR})
-einstein_add_test(save_level test_save_level
-                  TIMEOUT 60 LABEL storage
-                  WORKING_DIRECTORY ${SAVE_LEVEL_WORK_DIR})
+add_executable(test_save_format save_format_test.cpp)
+target_link_libraries(test_save_format PRIVATE einstein_storage einstein_warnings)
+einstein_add_test(save_format test_save_format TIMEOUT 60 LABEL storage)
 
 add_executable(test_storage_roundtrip storage_roundtrip_test.cpp)
-# 与 save_level 一样：伪造损坏数据要直接写 SQLite，因此显式链接 sqlite3。
-target_link_libraries(test_storage_roundtrip PRIVATE einstein_storage sqlite3 einstein_warnings)
-set(STORAGE_ROUNDTRIP_WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/storage_roundtrip)
-file(MAKE_DIRECTORY ${STORAGE_ROUNDTRIP_WORK_DIR})
-einstein_add_test(storage_roundtrip test_storage_roundtrip
-                  TIMEOUT 60 LABEL storage
-                  WORKING_DIRECTORY ${STORAGE_ROUNDTRIP_WORK_DIR})
+target_link_libraries(test_storage_roundtrip PRIVATE einstein_storage einstein_warnings)
+einstein_add_test(storage_roundtrip test_storage_roundtrip TIMEOUT 60 LABEL storage)
 
 # 参数绑定失败要用越界下标触发，测试直接覆盖 storage 的 SQLite 封装。
 add_executable(test_storage_bind storage_bind_test.cpp)
@@ -196,9 +184,8 @@ if(EINSTEIN_BUILD_GUI)
 
     # 对话框用例：直接构造并操作控件，不进入模态循环。
     # 存档对话框按相对路径打开 einstein_save.db，因此必须有独立工作目录；
-    # 显式链接 sqlite3，原因与 save_level 相同（storage 只 PRIVATE 依赖它）。
     add_executable(test_gui_dialogs gui_dialogs_test.cpp)
-    target_link_libraries(test_gui_dialogs PRIVATE einstein_gui_lib sqlite3 einstein_warnings)
+    target_link_libraries(test_gui_dialogs PRIVATE einstein_gui_lib einstein_warnings)
     set(GUI_DIALOGS_WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/gui_dialogs)
     file(MAKE_DIRECTORY ${GUI_DIALOGS_WORK_DIR})
     einstein_add_test(gui_dialogs test_gui_dialogs

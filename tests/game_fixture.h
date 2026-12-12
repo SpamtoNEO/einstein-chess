@@ -42,17 +42,26 @@ inline void put_piece(core::GameState& state, core::Pos pos, core::Side side, in
     state.board.at(pos) = {side, id};
 }
 
-/// @brief 逐字段比较两个局面，供结算/读档断言使用。
-///
-/// 棋盘用 to_string 比较，避免逐格写 25 个 expect。
-/// @param a 左值
-/// @param b 右值
-/// @return 所有字段一致返回 true
-[[nodiscard]] inline bool same_state(const core::GameState& a, const core::GameState& b) {
-    return a.board.to_string() == b.board.to_string() && a.player1_side == b.player1_side &&
-           a.current_side == b.current_side && a.phase == b.phase &&
-           a.current_dice == b.current_dice && a.winner == b.winner &&
-           a.player1_ready == b.player1_ready && a.player2_ready == b.player2_ready;
+/// @brief 逐字段比较两个局面，包括 5x5 棋盘的每一格。
+/// @note current_dice 是 optional，直接比较即可同时覆盖“有骰子/无骰子”。
+[[nodiscard]] inline bool same_state(const core::GameState& lhs, const core::GameState& rhs) {
+    if (lhs.player1_side != rhs.player1_side || lhs.current_side != rhs.current_side ||
+        lhs.phase != rhs.phase || lhs.current_dice != rhs.current_dice ||
+        lhs.winner != rhs.winner || lhs.player1_ready != rhs.player1_ready ||
+        lhs.player2_ready != rhs.player2_ready) {
+        return false;
+    }
+
+    for (std::size_t x = 0; x < core::Board::kSize; ++x) {
+        for (std::size_t y = 0; y < core::Board::kSize; ++y) {
+            const auto& a = lhs.board.at({x, y});
+            const auto& b = rhs.board.at({x, y});
+            if (a.side != b.side || a.id != b.id) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 }  // namespace test_support
