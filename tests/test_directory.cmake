@@ -1,0 +1,25 @@
+# 每次启动只操作新建的子目录，手动运行脚本时同样适用。
+if(NOT DEFINED EXE)
+    message(FATAL_ERROR "需要通过 -DEXE 指定被测程序")
+endif()
+get_filename_component(EXE "${EXE}" ABSOLUTE)
+if(DEFINED HELPER)
+    get_filename_component(HELPER "${HELPER}" ABSOLUTE)
+endif()
+
+string(RANDOM LENGTH 16 suffix)
+set(work "${CMAKE_CURRENT_BINARY_DIR}/einstein-test-${suffix}")
+if(EXISTS "${work}" OR IS_SYMLINK "${work}")
+    message(FATAL_ERROR "测试目录已存在，拒绝复用 ${work}")
+endif()
+file(MAKE_DIRECTORY "${work}")
+
+# 失败时保留现场。成功后只清理本脚本创建的目录。
+function(clean_test_directory)
+    file(REAL_PATH "${work}" resolved)
+    file(REAL_PATH "${CMAKE_CURRENT_BINARY_DIR}" parent)
+    if(NOT resolved STREQUAL "${parent}/einstein-test-${suffix}")
+        message(FATAL_ERROR "测试目录路径已改变，停止清理")
+    endif()
+    file(REMOVE_RECURSE "${resolved}")
+endfunction()

@@ -1,50 +1,26 @@
-# CLI 参数错误回归：未知参数、--db 缺值、--seed 缺值都必须以退出码 2 结束，
-# 并在 stderr 里说清缺的是什么，而不是继续进入菜单等待输入。
-#
-# 用法：cmake -DEXE=<einstein_cli> -P cli_args_test.cmake
-#
-# 三个分支都在打开存档库之前返回，因此不需要输入文件，也不会留下数据库文件。
+# 错误参数在进入菜单和打开存档之前就应返回 2。
+include("${CMAKE_CURRENT_LIST_DIR}/test_directory.cmake")
 
-if(NOT DEFINED EXE)
-    message(FATAL_ERROR "cli_args_test.cmake requires -DEXE=<path>")
-endif()
-
-# 公共断言：退出码必须是 2，stderr 必须包含能定位分支的那一句。
-# 只比对关键字而不是整段文案，允许措辞微调而不必同步测试。
-function(expect_bad_args case_name expected_text)
+function(expect_bad_args reason)
     execute_process(
         COMMAND "${EXE}" ${ARGN}
-        OUTPUT_VARIABLE cli_stdout
-        ERROR_VARIABLE cli_stderr
-        RESULT_VARIABLE cli_result
-        TIMEOUT 20
-        # 与其它 CLI 用例一致：显式按 UTF-8 解码，避免控制台代码页干扰中文断言。
-        ENCODING UTF-8
+        WORKING_DIRECTORY "${work}"
+        INPUT_FILE "${CMAKE_CURRENT_LIST_DIR}/data/eof_input.txt"
+        OUTPUT_VARIABLE stdout ERROR_VARIABLE stderr RESULT_VARIABLE result
+        TIMEOUT 20 ENCODING UTF-8
     )
-
-    if(NOT cli_result STREQUAL "2")
-        message(FATAL_ERROR
-            "[${case_name}] expected exit code 2, got '${cli_result}'.\n"
-            "stdout:\n${cli_stdout}\nstderr:\n${cli_stderr}")
-    endif()
-
-    string(FIND "${cli_stderr}" "${expected_text}" hit)
-    if(hit EQUAL -1)
-        message(FATAL_ERROR
-            "[${case_name}] stderr did not mention '${expected_text}'.\n"
-            "stderr:\n${cli_stderr}")
-    endif()
-
-    string(FIND "${cli_stdout}" "请选择" menu)
-    if(NOT menu EQUAL -1)
-        message(FATAL_ERROR
-            "[${case_name}] argument error still entered the menu.\n"
-            "stdout:\n${cli_stdout}")
+    string(FIND "${stderr}" "${reason}" pos)
+    if(NOT result STREQUAL "2" OR pos EQUAL -1 OR stdout MATCHES "请选择"
+       OR EXISTS "${work}/einstein_save.db")
+        message(FATAL_ERROR "未正确拒绝 ${ARGN} (${result})\n${stdout}\n${stderr}")
     endif()
 endfunction()
 
-expect_bad_args(unknown-arg "未知参数" --bogus)
-expect_bad_args(db-missing-value "需要一个存档文件路径" --db)
-expect_bad_args(seed-missing-value "--seed 需要一个" --seed)
+expect_bad_args("未知参数" --bogus)
+expect_bad_args("需要一个存档文件路径" --db)
+expect_bad_args("--seed 需要一个" --seed)
+foreach(seed IN ITEMS -1 +1 4294967296 not-a-number)
+    expect_bad_args("--seed 需要一个" --seed "${seed}")
+endforeach()
 
-message(STATUS "cli_args: three argument errors exit 2 with a readable reason")
+clean_test_directory()

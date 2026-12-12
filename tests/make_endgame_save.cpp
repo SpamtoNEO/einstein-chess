@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -32,6 +33,10 @@ int main(int argc, char* argv[]) {
     }
 
     try {
+        if (std::filesystem::exists(std::filesystem::u8path(argv[1]))) {
+            std::cerr << "测试存档路径已存在，拒绝覆盖\n";
+            return 1;
+        }
         storage::SaveManager manager(argv[1]);
         core::GameState state;
 

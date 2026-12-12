@@ -201,108 +201,26 @@ if(EINSTEIN_BUILD_GUI)
                       RESOURCE_LOCK qt_gui)
 endif()
 
-# CLI 用例统一在独立目录里跑：CLI 的默认存档库是相对路径 einstein_save.db，
-# 固定工作目录可以避免读到开发者本机遗留的存档，也能防止用例间互相影响。
-set(CLI_WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/cli)
-file(MAKE_DIRECTORY ${CLI_WORK_DIR})
-
-# CLI 生命周期回归：EOF 必须干净退出，菜单输入 3 必须正常退出。
-# 两个场景共用一个脚本，避免为同一段启动流程维护两份进程调用。
-add_test(NAME cli_lifecycle
-         COMMAND ${CMAKE_COMMAND}
-                 -DEXE=$<TARGET_FILE:einstein_cli>
-                 -DEOF_INPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/eof_input.txt
-                 -DEXIT_INPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/cli_exit_input.txt
-                 -DDB=${CLI_WORK_DIR}/cli_lifecycle.db
-                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_lifecycle_test.cmake
-)
-set_tests_properties(cli_lifecycle PROPERTIES
-                     TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_WORK_DIR})
-
-# 交互会话用例：从主菜单一路走到开局，覆盖错误输入重试与中途 EOF。
-# 使用独立工作目录，避免与其它 CLI 用例共享 einstein_save.db 而产生跨用例干扰。
-set(CLI_SESSION_WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/cli_session)
-file(MAKE_DIRECTORY ${CLI_SESSION_WORK_DIR})
-add_test(NAME cli_session
-         COMMAND ${CMAKE_COMMAND}
-                 -DEXE=$<TARGET_FILE:einstein_cli>
-                 -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/cli_session_input.txt
-                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_session_test.cmake
-)
-set_tests_properties(cli_session PROPERTIES
-                     TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_SESSION_WORK_DIR})
-
-# 参数错误用例：未知参数、--db 缺值、--seed 缺值都在打开存档库之前返回退出码 2，
-# 因此不需要输入文件，也不会留下数据库。
-add_test(NAME cli_args
-         COMMAND ${CMAKE_COMMAND}
-                 -DEXE=$<TARGET_FILE:einstein_cli>
-                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_args_test.cmake
-)
-set_tests_properties(cli_args PROPERTIES
-                     TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_WORK_DIR})
-
-# 存档往返回例：第一次运行 save + exit，第二次运行读档。
-# 两次共用同一个 --db 文件，独立工作目录避免与其它 CLI 用例互相影响。
-set(CLI_FLOW_WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/cli_flow)
-file(MAKE_DIRECTORY ${CLI_FLOW_WORK_DIR})
-add_test(NAME cli_flow
-         COMMAND ${CMAKE_COMMAND}
-                 -DEXE=$<TARGET_FILE:einstein_cli>
-                 -DSAVE_INPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/cli_flow_save.txt
-                 -DLOAD_INPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/cli_flow_load.txt
-                 -DDB=${CLI_FLOW_WORK_DIR}/einstein_save.db
-                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_flow_test.cmake
-)
-set_tests_properties(cli_flow PROPERTIES
-                     TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_FLOW_WORK_DIR})
-
-# CLI 异常边界：先生成一个 saves 表结构损坏的数据库，再让 CLI 选择“读档”。
-# 辅助程序只负责造库，不注册为独立用例；它直接链接 sqlite3，避免 SaveManager
-# 在构造时把表修好。
+# 测试脚本自行创建临时目录，造库程序只在其中写入样本。
 add_executable(make_broken_save_db make_broken_save_db.cpp)
 target_link_libraries(make_broken_save_db PRIVATE sqlite3 einstein_warnings)
-set(CLI_BROKEN_DB_WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/cli_broken_db)
-file(MAKE_DIRECTORY ${CLI_BROKEN_DB_WORK_DIR})
-add_test(NAME cli_broken_db
-         COMMAND ${CMAKE_COMMAND}
-                 -DEXE=$<TARGET_FILE:einstein_cli>
-                 -DHELPER=$<TARGET_FILE:make_broken_save_db>
-                 -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/cli_broken_db_input.txt
-                 -DWORKDIR=${CLI_BROKEN_DB_WORK_DIR}
-                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_broken_db_test.cmake
-)
-set_tests_properties(cli_broken_db PROPERTIES
-                     TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_BROKEN_DB_WORK_DIR})
-
-# CLI 终局展示：辅助程序写入一份「红方一步占角」的存档，CLI 读档后走那一步，
-# 检查终局棋盘、获胜方与返回提示。辅助程序只造库，不注册为独立用例。
 add_executable(make_endgame_save make_endgame_save.cpp)
-target_link_libraries(make_endgame_save PRIVATE einstein_storage sqlite3 einstein_warnings)
-set(CLI_ENDGAME_WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/cli_endgame)
-file(MAKE_DIRECTORY ${CLI_ENDGAME_WORK_DIR})
-add_test(NAME cli_endgame
-         COMMAND ${CMAKE_COMMAND}
-                 -DEXE=$<TARGET_FILE:einstein_cli>
-                 -DHELPER=$<TARGET_FILE:make_endgame_save>
-                 -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/cli_endgame_input.txt
-                 -DDB=${CLI_ENDGAME_WORK_DIR}/einstein_save.db
-                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_endgame_test.cmake
-)
-set_tests_properties(cli_endgame PROPERTIES
-                     TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_ENDGAME_WORK_DIR})
+target_link_libraries(make_endgame_save PRIVATE einstein_storage einstein_warnings)
 
-# CLI 终局 + EOF：电脑一手结束对局后 stdin 立即结束，终局展示仍必须出现。
-add_test(NAME cli_eof_after_ai
-         COMMAND ${CMAKE_COMMAND}
-                 -DEXE=$<TARGET_FILE:einstein_cli>
-                 -DHELPER=$<TARGET_FILE:make_endgame_save>
-                 -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/data/cli_eof_after_ai_input.txt
-                 -DDB=${CLI_ENDGAME_WORK_DIR}/eof_after_ai.db
-                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_eof_after_ai_test.cmake
-)
-set_tests_properties(cli_eof_after_ai PROPERTIES
-                     TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_ENDGAME_WORK_DIR})
+function(add_cli_test name script)
+    add_test(NAME ${name}
+             COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:einstein_cli> ${ARGN}
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/${script}_test.cmake)
+    set_tests_properties(${name} PROPERTIES TIMEOUT 30 LABELS cli)
+endfunction()
+
+add_cli_test(cli_lifecycle cli_lifecycle)
+add_cli_test(cli_session cli_session)
+add_cli_test(cli_args cli_args)
+add_cli_test(cli_flow cli_flow)
+add_cli_test(cli_broken_db cli_broken_db -DHELPER=$<TARGET_FILE:make_broken_save_db>)
+add_cli_test(cli_endgame cli_endgame -DHELPER=$<TARGET_FILE:make_endgame_save>)
+add_cli_test(cli_eof_after_ai cli_endgame -DHELPER=$<TARGET_FILE:make_endgame_save> -DAI_WIN=ON)
 
 # 匹配工具用例：参数表校验、布阵来源、镜像自检、逐手耗时与 CSV 报告的往返。
 # 只跑少量浅层对局，CSV 与布阵文件留在构建目录。

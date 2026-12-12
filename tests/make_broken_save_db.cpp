@@ -8,6 +8,7 @@
 
 #include <sqlite3.h>
 
+#include <filesystem>
 #include <iostream>
 #include <string>
 
@@ -18,6 +19,11 @@ int main(int argc, char** argv) {
     }
 
     const std::string database_path = argv[1];
+    std::error_code error;
+    if (std::filesystem::exists(std::filesystem::u8path(database_path), error) || error) {
+        std::cerr << "无法确认路径可新建，拒绝修改数据库\n";
+        return 1;
+    }
     sqlite3* database = nullptr;
     if (sqlite3_open(database_path.c_str(), &database) != SQLITE_OK) {
         std::cerr << "无法打开数据库 " << database_path << ": "

@@ -8,11 +8,7 @@ if(NOT DEFINED EXE)
     message(FATAL_ERROR "match_cli_test.cmake requires -DEXE=<path>")
 endif()
 
-# 直接从源码目录运行时也不要覆盖现有文件。
-get_filename_component(EXE "${EXE}" ABSOLUTE)
-string(RANDOM LENGTH 12 suffix)
-set(work "${CMAKE_CURRENT_BINARY_DIR}/match-cli-${suffix}")
-file(MAKE_DIRECTORY "${work}")
+include("${CMAKE_CURRENT_LIST_DIR}/test_directory.cmake")
 
 # 公共断言：把一次调用的输出落到父作用域，供各分支检查。
 # 参数：case_name、期望退出码，其余参数原样传给 einstein_match。
@@ -188,3 +184,5 @@ reject_csv(bad-time "91 92" "91 -1")
 reject_csv(bad-count "91 92" "91")
 reject_csv(bad-quote "\"91 92\"" "\"91 92")
 reject_csv(truncated "3,1,8,8,b,${layout},a,1,0,\"3\"\n" "")
+
+clean_test_directory()
