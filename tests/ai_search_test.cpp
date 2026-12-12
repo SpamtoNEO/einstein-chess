@@ -7,7 +7,6 @@
 
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <cstring>
 #include <exception>
 #include <fstream>
@@ -29,13 +28,14 @@
 #include "core/rules.h"
 #include "core/types.h"
 #include "core/validation.h"
+#include "test_directory.h"
 #include "test_support.h"
 
 using test_support::expect;
 
 namespace {
 
-/// @brief n-tuple 测试权重；放在测试的当前工作目录（构建目录）下。
+/// @brief n-tuple 测试权重。
 constexpr const char* kNtuplePath = "test_ai_search_ntuple.bin";
 constexpr const char* kMissingNtuplePath = "test_ai_search_missing.bin";
 
@@ -338,7 +338,7 @@ int main() {
 
     // 12. n-tuple：权重文件往返、推理确定性，以及 n-tuple 评估配置的固定种子复现。
     {
-        std::remove(kNtuplePath);
+        const test_support::TestDirectory sandbox;
         ai::detail::NtupleWeights weights;
         weights.save(kNtuplePath);
 
@@ -444,8 +444,6 @@ int main() {
         expect(load_throws(kNtuplePath), "n-tuple 文件截断被拒绝");
 
         expect(load_throws(kMissingNtuplePath), "n-tuple 权重缺失被拒绝");
-
-        std::remove(kNtuplePath);
     }
 
     // 13. 有界图搜索：小预算下仍应找到立即获胜，并在固定种子下复现。
