@@ -1,83 +1,14 @@
 # 缺陷台账
 
-本文记录已经修复、且值得留下证据的缺陷：每条一个稳定锚点，说明当时的现象、触发方式、
-根因、修复提交与回归用例。代码注释与测试需要引用历史缺陷时，引用锚点而不是数字编号。
+这里保存值得追溯的故障、根因、修复提交和验证办法。审查编号和报告出处留在这里。
+代码注释直接说明当前约束。回归测试需要追溯时，用 `#board-remainder-click` 这样的条目名搜索。
 
-- 锚点是本文的条目键，写成 `#board-remainder-click` 这样的形式，可在链接里直接跳转。
-- “修复”列给出提交号，可用 `git show <提交号>` 查看完整改动。
-- “来源”列指向不随仓库分发的外部材料（测试报告、评审记录），仅作追溯线索；
-  事实以提交与测试为准，材料里的行号与提法可能随仓库演进而失配。
+用 `git show <提交号>` 查看修复时的代码。外部报告仅作线索，历史行号和测试覆盖可能随版本变化。
 
-## 索引
-
-| 锚点                                                       | 一句话                           |
-| ---------------------------------------------------------- | -------------------------------- |
-| [`#board-remainder-click`](#board-remainder-click)         | 棋盘余数像素算出越界坐标         |
-| [`#cli-empty-dice`](#cli-empty-dice)                       | AI 走子后读已清空的骰点          |
-| [`#gui-status-empty-dice`](#gui-status-empty-dice)         | 思考阶段无骰点时读空 optional    |
-| [`#gui-load-stuck`](#gui-load-stuck)                       | 载入“电脑思考中”的存档后永久卡住 |
-| [`#gui-ai-error-stuck`](#gui-ai-error-stuck)               | 电脑回合异常后停在思考中         |
-| [`#gui-roll-button-stuck`](#gui-roll-button-stuck)         | 掷骰异常后按钮永久禁用           |
-| [`#gui-dialog-outside-try`](#gui-dialog-outside-try)       | 存档对话框在异常边界之外构造     |
-| [`#gui-stale-timer`](#gui-stale-timer)                     | 上一局的延迟回调落到新局         |
-| [`#gui-toast-fade`](#gui-toast-fade)                       | Toast 没有淡入淡出               |
-| [`#gui-combo-font-warning`](#gui-combo-font-warning)       | 算法下拉框展开时打印字体警告     |
-| [`#gui-new-game-exception`](#gui-new-game-exception)       | 开局异常穿出菜单回调             |
-| [`#storage-bind-ignored`](#storage-bind-ignored)           | SQLite 参数绑定失败被忽略        |
-| [`#save-unchecked-state`](#save-unchecked-state)           | 存档字段各自合法但组合不可能     |
-| [`#core-invariant-gaps`](#core-invariant-gaps)             | 公共 API 不强制阶段顺序          |
-| [`#save-level-overflow`](#save-level-overflow)             | 档位溢出被当成缺少档位           |
-| [`#layout-save-unrecoverable`](#layout-save-unrecoverable) | 布阵阶段的存档读不回来           |
-| [`#save-level-unvalidated`](#save-level-unvalidated)       | 写入端不校验档位                 |
-| [`#seed-not-affecting-dice`](#seed-not-affecting-dice)     | `--seed` 只影响 AI，骰子仍随机   |
-| [`#cli-db-open-crash`](#cli-db-open-crash)                 | 存档库打不开时异常穿出 main      |
-| [`#cli-db-non-ascii`](#cli-db-non-ascii)                   | 中文 --db 路径启动即崩溃         |
-| [`#cli-eof-loop`](#cli-eof-loop)                           | stdin 关闭后菜单无限刷屏         |
-| [`#cli-eof-after-ai`](#cli-eof-after-ai)                   | 终局前 stdin 结束会跳过结算展示  |
-| [`#botzone-invalid-piece`](#botzone-invalid-piece)         | 非法棋子编号被当作真实棋子       |
-| [`#botzone-int-truncation`](#botzone-int-truncation)       | 超大整数被静默截断               |
-| [`#ai-shared-rng`](#ai-shared-rng)                         | 随机源不可复现且跨线程共享       |
-| [`#win-rate-truncated`](#win-rate-truncated)               | 竞速表的概率行和小于 1           |
-| [`#ntuple-train-depth-ignored`](#ntuple-train-depth-ignored) | 训练器 --depth 解析后没有生效    |
-| [`#ntuple-invalid-float`](#ntuple-invalid-float)           | 非有限学习率写出 NaN 权重         |
-| [`#ntuple-train-help-exit`](#ntuple-train-help-exit)       | 训练器 --help 被当成参数错误      |
-| [`#rng-restore-discard`](#rng-restore-discard)             | 读档用 discard 与掷骰分布不等价   |
-| [`#enum-underlying-type`](#enum-underlying-type)           | 枚举越界转换是未定义行为         |
-| [`#ci-format-tools`](#ci-format-tools)                     | CI 格式检查漏掉 tools            |
-| [`#ready-invariant-missing`](#ready-invariant-missing)     | 思考局面可以未就绪               |
-| [`#gui-layout-snapshot`](#gui-layout-snapshot)             | 布阵阶段快照消耗唯一告警         |
-| [`#cli-dice-not-shown`](#cli-dice-not-shown)               | 读档接续思考时不显示已掷骰点     |
-| [`#cli-plus-sign`](#cli-plus-sign)                         | CLI 参数解析接受前导加号         |
-| [`#prepare-new-game-rng`](#prepare-new-game-rng)           | 新局沿用上一局已消耗的随机流     |
-| [`#benchmark-error-denominator`](#benchmark-error-denominator) | 异常局稀释基准胜率           |
-| [`#collect-negative-cast`](#collect-negative-cast)         | 负坐标先转 `size_t` 再判越界     |
-| [`#pair-block-shard-key`](#pair-block-shard-key)           | 分片组号重复把配对块并成一块     |
-| [`#weights-silently-ignored`](#weights-silently-ignored)   | 不存在的权重文件被静默忽略       |
-| [`#save-enum-clamp`](#save-enum-clamp) | 越界枚举被静默窄化 |
-| [`#botzone-input-unbounded`](#botzone-input-unbounded) | 平台输入没有上限 |
-| [`#layout-ready-unvalidated`](#layout-ready-unvalidated) | 布阵就绪后的棋形无人校验 |
-| [`#both-sides-finish`](#both-sides-finish) | 双方同时占角被判红方胜 |
-| [`#cli-help-unreachable`](#cli-help-unreachable) | `-h` 走不到、`--` 无法终止选项 |
-| [`#gui-load-partial-mutation`](#gui-load-partial-mutation) | 读档失败时档位已被改掉 |
-| [`#baseline-contract-mismatch`](#baseline-contract-mismatch) | 三个基线对空着法处理不一致 |
-| [`#graph-float-boundary`](#graph-float-boundary) | 图搜索的胜率边界用 `float` 舍入 |
-| [`#graph-dfs-starved`](#graph-dfs-starved) | 图搜索的待展开集合是后进先出 |
-| [`#mcts-uniform-expansion`](#mcts-uniform-expansion) | MCTS 展开时忽略先验 |
-| [`#config-validation-incomplete`](#config-validation-incomplete) | 只校验期望搜索的参数 |
-| [`#ntuple-duplicate-cell`](#ntuple-duplicate-cell) | n-tuple 有两组重复、`(4,0)` 未覆盖 |
+[对局与存档](#对局与存档) · [图形界面](#图形界面) · [存储](#存储) · [命令行](#命令行) ·
+[Botzone](#botzone) · [AI](#ai) · [工具与构建](#工具与构建)
 
 ## 对局与存档
-
-### `#board-remainder-click` 棋盘余数像素算出越界坐标
-
-- **现象**：点击棋盘最右或最下 1~2 像素宽的区域，进程立即终止（退出码 134），对局无法继续。
-- **触发**：402×402 窗口下点击 `(400, 200)`：棋盘绘制区是 400×400，右侧多出 2 像素。
-- **根因**：命中检测与绘制各算一次几何尺寸，检测用 `min(width, height)`（402），绘制用
-  `cell_size * 5`（400）；余数像素除以 80 得到行或列 5，越界坐标被送进 `Board::at`。
-- **修复**：`aec4d76` 抽出 `BoardGeometry compute_geometry()`，命中检测改用 `span = cell_size * 5`
-  并显式拒绝 `>= kSize` 的下标；`on_cell_clicked` 增加同样的边界检查。
-- **回归**：`board_geometry`。
-- **来源**：外部报告（2026-11-15，基线 `f2e8bf5`）第 1 条。
 
 ### `#save-unchecked-state` 存档字段各自合法但组合不可能
 
@@ -144,7 +75,61 @@
 - **回归**：`core_rules_test` 的“双方同时占角无胜者”。
 - **来源**：`CODE_REVIEW_GLM.md` L-5、`CODE_REVIEW_KIMI.md` P2-03（2026-12-10）。
 
+### `#rng-restore-discard` 读档用 discard 与掷骰分布不等价
+
+- **现象**：读档后的下一掷偶尔与存档时不同；概率极低，靠常规回归几乎抓不到。
+- **触发**：某次 `uniform_int_distribution` 发生拒绝采样，消耗两个引擎输出。
+- **根因**：`restore_rng_state` 用 `gen_.discard(roll_count_)` 跳过输出，而 `roll_dice`
+  每次可能消耗 1 或 2 个输出，二者不等价。
+- **修复**：`e264ad7`抽出 `Game::draw_dice()`，`restore_rng_state` 按 `rolls` 次重放
+  `draw_dice()`，不再用 `discard`。
+- **回归**：`game_seed` 的读档续局断言；拒绝采样本身无法稳定构造，代码层保证等价。
+- **来源**：`CODE_REVIEW3.md` L-01（2026-12-01，基线 `8174715`）。
+
+### `#enum-underlying-type` 枚举越界转换是未定义行为
+
+- **现象**：损坏存档的档位/阶段先 `static_cast` 成枚举再校验，形式上是 UB。
+- **触发**：把 `ai_level`/`phase`/`side` 写成超出枚举值域的整数。
+- **根因**：枚举没有固定底层类型，越界值转枚举不保证保留原值。
+- **修复**：`e264ad7`给 `Side`/`Phase`/`Level`/`SearchKind`/`EvalKind` 加
+  `: std::uint8_t`；先按整数范围校验，再转枚举。
+- **回归**：`save_level` 的损坏/溢出断言、`ai_level` 的越界断言。
+- **来源**：`CODE_REVIEW3.md` L-02（2026-12-01，基线 `8174715`）。
+
+### `#ready-invariant-missing` 思考局面可以未就绪
+
+- **现象**：`GameState` 在非布阵阶段把 `player1_ready`/`player2_ready` 留为 `false` 仍能通过
+  `validate_state`；读档、Botzone 最小状态和测试夹具都可能构造这种局面。
+- **触发**：手工构造思考阶段状态，或在 Botzone `move` 帧里只填棋盘、当前方和骰点。
+- **根因**：校验只检查布阵阶段的就绪标志，没有要求非布阵阶段双方都已就绪。
+- **修复**：`3cac8f8`在 `validate_state` 增加“非 LayOut 阶段双方必须就绪”，并修正
+  `botzone_protocol` 与测试夹具。
+- **回归**：`state_validation`、`game_state_guard`、`botzone_protocol`、`save_level`。
+- **来源**：`CODE_REVIEW3.md` L-06（2026-12-01，基线 `8174715`）。
+
+### `#prepare-new-game-rng` 新局沿用上一局已消耗的随机流
+
+- **现象**：同一个 `core::Game` 对象开始新局后，第一掷不是种子起点的骰序；
+  `rng_state()` 的 `rolls` 仍保留上一局计数，与实际引擎状态不一致。
+- **触发**：一局结束后调用 `prepare_new_game()` 再掷骰。
+- **根因**：`prepare_new_game` 重置了 `GameState`，但没有清零 `roll_count_`，也没有把
+  `gen_` 重新播种到 `seed_`。
+- **修复**：`3cac8f8`在状态重置后清零 `roll_count_` 并 `gen_.seed(seed_)`。
+- **回归**：`game_seed` 的“新局第一掷与同种子新局一致”。
+- **来源**：`CODE_REVIEW1.md` P3-5（2026-12-01，基线 `8174715`）。
+
 ## 图形界面
+
+### `#board-remainder-click` 棋盘余数像素算出越界坐标
+
+- **现象**：点击棋盘最右或最下 1~2 像素宽的区域，进程立即终止（退出码 134），对局无法继续。
+- **触发**：402×402 窗口下点击 `(400, 200)`：棋盘绘制区是 400×400，右侧多出 2 像素。
+- **根因**：命中检测与绘制各算一次几何尺寸，检测用 `min(width, height)`（402），绘制用
+  `cell_size * 5`（400）；余数像素除以 80 得到行或列 5，越界坐标被送进 `Board::at`。
+- **修复**：`aec4d76` 抽出 `BoardGeometry compute_geometry()`，命中检测改用 `span = cell_size * 5`
+  并显式拒绝 `>= kSize` 的下标；`on_cell_clicked` 增加同样的边界检查。
+- **回归**：`board_geometry`。
+- **来源**：外部报告（2026-11-15，基线 `f2e8bf5`）第 1 条。
 
 ### `#gui-load-stuck` 载入“电脑思考中”的存档后永久卡住
 
@@ -242,6 +227,15 @@
 - **回归**：无自动化用例：Qt 控件没有暴露档位读取；修复把档位提交放在 `core::Game`
   构造成功之后，靠提交顺序保证。
 - **来源**：`CODE_REVIEW_GEMINI.md`（2026-12-10）。
+
+### `#gui-layout-snapshot` 布阵阶段快照消耗唯一告警
+
+- **现象**：GUI 在布阵阶段刷新时触发一次预期内的快照拒绝，真正异常时不再显示告警。
+- **触发**：进入布阵界面、触发一次重绘，再制造需要提示的异常。
+- **根因**：`snapshot_scene()` 依赖底层忙状态拒绝，没有在入口显式判断 `LayOut`。
+- **修复**：`3cac8f8`在 `GameWidget::snapshot_scene()` 开头对 `LayOut` 直接返回。
+- **回归**：`gui_game_widget` 的布阵阶段快照断言。
+- **来源**：`CODE_REVIEW3.md` L-07（2026-12-01，基线 `8174715`）。
 
 ## 存储
 
@@ -345,29 +339,6 @@
 - **回归**：`cli_eof_after_ai`。
 - **来源**：代码审查（2026-11-27，基线 `f3942aa`）低 2 条。
 
-### `#pair-block-shard-key` 分片组号重复把配对块并成一块
-
-- **现象**：`--report` 合并多个分片的 CSV 后，`配对块:` 一行的块数远少于实际块数——10 个
-  200 局分片合并出 100 块而不是 1000 块，块级 bootstrap 的独立单元由此失真。
-- **触发**：分片跑（每片用自己的 `--seed`，组号都从 0 开始）后用 `--report` 合并。
-- **根因**：汇总按 `row.group` 分块，组号只在分片内唯一；不同分片的同号组被当成同一块，
-  组内的两局也不再是同一对局的两面。
-- **修复**：`b3b3a43` 把块键取为 `(ai_seed, group)`，并在 `Summary::blocks` 与
-  `docs/MATCH.md` 写明分片种子约定。
-- **回归**：`match_cli` 的 `shards` 用例：两个分片各 2 局，合并后必须是 4 局、2 块。
-- **来源**：外部评审（2026-12-03，基线 `b04de44`）。
-
-### `#weights-silently-ignored` 不存在的权重文件被静默忽略
-
-- **现象**：`--weights-a nope.bin` 照常跑完 200 局并以 0 退出，报告里看不出权重从未加载。
-- **触发**：给不存在的权重路径，而评估不是 n-tuple（默认竞速评估根本用不到权重）。
-- **根因**：权重校验读的是 `config.weights_path`，此时它还没有从选项里赋值；而且只在
-  `eval == Ntuple` 时才检查文件是否存在，"给了权重却用别的评估"这条不一致没有报错。
-- **修复**：`52be292` 让 `check_weights` 直接接收选项里的文本，并拒绝"给了权重文件但评估
-  不是 n-tuple"。
-- **回归**：`match_cli` 的 `bad-weights` 用例。
-- **来源**：外部评审（2026-12-03，基线 `b04de44`）。
-
 ### `#cli-help-unreachable` `-h` 走不到、`--` 无法终止选项
 
 - **现象**：`-h` 被当作未知选项；`--` 之后仍继续解析选项，无法传以 `-` 开头的路径。
@@ -375,6 +346,25 @@
 - **修复**：`42db5fb` 把 `-h` 归一化成 `--help`，`--` 之后一律按位置参数。
 - **回归**：`parse_args_test` 的“`-h` 视为 `--help`”“`--` 之后一律按位置参数”。
 - **来源**：`CODE_REVIEW_GLM.md` T-1（2026-12-10）。
+
+### `#cli-dice-not-shown` 读档接续思考时不显示已掷骰点
+
+- **现象**：从“电脑思考中”的存档续局，终端只提示输入，没有显示电脑已掷出的点数。
+- **触发**：读档进入 `Player2Thinking` 且 `current_dice` 有值。
+- **根因**：骰点提示只在人类掷骰分支打印，读档路径绕过了该分支。
+- **修复**：`3cac8f8`在人类回合判断后补一次“你掷出了”提示，覆盖读档接续。
+- **回归**：`cli_session`、`cli_lifecycle` 的思考阶段输出断言。
+- **来源**：`CODE_REVIEW3.md` L-11（2026-12-01，基线 `8174715`）。
+
+### `#cli-plus-sign` CLI 参数解析接受前导加号
+
+- **现象**：`--seed +7`、`--games +20` 被接受，与文档只承诺十进制/`0x` 不一致；
+  带空白的 `+ 7` 又被当成参数错误。
+- **触发**：给整数参数加前导 `+`。
+- **根因**：`parse_int_array` 用 `std::istringstream` 逐 token 读取，接受 `+` 和部分空白。
+- **修复**：`3cac8f8`改用 `std::from_chars`，要求完整消费、拒绝前导 `+`、尾随字符与溢出。
+- **回归**：`parse_integer` 的加号/尾随字符用例，以及 `menu_input` 的菜单编号用例。
+- **来源**：`CODE_REVIEW3.md` L-13（2026-12-01，基线 `8174715`）。
 
 ## Botzone
 
@@ -462,95 +452,6 @@
 - **回归**：`ntuple_train_validation`。
 - **来源**：`CODE_REVIEW2.md` CR-02（2026-12-01，基线 `8174715`）。
 
-### `#rng-restore-discard` 读档用 discard 与掷骰分布不等价
-
-- **现象**：读档后的下一掷偶尔与存档时不同；概率极低，靠常规回归几乎抓不到。
-- **触发**：某次 `uniform_int_distribution` 发生拒绝采样，消耗两个引擎输出。
-- **根因**：`restore_rng_state` 用 `gen_.discard(roll_count_)` 跳过输出，而 `roll_dice`
-  每次可能消耗 1 或 2 个输出，二者不等价。
-- **修复**：`e264ad7`抽出 `Game::draw_dice()`，`restore_rng_state` 按 `rolls` 次重放
-  `draw_dice()`，不再用 `discard`。
-- **回归**：`game_seed` 的读档续局断言；拒绝采样本身无法稳定构造，代码层保证等价。
-- **来源**：`CODE_REVIEW3.md` L-01（2026-12-01，基线 `8174715`）。
-
-### `#enum-underlying-type` 枚举越界转换是未定义行为
-
-- **现象**：损坏存档的档位/阶段先 `static_cast` 成枚举再校验，形式上是 UB。
-- **触发**：把 `ai_level`/`phase`/`side` 写成超出枚举值域的整数。
-- **根因**：枚举没有固定底层类型，越界值转枚举不保证保留原值。
-- **修复**：`e264ad7`给 `Side`/`Phase`/`Level`/`SearchKind`/`EvalKind` 加
-  `: std::uint8_t`；先按整数范围校验，再转枚举。
-- **回归**：`save_level` 的损坏/溢出断言、`ai_level` 的越界断言。
-- **来源**：`CODE_REVIEW3.md` L-02（2026-12-01，基线 `8174715`）。
-
-### `#ci-format-tools` CI 格式检查漏掉 tools
-
-- **现象**：`tools/ntuple_train.cpp` 的格式问题不会被 CI 的 clang-format 检查发现。
-- **触发**：只修改 `tools/` 并提交。
-- **根因**：`.github/workflows/ci.yml` 的 `git ls-files` 只收集 `src tests benchmarks`。
-- **修复**：`e264ad7`把 `tools` 加进格式检查文件集。
-- **回归**：CI 格式检查本身；无 CTest。
-- **来源**：`CODE_REVIEW2.md` CR-03（2026-12-01，基线 `8174715`）。
-
-### `#ready-invariant-missing` 思考局面可以未就绪
-
-- **现象**：`GameState` 在非布阵阶段把 `player1_ready`/`player2_ready` 留为 `false` 仍能通过
-  `validate_state`；读档、Botzone 最小状态和测试夹具都可能构造这种局面。
-- **触发**：手工构造思考阶段状态，或在 Botzone `move` 帧里只填棋盘、当前方和骰点。
-- **根因**：校验只检查布阵阶段的就绪标志，没有要求非布阵阶段双方都已就绪。
-- **修复**：`3cac8f8`在 `validate_state` 增加“非 LayOut 阶段双方必须就绪”，并修正
-  `botzone_protocol` 与测试夹具。
-- **回归**：`state_validation`、`game_state_guard`、`botzone_protocol`、`save_level`。
-- **来源**：`CODE_REVIEW3.md` L-06（2026-12-01，基线 `8174715`）。
-
-### `#gui-layout-snapshot` 布阵阶段快照消耗唯一告警
-
-- **现象**：GUI 在布阵阶段刷新时触发一次预期内的快照拒绝，真正异常时不再显示告警。
-- **触发**：进入布阵界面、触发一次重绘，再制造需要提示的异常。
-- **根因**：`snapshot_scene()` 依赖底层忙状态拒绝，没有在入口显式判断 `LayOut`。
-- **修复**：`3cac8f8`在 `GameWidget::snapshot_scene()` 开头对 `LayOut` 直接返回。
-- **回归**：`gui_game_widget` 的布阵阶段快照断言。
-- **来源**：`CODE_REVIEW3.md` L-07（2026-12-01，基线 `8174715`）。
-
-### `#cli-dice-not-shown` 读档接续思考时不显示已掷骰点
-
-- **现象**：从“电脑思考中”的存档续局，终端只提示输入，没有显示电脑已掷出的点数。
-- **触发**：读档进入 `Player2Thinking` 且 `current_dice` 有值。
-- **根因**：骰点提示只在人类掷骰分支打印，读档路径绕过了该分支。
-- **修复**：`3cac8f8`在人类回合判断后补一次“你掷出了”提示，覆盖读档接续。
-- **回归**：`cli_session`、`cli_lifecycle` 的思考阶段输出断言。
-- **来源**：`CODE_REVIEW3.md` L-11（2026-12-01，基线 `8174715`）。
-
-### `#cli-plus-sign` CLI 参数解析接受前导加号
-
-- **现象**：`--seed +7`、`--games +20` 被接受，与文档只承诺十进制/`0x` 不一致；
-  带空白的 `+ 7` 又被当成参数错误。
-- **触发**：给整数参数加前导 `+`。
-- **根因**：`parse_int_array` 用 `std::istringstream` 逐 token 读取，接受 `+` 和部分空白。
-- **修复**：`3cac8f8`改用 `std::from_chars`，要求完整消费、拒绝前导 `+`、尾随字符与溢出。
-- **回归**：`parse_integer` 的加号/尾随字符用例，以及 `menu_input` 的菜单编号用例。
-- **来源**：`CODE_REVIEW3.md` L-13（2026-12-01，基线 `8174715`）。
-
-### `#prepare-new-game-rng` 新局沿用上一局已消耗的随机流
-
-- **现象**：同一个 `core::Game` 对象开始新局后，第一掷不是种子起点的骰序；
-  `rng_state()` 的 `rolls` 仍保留上一局计数，与实际引擎状态不一致。
-- **触发**：一局结束后调用 `prepare_new_game()` 再掷骰。
-- **根因**：`prepare_new_game` 重置了 `GameState`，但没有清零 `roll_count_`，也没有把
-  `gen_` 重新播种到 `seed_`。
-- **修复**：`3cac8f8`在状态重置后清零 `roll_count_` 并 `gen_.seed(seed_)`。
-- **回归**：`game_seed` 的“新局第一掷与同种子新局一致”。
-- **来源**：`CODE_REVIEW1.md` P3-5（2026-12-01，基线 `8174715`）。
-
-### `#benchmark-error-denominator` 异常局稀释基准胜率
-
-- **现象**：`einstein_benchmark` 的胜率和平均手数固定除以 40；出现异常局时指标被低估。
-- **触发**：对局循环因异常提前结束，`errors > 0`。
-- **根因**：统计分母写死 `kGameCount`，没有按实际完成局数计算。
-- **修复**：`3cac8f8`改用 `a_wins + b_wins + draws`，完成局数为 0 时输出 0。
-- **回归**：`ai_benchmark` 的 40 局输出（正常路径）；异常路径由 runner 的 errors 计数覆盖。
-- **来源**：`CODE_REVIEW1.md` P3-8（2026-12-01，基线 `8174715`）。
-
 ### `#baseline-contract-mismatch` 三个基线对空着法的处理不一致
 
 - **现象**：没有可选着法时，贪婪与随机抛异常，防守返回默认着法，调用方无法统一处理；
@@ -567,7 +468,7 @@
 - **现象**：图搜索把边界胜率存成 `float`，与竞速表的 `double` 口径不一致，边界值被舍入。
 - **根因**：结构体字段类型选宽了又选窄，没有统一到评估器的数值类型。
 - **修复**：`d0d3c3d` 边界数组改 `std::array<double, 7>`，去掉两处 `static_cast<float>`。
-- **回归**：`ai_search_test` 的图搜索档位用例（`max_nodes` 2000 下的胜率与着法）。
+- **回归**：`ai_search_test` 检查立即获胜、合法性和固定种子复现，未直接断言边界胜率的精度。
 - **来源**：内部分析（2026-12-10，图搜索审查）。
 
 ### `#graph-dfs-starved` 图搜索的待展开集合是后进先出
@@ -575,9 +476,8 @@
 - **现象**：深链局面下，节点预算被最深处的一条链吃光，宽度方向的兄弟节点根本没展开，
   返回的着法质量随预算抖动。
 - **根因**：待展开集合用 `std::vector` 的 `back()`/`pop_back()`，语义是栈而不是队列。
-- **修复**：`49a37ae` 改用 `std::queue<int>`（`push`/`front`/`pop`），先进先出。
-- **回归**：`ai_search_test` 的图搜索档位用例；`COMMENTING.md` 第 18 条把“队列用
-  `std::queue`”写成了强制规则。
+- **修复**：`d0d3c3d` 用 `std::deque` 按先进先出展开，`49a37ae` 改用 `std::queue` 表达同一约束。
+- **回归**：`ai_search_test` 覆盖图搜索走子，未直接检查展开顺序。
 - **来源**：`CODE_REVIEW_GPT.md`（2026-12-10）。
 
 ### `#mcts-uniform-expansion` MCTS 展开时忽略先验
@@ -600,13 +500,54 @@
 - **回归**：`ai_level_test` 的 6 条非法组合断言。
 - **来源**：`CODE_REVIEW_GLM.md` L-4、`CODE_REVIEW_KIMI.md` P2-02（2026-12-10）。
 
-### `#ntuple-duplicate-cell` n-tuple 有一组与另一组重复、(4,0) 从未被覆盖
+### `#ntuple-duplicate-cell` n-tuple 布局遗漏了 (4,0)
 
-- **现象**：第 6 组 tuple 与第 1 组完全重复，`(4,0)` 这一格从未进入任何特征，评估器对这些
-  局面系统性失明。
+- **现象**：第 6 组和第 1 组都用了 `(4,4)`，没有任何一组使用 `(4,0)`。两组其余格子不同。
 - **根因**：手工誊写 tuple 布局时复制粘贴，没有做覆盖检查。
-- **修复**：`d0d3c3d` 把第 6 组末格改为 `(4,0)`，版本号升到 3，重训 `data/ntuple_einstein_v3.bin`
+- **修复**：`d0d3c3d` 把第 6 组首格改为 `(4,0)`，版本号升到 3，重训 `data/ntuple_einstein_v3.bin`
   （5000 局、150688 样本、验证准确率 58.7%）。
-- **回归**：`ai_search_test` 的 n-tuple 评估器用例；权重文件随提交入库。
+- **回归**：`ai_search_test` 覆盖权重读写与评估，未直接检查所有棋格的覆盖情况。权重文件随提交入库。
 - **来源**：`CODE_REVIEW_GPT.md`（2026-12-10）。
 
+## 工具与构建
+
+### `#pair-block-shard-key` 分片组号重复把配对块并成一块
+
+- **现象**：`--report` 合并多个分片的 CSV 后，`配对块:` 一行的块数远少于实际块数——10 个
+  200 局分片合并出 100 块而不是 1000 块，块级 bootstrap 的独立单元由此失真。
+- **触发**：分片跑（每片用自己的 `--seed`，组号都从 0 开始）后用 `--report` 合并。
+- **根因**：汇总按 `row.group` 分块，组号只在分片内唯一；不同分片的同号组被当成同一块，
+  组内的两局也不再是同一对局的两面。
+- **修复**：`b3b3a43` 把块键取为 `(ai_seed, group)`，并在 `Summary::blocks` 与
+  `docs/MATCH.md` 写明分片种子约定。
+- **回归**：`match_cli` 的 `shards` 用例：两个分片各 2 局，合并后必须是 4 局、2 块。
+- **来源**：外部评审（2026-12-03，基线 `b04de44`）。
+
+### `#weights-silently-ignored` 不存在的权重文件被静默忽略
+
+- **现象**：`--weights-a nope.bin` 照常跑完 200 局并以 0 退出，报告里看不出权重从未加载。
+- **触发**：给不存在的权重路径，而评估不是 n-tuple（默认竞速评估根本用不到权重）。
+- **根因**：权重校验读的是 `config.weights_path`，此时它还没有从选项里赋值；而且只在
+  `eval == Ntuple` 时才检查文件是否存在，"给了权重却用别的评估"这条不一致没有报错。
+- **修复**：`52be292` 让 `check_weights` 直接接收选项里的文本，并拒绝"给了权重文件但评估
+  不是 n-tuple"。
+- **回归**：`match_cli` 的 `bad-weights` 用例。
+- **来源**：外部评审（2026-12-03，基线 `b04de44`）。
+
+### `#ci-format-tools` CI 格式检查漏掉 tools
+
+- **现象**：`tools/ntuple_train.cpp` 的格式问题不会被 CI 的 clang-format 检查发现。
+- **触发**：只修改 `tools/` 并提交。
+- **根因**：`.github/workflows/ci.yml` 的 `git ls-files` 只收集 `src tests benchmarks`。
+- **修复**：`e264ad7`把 `tools` 加进格式检查文件集。
+- **回归**：CI 格式检查本身；无 CTest。
+- **来源**：`CODE_REVIEW2.md` CR-03（2026-12-01，基线 `8174715`）。
+
+### `#benchmark-error-denominator` 异常局稀释基准胜率
+
+- **现象**：`einstein_benchmark` 的胜率和平均手数固定除以 40；出现异常局时指标被低估。
+- **触发**：对局循环因异常提前结束，`errors > 0`。
+- **根因**：统计分母写死 `kGameCount`，没有按实际完成局数计算。
+- **修复**：`3cac8f8`改用 `a_wins + b_wins + draws`，完成局数为 0 时输出 0。
+- **回归**：`ai_benchmark` 的 40 局输出（正常路径）；异常路径由 runner 的 errors 计数覆盖。
+- **来源**：`CODE_REVIEW1.md` P3-8（2026-12-01，基线 `8174715`）。
