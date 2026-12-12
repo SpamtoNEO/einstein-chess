@@ -22,6 +22,7 @@
 #include "core/game_state.h"
 #include "core/types.h"
 #include "gui_fixture.h"
+#include "test_directory.h"
 #include "test_support.h"
 #include "views/game_widget.h"
 
@@ -73,10 +74,10 @@ core::GameState winning_state() {
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    const test_support::TestDirectory sandbox;
 
     gui::GameWidget widget;
     widget.resize(900, 600);
-    widget.set_scene_db_path("");
     widget.set_action_delays(1, 5000, 5000);
     widget.show();
     widget.load_game_state(human_turn_state(), ai::Level::Random, core::RngState{});

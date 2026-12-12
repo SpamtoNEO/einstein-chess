@@ -55,9 +55,7 @@ int main(int argc, char** argv) {
 
     {
         // 合法布阵局面没有骰子：状态栏仍要刷新完成，并把空点数显示成 ?。
-        // 布阵局面保存端会拒绝，关掉快照，避免在测试目录里留下告警。
         gui::GameWidget widget;
-        widget.set_scene_db_path("");
         widget.set_action_delays(1, 1, 1);
         widget.resize(900, 700);
         widget.show();
@@ -81,7 +79,6 @@ int main(int argc, char** argv) {
         // 在 AI 思考阶段直接触发掷骰槽，模拟阶段错乱；失败后按钮必须随人类回合恢复。
         // AI 的落子延时给到 3 秒，让「掷骰失败不落子」的断言有足够余量，不受机器卡顿影响。
         gui::GameWidget widget;
-        widget.set_scene_db_path("");
         widget.set_action_delays(1, 3000, 1);
         widget.resize(900, 700);
         widget.show();
@@ -124,23 +121,35 @@ int main(int argc, char** argv) {
     }
 
     {
-        // 现场快照：开局后必须自动写出一份可读的存档，供开发者用 CLI 续跑复现。
-        constexpr const char* kSceneDb = "test_gui_status_scene.db";
-
+        // 开局写入可读的现场，掷骰后覆盖同一槽位，供 CLI 续局。
         gui::GameWidget widget;
         widget.set_action_delays(1, 1, 1);
-        widget.set_scene_db_path(kSceneDb);
         widget.resize(900, 700);
         widget.show();
         app.processEvents();
 
         widget.start_new_game(core::Side::Red, {1, 2, 3, 4, 5, 6}, ai::Level::Search);
 
-        storage::SaveManager manager(kSceneDb);
+        storage::SaveManager manager(storage::kDefaultSceneDbPath);
         const auto saved = manager.load_game(std::string(storage::kSceneSlot));
         expect(saved && saved->state.phase == core::Phase::ThrowingDice &&
                    saved->ai_level == ai::Level::Search && saved->rng.rolls == 0,
                "开局现场快照记录待掷骰阶段、AI 档位和零次掷骰");
+
+        auto* roll = find_button(widget, QStringLiteral("掷骰子"));
+        expect(roll && roll->isEnabled(), "开局可以掷骰");
+        if (roll) {
+            roll->click();
+            expect(test_support::wait_until(
+                       [&] { return has_label(widget, QStringLiteral("你掷出了")); }, 3000,
+                       "开局首次掷骰完成"),
+                   "开局首次掷骰成功");
+            const auto updated = manager.load_game(std::string(storage::kSceneSlot));
+            expect(saved && updated && updated->rng.seed == saved->rng.seed &&
+                       updated->rng.rolls == 1 && updated->state.current_dice.has_value() &&
+                       updated->state.phase == core::Phase::Player1Thinking,
+                   "同一快照槽位更新为原种子的第一次掷骰和待走子局面");
+        }
     }
 
     return test_support::finish();

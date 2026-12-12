@@ -11,7 +11,6 @@
 #include <QWidget>
 #include <array>
 #include <optional>
-#include <string>
 #include <vector>
 
 #include "ai/ai.h"
@@ -52,10 +51,6 @@ public:
     /// @param think_ms AI 掷骰后到落子的延迟（默认 800）
     /// @note 只给回归测试压缩等待时间；产品代码不调用，因此默认体验不变。
     void set_action_delays(int roll_ms, int after_move_ms, int think_ms);
-    /// @brief 测试专用：改现场快照的数据库路径；空串表示关闭快照。
-    /// @param path 快照数据库的相对或绝对路径
-    /// @note 产品代码不调用，默认路径见 storage::kDefaultSceneDbPath。
-    void set_scene_db_path(const std::string& path);
 
 signals:
 
@@ -152,7 +147,6 @@ private:
     int after_move_delay_ms_{500};  ///< 人类走子后到 AI 开始回合的等待
     int think_delay_ms_{800};       ///< AI 掷骰后到落子的等待
 
-    std::string scene_db_path_{std::string(storage::kDefaultSceneDbPath)};  ///< 现场快照数据库路径
     std::optional<storage::SaveManager>
         scene_save_;            ///< 首次写快照时才打开，避免启动即依赖可写目录
     bool scene_warned_{false};  ///< 快照写入失败只告警一次

@@ -217,24 +217,14 @@ void GameWidget::set_action_delays(int roll_ms, int after_move_ms, int think_ms)
     think_delay_ms_ = think_ms;
 }
 
-void GameWidget::set_scene_db_path(const std::string& path) {
-    scene_db_path_ = path;
-    // 路径变了，之前打开的连接与目标文件对不上，必须丢弃。
-    scene_save_.reset();
-    scene_warned_ = false;
-}
-
 void GameWidget::snapshot_scene() noexcept {
-    if (scene_db_path_.empty()) {
-        return;
-    }
     // 布阵阶段没有可恢复的对局快照；显式跳过，避免把“预期拒绝”用掉唯一一次告警。
     if (game_.get_state().phase == core::Phase::LayOut) {
         return;
     }
     try {
         if (!scene_save_) {
-            scene_save_.emplace(scene_db_path_);
+            scene_save_.emplace(storage::kDefaultSceneDbPath);
         }
         scene_save_->save_game(std::string(storage::kSceneSlot), game_.get_state(), ai_level_,
                                game_.rng_state());
