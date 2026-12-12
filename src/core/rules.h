@@ -38,7 +38,8 @@ inline constexpr int kMaxLegalMoves = kDirectionsPerPiece * kMaxSelectablePieces
 /// @note 不标 `noexcept`：`is_alive` 是调用方给的任意可调用对象，抛异常时应当继续上抛，
 ///       在这里声明 `noexcept` 会直接 terminate。
 template <typename IsAlive>
-[[nodiscard]] std::array<int, kMaxSelectablePieces> selectable_ids_for(int dice, IsAlive&& is_alive) {
+[[nodiscard]] std::array<int, kMaxSelectablePieces> selectable_ids_for(int dice,
+                                                                       IsAlive&& is_alive) {
     std::array<int, kMaxSelectablePieces> result{-1, -1};
     if (dice < 1 || dice > kDiceFaceCount) {
         return result;

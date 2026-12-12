@@ -86,7 +86,8 @@ void ToastWidget::show_message(const QString& msg, int duration) {
         const int max_width = parentWidget()->width() * kMaxWidthRatioNum / kMaxWidthRatioDen;
         label_->setMaximumWidth(max_width - 2 * kShadowMargin);
         label_->setToolTip(QString());
-        if (label_->fontMetrics().horizontalAdvance(msg) <= label_->maximumWidth() - kHorizontalPadding) {
+        if (label_->fontMetrics().horizontalAdvance(msg) <=
+            label_->maximumWidth() - kHorizontalPadding) {
             return msg;
         }
         // 截断后把完整文本挂到悬停提示上，长消息不至于丢信息。
