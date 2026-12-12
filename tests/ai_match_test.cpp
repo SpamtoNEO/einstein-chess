@@ -28,8 +28,6 @@ benchmark::MatchConfig make_config() {
     config.layouts_a = {benchmark::Layout{1, 2, 3, 4, 5, 6}, benchmark::Layout{6, 5, 4, 3, 2, 1}};
     config.layouts_b = {benchmark::Layout{1, 2, 3, 4, 5, 6}, benchmark::Layout{6, 5, 4, 3, 2, 1}};
     config.max_plies = 160;
-    config.paired = true;
-    config.seed_policy = benchmark::SeedPolicy::PerGame;
     return config;
 }
 
@@ -100,16 +98,7 @@ int main() {
                bound_result.games[2].layout_a_index == std::size_t{1},
            "A 方布阵按组独立轮换");
 
-    // 5. Once 只播种一次，逐局记录都指向同一个基准种子。
-    benchmark::MatchConfig once = make_config();
-    once.seed_policy = benchmark::SeedPolicy::Once;
-    const benchmark::MatchResult once_result = benchmark::run_match(once);
-    expect(once_result.errors == 0, "整批播种不产生异常");
-    for (const benchmark::GameRecord& game : once_result.games) {
-        expect(game.ai_seed == once.ai_seed, "整批播种的逐局记录使用基准种子");
-    }
-
-    // 6. 非法配置在开赛前拒绝，而不是跑出半批结果。
+    // 5. 非法配置在开赛前拒绝，而不是跑出半批结果。
     benchmark::MatchConfig bad = config;
     bad.games = 3;
     expect_invalid(bad, "配对模式拒绝奇数局数");
@@ -142,7 +131,7 @@ int main() {
     bad.a = ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Ntuple, {}, {}, {}};
     expect_invalid(bad, "拒绝随机档配 n-tuple 评估");
 
-    // 7. 起始局面：文本往返、非法行拒绝、从指定局面开局。
+    // 6. 起始局面：文本往返、非法行拒绝、从指定局面开局。
     std::string start_error;
     core::GameState parsed;
     expect(benchmark::parse_start("red;;;;;;;;4", parsed, start_error) == false,

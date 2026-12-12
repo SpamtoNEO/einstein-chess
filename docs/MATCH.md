@@ -6,7 +6,7 @@
 
 | 工具                  | 回答的问题                                 | 是否注册 CTest |
 | --------------------- | ------------------------------------------ | -------------- |
-| `einstein_benchmark`  | 每手搜索耗时与对随机基线的粗检查           | 否             |
+| `einstein_benchmark`  | 四种固定局面的每手搜索耗时           | 否             |
 | `einstein_match`      | 两个 AI 组合在配对协议下的相对胜率与延迟   | 否（本体）     |
 | `tests/match_cli_test.cmake` | 匹配工具本身的参数、布阵来源与 CSV 契约 | 是             |
 | 其余 `tests/`         | 规则、复现、存档与接口契约                 | 是             |
@@ -75,7 +75,7 @@ Windows 下可执行文件带 `.exe` 后缀。`--help` 列出全部参数与默�
 | `exploration`       | `mcts`          | 0~10        | UCB 探索系数                           |
 | `max_nodes`         | `graph`         | 1~2000000   | 有界图搜索的节点预算；代码里夹在 1~2,000,000 |
 
-新增搜索参数只需在 `benchmarks/ai_match.cpp` 的 `kParamSpecs` 表里加一行，参数校验与帮助文案自动生效。
+新增搜索参数只需在 `benchmarks/match_options.cpp` 的 `kParamSpecs` 表里加一行，参数校验与帮助文案自动生效。
 
 ## 比赛协议
 

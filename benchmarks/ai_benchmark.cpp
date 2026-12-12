@@ -1,11 +1,5 @@
 /// @file benchmarks/ai_benchmark.cpp
-/// @brief AI 单步延迟与对随机基线胜率的基准程序。
-///
-/// 输出两组数据：开局、降级选子、中局、残局四个局面的搜索延迟（中位数与 p95），
-/// 以及期望搜索版对随机版 40 局的胜负。所有局面在计时前经 core::require_valid_state
-/// 校验，计时结果只在同一台机器上横向比较。
-///
-/// 本目标不注册为 CTest 用例：正常构建会编译，CI 不运行，避免把机器噪声当成功能回归。
+/// @brief 测量四种固定局面的单步搜索延迟。对局胜率由 einstein_match 测量。
 
 #include <algorithm>
 #include <array>
@@ -26,22 +20,15 @@
 #include "core/game_state.h"
 #include "core/types.h"
 #include "core/validation.h"
-#include "match_runner.h"
 #include "parse/args.h"
 #include "parse/integer.h"
 
 namespace {
 
-/// 单步延迟与对随机基线使用的默认搜索深度；刻意不跟随默认档（默认 5）。
+/// 单步延迟使用的默认搜索深度；刻意不跟随默认档（默认 5）。
 constexpr int kSearchDepth = 4;
 /// 每种局面的默认重复次数；p95 在 20 个样本里只等于次大值，加大重复次数才能看清尾巴。
 constexpr int kLatencyRepeats = 20;
-/// 自对弈总局数；红蓝各一半，降低先手偏差。
-constexpr int kGameCount = 40;
-/// 单局上限，防止异常局面无限循环；达到上限记为和棋。
-constexpr int kMaxPlies = 160;
-/// 固定随机种子，保证同一次构建下可复现。
-constexpr unsigned int kRandomSeed = 0x5EED2026u;
 
 /// 延迟重复次数的下限：少于这个数 p95 与 max 几乎等价，没有参考价值。
 constexpr int kMinRepeats = 5;
@@ -141,7 +128,6 @@ struct Options {
     long long node_budget = 0;      ///< 节点预算；0 表示不限
     long long time_budget_ms = 0;   ///< 墙钟预算（毫秒）；0 表示不设时限
     int repeats = kLatencyRepeats;  ///< 每个局面的重复次数
-    bool no_self_play = false;      ///< 只测延迟，跳过 40 局自对弈
     bool help = false;              ///< 显示帮助
 };
 
@@ -167,14 +153,13 @@ void print_usage(std::ostream& out) {
         << "  --time-budget <毫秒>  一次决策的墙钟预算，0 表示不设时限（默认 0）\n"
         << "  --repeats <整数>      每个局面的重复次数，至少 " << kMinRepeats << "（默认 "
         << kLatencyRepeats << "）\n"
-        << "  --no-self-play        只测单步延迟，跳过 40 局自对弈\n"
         << "  --help                显示本说明\n"
         << "\n"
-        << "输出四个局面的单步延迟与一拍自对弈；时间只在同一台机器、同样并行度下可比。\n";
+        << "输出四个局面的单步延迟；时间只在同一台机器、同样并行度下可比。\n";
 }
 
 /// 本工具接受的选项清单；`parse::Args` 用它判定未知选项并拼用法提示。
-constexpr std::array<parse::OptionSpec, 8> kOptionSpecs{{
+constexpr std::array<parse::OptionSpec, 7> kOptionSpecs{{
     {"--help", false, ""},
     {"-h", false, ""},
     {"--depth", true, "<n>"},
@@ -182,7 +167,6 @@ constexpr std::array<parse::OptionSpec, 8> kOptionSpecs{{
     {"--min-depth", true, "<n>"},
     {"--node-budget", true, "<n>"},
     {"--time-budget", true, "<ms>"},
-    {"--no-self-play", false, ""},
 }};
 
 /// 解析命令行；失败时把原因写入 error 并返回空。
@@ -263,10 +247,6 @@ constexpr std::array<parse::OptionSpec, 8> kOptionSpecs{{
             options.time_budget_ms = budget;
             continue;
         }
-        if (name == "--no-self-play") {
-            options.no_self_play = true;
-            continue;
-        }
         error = "未知参数: " + std::string(name) + "（可用: " + args.usage() + "）";
         return std::nullopt;
     }
@@ -313,23 +293,6 @@ LatencyStats measure_latency(const core::GameState& state, std::string_view name
     return stats;
 }
 
-/// 期望搜索档与随机档的配对赛；红蓝各一半，骰子序列固定，AI 随机流从批次开始连续推进。
-benchmark::MatchResult run_self_play(int depth) {
-    benchmark::MatchConfig config;
-    config.a = ai::PlayerConfig{ai::SearchKind::Expectiminimax, ai::EvalKind::Race, {}, {}, {}};
-    config.a.expectiminimax.max_depth = depth;
-    config.b = ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Race, {}, {}, {}};
-    config.games = kGameCount;
-    config.ai_seed = kRandomSeed;
-    config.dice_seed = 0xD1CE0000u;
-    config.layouts_a = {benchmark::Layout{1, 2, 3, 4, 5, 6}};
-    config.layouts_b = {benchmark::Layout{1, 2, 3, 4, 5, 6}};
-    config.max_plies = kMaxPlies;
-    config.paired = false;
-    config.seed_policy = benchmark::SeedPolicy::Once;
-    return benchmark::run_match(config);
-}
-
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -371,25 +334,7 @@ int main(int argc, char** argv) {
         measure_latency(midgame, "midgame", config, parsed->repeats);
         measure_latency(endgame, "endgame", config, parsed->repeats);
 
-        if (parsed->no_self_play) {
-            return 0;
-        }
-
-        std::cout << "\n自我对弈: 期望搜索对随机, games=" << kGameCount
-                  << ", max_plies=" << kMaxPlies << "\n";
-        const benchmark::MatchResult stats = run_self_play(parsed->depth);
-        const int finished = stats.a_wins + stats.b_wins + stats.draws;
-        const double win_rate = finished == 0 ? 0.0
-                                              : 100.0 * static_cast<double>(stats.a_wins) /
-                                                    static_cast<double>(finished);
-        const double average_plies =
-            finished == 0 ? 0.0
-                          : static_cast<double>(stats.total_plies) / static_cast<double>(finished);
-        std::cout << std::fixed << std::setprecision(2) << "search_wins=" << stats.a_wins
-                  << " random_wins=" << stats.b_wins << " draws=" << stats.draws
-                  << " errors=" << stats.errors << " win_rate=" << win_rate
-                  << "% avg_plies=" << average_plies << " total_ms=" << stats.elapsed_ms << "\n";
-        return stats.errors == 0 ? 0 : 1;
+        return 0;
     } catch (const std::exception& exception) {
         std::cerr << "基准测试失败: " << exception.what() << "\n";
         return 1;

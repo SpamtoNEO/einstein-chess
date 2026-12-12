@@ -22,7 +22,6 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -62,16 +61,10 @@ inline constexpr std::array<Layout, 8> kDefaultLayouts{{
     {6, 3, 5, 2, 4, 1},
 }};
 
-/// @brief AI 随机源的播种粒度。
-enum class SeedPolicy {
-    Once,     ///< 整批只播种一次，随机流从批次开始连续推进。
-    PerGame,  ///< 每局用本组种子重新播种，同组两局从同一随机状态开始。
-};
-
 /// @brief 一局对局的结果与复现信息。
 struct GameRecord {
     int index = 0;                ///< 批次内局号，从 0 开始
-    int group = 0;                ///< 配对组号；未配对时等于局号
+    int group = 0;                ///< 配对组号，同组两局交换红蓝
     std::uint32_t ai_seed = 0;    ///< 本局生效的 AI 随机种子
     std::uint32_t dice_seed = 0;  ///< 本局骰子随机源的种子
     /// 布阵在各自集合中的下标；从指定局面开局（starts 非空）时没有布阵来源，两者为空。
@@ -88,19 +81,17 @@ struct GameRecord {
 
 /// @brief 一批对局的配置；默认值与 einstein_match 命令行保持一致。
 struct MatchConfig {
-    ai::PlayerConfig a;                      ///< A 方搜索 + 评估组合
-    ai::PlayerConfig b;                      ///< B 方搜索 + 评估组合
-    int games = kDefaultGames;               ///< 总局数；paired 为 true 时必须是偶数
-    std::uint32_t ai_seed = kDefaultSeed;    ///< AI 随机源的基准种子
-    std::uint32_t dice_seed = kDefaultSeed;  ///< 骰子随机源的基准种子
+    ai::PlayerConfig a;                                                 ///< A 方搜索 + 评估组合
+    ai::PlayerConfig b;                                                 ///< B 方搜索 + 评估组合
+    int games = kDefaultGames;                                          ///< 总局数，必须是偶数
+    std::uint32_t ai_seed = kDefaultSeed;                               ///< AI 随机源的基准种子
+    std::uint32_t dice_seed = kDefaultSeed;                             ///< 骰子随机源的基准种子
     Layouts layouts_a{kDefaultLayouts.begin(), kDefaultLayouts.end()};  ///< A 方布阵
     Layouts layouts_b{kDefaultLayouts.begin(), kDefaultLayouts.end()};  ///< B 方布阵
     /// 非空时从这些局面直接开局：第 group 组用 `starts[group % starts.size()]`，
     /// 此时布阵来源不生效（局面里已有棋盘）。每局仍然按 group 播种。
     std::vector<core::GameState> starts;
-    int max_plies = kDefaultMaxPlies;              ///< 单局手数上限；达到上限记为和棋
-    bool paired = true;                            ///< true 时同组两局共用种子与布阵并交换红蓝
-    SeedPolicy seed_policy = SeedPolicy::PerGame;  ///< AI 随机源播种粒度
+    int max_plies = kDefaultMaxPlies;  ///< 单局手数上限；达到上限记为和棋
 };
 
 /// @brief 一批对局的汇总；games 保留逐局记录供调用方导出。
@@ -109,7 +100,6 @@ struct MatchResult {
     int b_wins = 0;                 ///< B 方胜局
     int draws = 0;                  ///< 和棋（含达到手数上限）
     int errors = 0;                 ///< 异常中断局数
-    int total_plies = 0;            ///< 全部对局的走子手数之和
     double elapsed_ms = 0.0;        ///< 批次墙钟耗时，单位毫秒
     std::vector<GameRecord> games;  ///< 逐局记录，顺序与比赛顺序一致
 };
@@ -126,19 +116,6 @@ struct MatchResult {
     return true;
 }
 
-/// @brief 阵营的稳定英文标记，供 CSV 与日志使用。
-[[nodiscard]] inline std::string_view side_token(core::Side side) noexcept {
-    switch (side) {
-        case core::Side::Red:
-            return "red";
-        case core::Side::Blue:
-            return "blue";
-        case core::Side::None:
-            return "none";
-    }
-    return "none";
-}
-
 /// @brief 某一方在本组使用的布阵。
 /// @param layouts 该方的布阵集合；调用方保证非空
 /// @param group 配对组号
@@ -153,7 +130,7 @@ struct MatchResult {
 /// @param config 批次配置
 /// @return 汇总与逐局记录
 /// @throws std::invalid_argument 局数或手数上限非正、搜索/评估组合非法、布阵为空或不是排列，
-///         以及 paired 为 true 时局数为奇数
+///         以及局数为奇数
 /// @note 调用方负责打印与统计推断；本函数不写文件、不读存档。
 [[nodiscard]] inline MatchResult run_match(const MatchConfig& config) {
     if (config.games <= 0) {
@@ -180,7 +157,7 @@ struct MatchResult {
             }
         }
     }
-    if (config.paired && config.games % 2 != 0) {
+    if (config.games % 2 != 0) {
         throw std::invalid_argument("配对模式要求对局数为偶数");
     }
     if (config.starts.empty()) {
@@ -196,20 +173,13 @@ struct MatchResult {
     MatchResult result;
     result.games.reserve(static_cast<std::size_t>(config.games));
 
-    // Once 用于复现“整批一条随机流”的基准口径；PerGame 让每一局都从同一种子重新开始。
-    if (config.seed_policy == SeedPolicy::Once) {
-        ai::set_random_seed(config.ai_seed);
-    }
-
     const auto start = std::chrono::steady_clock::now();
     for (int index = 0; index < config.games; ++index) {
-        const int group = config.paired ? index / 2 : index;
+        const int group = index / 2;
         const std::uint32_t group_seed = static_cast<std::uint32_t>(group);
         const std::uint32_t ai_seed = config.ai_seed + group_seed;
         const std::uint32_t dice_seed = config.dice_seed + group_seed;
-        if (config.seed_policy == SeedPolicy::PerGame) {
-            ai::set_random_seed(ai_seed);
-        }
+        ai::set_random_seed(ai_seed);
 
         const core::Side a_side = (index % 2 == 0) ? core::Side::Red : core::Side::Blue;
         const core::Side b_side = (a_side == core::Side::Red) ? core::Side::Blue : core::Side::Red;
@@ -300,7 +270,7 @@ struct MatchResult {
         GameRecord record;
         record.index = index;
         record.group = group;
-        record.ai_seed = (config.seed_policy == SeedPolicy::Once) ? config.ai_seed : ai_seed;
+        record.ai_seed = ai_seed;
         record.dice_seed = dice_seed;
         record.layout_a_index = layout_a_index;
         record.layout_b_index = layout_b_index;
@@ -312,7 +282,6 @@ struct MatchResult {
         record.error = std::move(error);
         record.move_ms = std::move(move_ms);
 
-        result.total_plies += plies;
         if (aborted) {
             ++result.errors;
         } else if (final_state.phase == core::Phase::GameOver && final_state.winner == a_side) {

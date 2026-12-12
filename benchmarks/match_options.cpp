@@ -690,8 +690,6 @@ bool configure_match(const Options& options, MatchConfig& config, std::string& e
     config.ai_seed = options.seed;
     config.dice_seed = options.seed;
     config.max_plies = options.max_plies;
-    config.paired = true;
-    config.seed_policy = benchmark::SeedPolicy::PerGame;
     if (!options.start_from.empty()) {
         return load_starts(options.start_from, config.starts, error);
     }
