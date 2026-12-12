@@ -192,10 +192,8 @@ void apply_legal_move(Board& board, const RulesView& view, const Move& move) {
 }  // namespace detail
 
 Side check_winner(const Board& board) {
-    // 先判"全灭"：允许吃己方的子，因此一方可能主动把自己吃光而判负。
-    // 双方同时为 0 只可能来自手工构造的局面（走一步必有一枚棋子落格），
-    // 这种局面没有胜者，返回 None 比按对称顺序判蓝方胜更说得通。
-    // 一次扫盘拿到双方子数；判胜负是每条着法都要走的热路径，分开数会扫两遍。
+    // 吃己方棋子后，移动的棋子仍在棋盘上。正常对局中只有对手能吃掉最后一枚。
+    // 一次扫盘统计双方子数，手工构造的空盘按无胜者处理。
     const auto [red_count, blue_count] = board.count_both_pieces();
     if (red_count == 0 && blue_count == 0) {
         return Side::None;

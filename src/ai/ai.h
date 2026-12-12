@@ -170,7 +170,7 @@ void set_random_seed(unsigned int seed);
 
 /// @brief 为当前回合方选择一步走法。
 /// @param state 当前对局状态，只读
-/// @param level AI 档位，默认 `kDefaultLevel`（当前为 `Search`）
+/// @param level AI 档位，默认 `kDefaultLevel`
 /// @return 一步合法走法；具体策略由 level 决定
 /// @throws std::invalid_argument phase 不是 `Player1Thinking` / `Player2Thinking`，
 ///         或 level 不是已定义的档位

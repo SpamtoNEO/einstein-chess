@@ -36,7 +36,7 @@ constexpr std::string_view kSceneSlot = "scene";
 /// GUI 自动现场快照的默认数据库文件名，与用户存档分开存放。
 constexpr std::string_view kDefaultSceneDbPath = "einstein_scene.db";
 
-/// 存档管理器。构造时打开数据库并确保表结构存在。
+/// 存档管理器。构造时打开数据库并按需建表，首次读写时再校验结构。
 class SaveManager {
 public:
     /// @param db_path 数据库文件路径，不存在时自动创建；构造期间复制，不要求调用方长期持有
@@ -48,7 +48,7 @@ public:
     /// @param state 要保存的局面
     /// @param level 当局使用的 AI 档位，读档时原样恢复
     /// @param rng 当局的骰子随机流，读档时原样恢复
-    /// @throws std::invalid_argument AI 档位非法、局面处于布阵阶段、局面不自洽，
+    /// @throws std::invalid_argument 存档名非法、AI 档位非法、处于布阵阶段、局面不自洽，
     ///         或 rng.rolls 超出 core::kMaxRollCount
     /// @throws std::runtime_error 数据库写入失败
     void save_game(const std::string& slot_name, const core::GameState& state, ai::Level level,

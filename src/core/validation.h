@@ -18,7 +18,7 @@ struct StateIssue {
 
 /// @brief 校验 GameState 的字段值域与阶段状态机是否自洽。
 ///
-/// 判断的是“这个状态是否可能来自一局正常对局”，不修改 state，也不判断走法合法性。
+/// 只检查当前快照，不回推整盘棋的走法，也不修改 state。
 /// 主要约束：
 /// - player1_side 必须是红/蓝；winner 只在 GameOver 阶段可为红/蓝；
 /// - LayOut 没有 current_side，且不能双方都已就绪；

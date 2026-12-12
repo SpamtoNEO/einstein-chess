@@ -31,7 +31,7 @@ public:
 
     /// @brief 显示一条提示，并重新开始倒计时。
     /// @param msg 提示文本，会原样显示（不自动换行，宽度由文本自然撑开）
-    /// @param duration 完全显示的停留毫秒数，默认 2500；淡入 180 ms、淡出 200 ms，不计入其中
+    /// @param duration 从显示到开始淡出的毫秒数，包含淡入时间
     /// @note 重复调用会停掉进行中的动画与计时，从当前透明度重新淡入，不会出现两条提示叠加。
     void show_message(const QString& msg, int duration = 2500);
 

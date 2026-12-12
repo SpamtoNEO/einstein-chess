@@ -25,7 +25,7 @@
 
 namespace {
 
-/// 单步延迟使用的默认搜索深度；刻意不跟随默认档（默认 5）。
+/// 单步基准独立指定深度，避免界面档位调整改变测量条件。
 constexpr int kSearchDepth = 4;
 /// 每种局面的默认重复次数；p95 在 20 个样本里只等于次大值，加大重复次数才能看清尾巴。
 constexpr int kLatencyRepeats = 20;
@@ -121,7 +121,6 @@ double percentile(const std::vector<double>& sorted, double fraction) {
     return sorted[index];
 }
 
-/// 命令行选项；默认值就是基准口径（depth 4、20 次重复），不改动默认行为。
 struct Options {
     int depth = kSearchDepth;       ///< 搜索深度（固定深度模式下为唯一深度）
     int min_depth = 1;              ///< 迭代加深的起始深度

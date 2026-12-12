@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
         // 载入的存档停在 Player2Thinking：handle_ai_turn 必须接着把这一手走完，
         // 而不是只处理 ThrowingDice 后把界面留在“正在思考”。
         gui::GameWidget widget;
-        widget.set_action_delays(1, 1, 1);  // 毫秒级推进，不必等真实的 500/800ms
+        widget.set_action_delays(1, 1, 1);
         widget.resize(900, 700);
         widget.show();
         app.processEvents();

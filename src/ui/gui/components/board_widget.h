@@ -54,9 +54,9 @@ protected:
 
 private:
     core::GameState current_state_;          ///< 最近一次 update_state 的整份快照，未刷新前是空盘
-    std::optional<core::Pos> selected_pos_;  ///< 当前选中的棋子，只用于画金色实线框
-    std::vector<core::Pos> selectable_pieces_;  ///< 本回合可选棋子位置，绿色虚线整圈
-    std::vector<core::Pos> reachable_targets_;  ///< 当前选中棋子的可达落点，绿色虚线圆圈
+    std::optional<core::Pos> selected_pos_;  ///< 当前选中的起点
+    std::vector<core::Pos> selectable_pieces_;  ///< 本回合可选棋子位置
+    std::vector<core::Pos> reachable_targets_;  ///< 当前选中棋子的可达落点
 };
 
 }  // namespace gui

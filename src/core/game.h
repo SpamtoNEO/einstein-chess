@@ -25,9 +25,8 @@ inline constexpr std::uint64_t kMaxRollCount = 1000000;
 
 /// @brief 对局门面：持有 GameState 与随机数发生器。
 ///
-/// CLI、GUI、Botzone 都只通过本类驱动对局，不直接改 GameState；阶段约束
-/// （何时能掷骰、何时能走子）因此只有一处实现。违反调用时序抛 std::logic_error，
-/// 参数非法抛 std::invalid_argument，由界面捕获并提示。
+/// CLI 和 GUI 通过 Game 推进对局。Botzone 每次从请求重建 GameState，直接交给 AI。
+/// 操作时序错误抛 std::logic_error，参数非法抛 std::invalid_argument。
 class Game {
 public:
     /// @brief 构造一局默认状态：空盘、LayOut 阶段，种子取自 std::random_device。

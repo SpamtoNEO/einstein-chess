@@ -339,12 +339,7 @@ SavedGame deserialize(const std::string& data) {
 
 }  // namespace
 
-// 建表语句：IF NOT EXISTS 让重复打开同一数据库是幂等的。
-// name 做主键：天然保证槽位唯一，配合 INSERT OR REPLACE 实现"同名覆盖"。
-// timestamp 仅用于 list_saves 排序，保存时由 SQLite 自动填当前时间。
-// 结构校验不在这里做：构造函数只负责"能连上库"，表结构问题留到第一次真正
-// 读写时由 ensure_schema() 报出来，调用方（如 CLI）才能把异常圈在操作内、
-// 报告原因后回到菜单，而不是让程序在启动阶段直接退出。
+// 缺表时建表，已有表的结构留到首次存取时再检查，便于界面单独报告存档错误。
 SaveManager::SaveManager(std::string_view db_path) : db_(std::string(db_path)) {
     Statement stmt(db_,
                    "CREATE TABLE IF NOT EXISTS saves (name TEXT PRIMARY KEY, data TEXT NOT NULL, "
