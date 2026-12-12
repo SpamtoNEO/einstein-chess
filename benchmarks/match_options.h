@@ -7,11 +7,19 @@
 #include <iosfwd>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "match_runner.h"
 
 namespace benchmark {
+
+/// 单次调用的规模上限，读入报告与开赛前使用相同的检查。
+inline constexpr int kMaxGames = 1'000'000;
+inline constexpr int kMaxPlies = 10'000;
+
+/// @brief 解析并校验布阵文件或 CSV 中的排列。
+[[nodiscard]] bool parse_layout_text(std::string_view text, Layout& layout);
 
 /// @brief 布阵集合的来源。
 enum class LayoutKind {

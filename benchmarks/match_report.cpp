@@ -4,18 +4,25 @@
 #include "match_report.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <numeric>
 #include <random>
+#include <set>
 #include <sstream>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 
+#include "ai/fnv1a.h"
+#include "ai/ntuple.h"
 #include "parse/integer.h"
+#include "start_position.h"
 
 namespace benchmark {
 namespace {
@@ -56,12 +63,11 @@ struct Interval {
     return {std::max(0.0, center - margin), std::min(1.0, center + margin)};
 }
 
-/// @brief 分位数（最近秩法）；空样本返回 0。
-[[nodiscard]] double percentile(std::vector<double> values, double p) {
+/// @brief 已排序样本的分位数（最近秩法）。
+[[nodiscard]] double percentile(const std::vector<double>& values, double p) {
     if (values.empty()) {
         return 0.0;
     }
-    std::sort(values.begin(), values.end());
     const double rank = std::ceil(p / 100.0 * static_cast<double>(values.size()));
     std::size_t index = (rank >= 1.0) ? static_cast<std::size_t>(rank) - 1 : 0;
     if (index >= values.size()) {
@@ -69,6 +75,8 @@ struct Interval {
     }
     return values[index];
 }
+
+using LayoutPair = std::pair<std::string, std::string>;
 
 /// @brief 一局对局的归一化结果，供汇总与报告共用。
 struct Row {
@@ -79,6 +87,7 @@ struct Row {
     /// 布阵下标；从指定局面开局（`--start-from`）时没有布阵来源，两者为空。
     std::optional<std::size_t> layout_a_id;
     std::optional<std::size_t> layout_b_id;
+    LayoutPair layouts;      ///< 实际排列，跨分片分组时不能依赖局部下标
     char winner = 'd';       ///< 'a'、'b'、'd'（和棋）
     bool aborted = false;    ///< 异常中断
     int plies = 0;           ///< 走子手数
@@ -93,12 +102,6 @@ struct PairTally {
     int draws = 0;   ///< 和棋
 };
 
-/// @brief 一个配对块的战绩；同组两局共享种子与布阵，块是配对推断的独立单元。
-struct BlockTally {
-    int games = 0;       ///< 有效对局数
-    double score = 0.0;  ///< A 方得分（胜 1、和 0.5）
-};
-
 /// @brief 一批对局的汇总。
 struct Summary {
     int games = 0;           ///< 总对局
@@ -106,47 +109,43 @@ struct Summary {
     int a_wins = 0;          ///< A 胜
     int b_wins = 0;          ///< B 胜
     int draws = 0;           ///< 和棋
-    int plies = 0;           ///< 手数合计
-    std::vector<double> ms;  ///< 全部单步耗时
-    std::map<std::pair<std::optional<std::size_t>, std::optional<std::size_t>>, PairTally>
-        pairs;  ///< 按布阵对分组；从指定局面开局时两者都为空
-    // 各分片的组号都从 0 开始，分块时须同时区分 AI 种子。
-    std::map<std::pair<std::uint32_t, int>, BlockTally> blocks;
+    std::vector<double> ms;  ///< 每个有效走子恰有一个样本，样本数也就是有效总手数
+    std::map<LayoutPair, PairTally> pairs;
+    std::vector<double> block_rates;  ///< 每个完整配对中 A 的得分率
 };
 
-/// @brief 把归一化结果累加进汇总。
-void tally(Summary& summary, const Row& row) {
-    ++summary.games;
-    summary.plies += row.plies;
-    summary.ms.insert(summary.ms.end(), row.ms.begin(), row.ms.end());
-    PairTally& pair = summary.pairs[{row.layout_a_id, row.layout_b_id}];
-    ++pair.games;
-    if (row.aborted) {
-        ++summary.errors;
-        return;
-    }
-    BlockTally& block = summary.blocks[{row.ai_seed, row.group}];
-    ++block.games;
-    switch (row.winner) {
-        case 'a':
+/// @brief 单局指标统计所有正常结束的对局，配对指标只使用双方都完成的组。
+void tally_pair(Summary& summary, const Row& red, const Row& blue) {
+    double score = 0.0;
+    for (const Row* row : {&red, &blue}) {
+        ++summary.games;
+        if (row->aborted) {
+            ++summary.errors;
+            continue;
+        }
+        summary.ms.insert(summary.ms.end(), row->ms.begin(), row->ms.end());
+        PairTally& pair = summary.pairs[row->layouts];
+        ++pair.games;
+        if (row->winner == 'a') {
             ++summary.a_wins;
             ++pair.a_wins;
-            block.score += 1.0;
-            break;
-        case 'b':
+            score += 1.0;
+        } else if (row->winner == 'b') {
             ++summary.b_wins;
             ++pair.b_wins;
-            break;
-        default:
+        } else {
             ++summary.draws;
             ++pair.draws;
-            block.score += 0.5;
-            break;
+            score += 0.5;
+        }
+    }
+    if (!red.aborted && !blue.aborted) {
+        summary.block_rates.push_back(score / 2.0);
     }
 }
 
 /// @brief 块级得分率的聚类 bootstrap 区间：重采样完整配对块，而不是单局。
-/// @note 同组两局共享骰序与布阵，按独立单局算区间会低估宽度。
+/// @note 同组两局共享骰序与布阵，重采样时保留组内相关性。
 [[nodiscard]] Interval block_score_interval(const std::vector<double>& rates) {
     if (rates.empty()) {
         return Interval{0.0, 0.0};
@@ -183,7 +182,7 @@ void tally(Summary& summary, const Row& row) {
 /// @param players 形如 `A=... B=...` 的说明
 /// @param setups 形如 `局数=... 种子=... 布阵A=... ...` 的说明
 /// @param summary 汇总
-void print_summary(const std::string& players, const std::string& setups, const Summary& summary) {
+void print_summary(const std::string& players, const std::string& setups, Summary& summary) {
     std::cout << "# spec: " << players << " " << setups << "\n";
     std::cout << "对局=" << summary.games << ", 异常=" << summary.errors
               << ", A 胜=" << summary.a_wins << ", B 胜=" << summary.b_wins
@@ -198,56 +197,40 @@ void print_summary(const std::string& players, const std::string& setups, const 
               << "A 胜率=" << 100.0 * static_cast<double>(summary.a_wins) / valid
               << "% (95% 置信区间 " << 100.0 * interval.low << "% ~ " << 100.0 * interval.high
               << "%), A 得分率=" << score_rate(summary.a_wins, summary.draws, valid)
-              << "%, 平均手数=" << static_cast<double>(summary.plies) / valid << "\n";
-    if (summary.blocks.size() > 1) {
-        std::vector<double> rates;
-        rates.reserve(summary.blocks.size());
-        int block_games = 0;
-        for (const auto& entry : summary.blocks) {
-            if (entry.second.games > 0) {
-                rates.push_back(entry.second.score / static_cast<double>(entry.second.games));
-                block_games += entry.second.games;
-            }
-        }
-        if (!rates.empty()) {
-            double sum = 0.0;
-            for (const double rate : rates) {
-                sum += rate;
-            }
-            const double mean = sum / static_cast<double>(rates.size());
-            const Interval block_interval = block_score_interval(rates);
-            std::cout << "配对块: " << rates.size() << " 块（有效局 " << block_games
-                      << "），块级 A 得分率=" << 100.0 * mean << "% (聚类 bootstrap 95% CI "
-                      << 100.0 * block_interval.low << "% ~ " << 100.0 * block_interval.high
-                      << "%)\n";
-        }
+              << "%, 平均手数=" << static_cast<double>(summary.ms.size()) / valid << "\n";
+    const auto& rates = summary.block_rates;
+    std::cout << "配对块: " << rates.size() << " 块（有效局 " << rates.size() * 2 << "）";
+    if (rates.size() >= 2) {
+        const double mean =
+            std::accumulate(rates.begin(), rates.end(), 0.0) / static_cast<double>(rates.size());
+        const Interval block_interval = block_score_interval(rates);
+        std::cout << "，块级 A 得分率=" << 100.0 * mean << "% (聚类 bootstrap 95% CI "
+                  << 100.0 * block_interval.low << "% ~ " << 100.0 * block_interval.high << "%)";
     }
+    std::cout << "\n";
     if (!summary.ms.empty()) {
+        std::sort(summary.ms.begin(), summary.ms.end());
         std::cout << "每手耗时 ms: n=" << summary.ms.size()
                   << " p50=" << percentile(summary.ms, 50.0)
                   << " p95=" << percentile(summary.ms, 95.0)
-                  << " p99=" << percentile(summary.ms, 99.0)
-                  << " max=" << percentile(summary.ms, 100.0) << "\n";
+                  << " p99=" << percentile(summary.ms, 99.0) << " max=" << summary.ms.back()
+                  << "\n";
     }
     if (summary.pairs.size() > 1) {
-        std::vector<
-            std::pair<std::pair<std::optional<std::size_t>, std::optional<std::size_t>>, PairTally>>
-            sorted(summary.pairs.begin(), summary.pairs.end());
+        std::vector<std::pair<LayoutPair, PairTally>> sorted(summary.pairs.begin(),
+                                                             summary.pairs.end());
         std::sort(sorted.begin(), sorted.end(), [](const auto& lhs, const auto& rhs) {
             return score_rate(lhs.second.a_wins, lhs.second.draws, lhs.second.games) >
                    score_rate(rhs.second.a_wins, rhs.second.draws, rhs.second.games);
         });
         std::cout << "\n布阵对: " << summary.pairs.size() << " 组（按 A 得分率降序）\n";
-        std::cout << "  layout_a_id layout_b_id 局数 A 得分率 A 胜率(95% 置信区间)\n";
-        const auto id_column = [](std::optional<std::size_t> id) {
-            return id.has_value() ? std::to_string(*id) : std::string("-");
-        };
+        std::cout << "     layout_a    layout_b 局数 A 得分率 A 胜率(95% 置信区间)\n";
         for (const auto& [key, tally_view] : sorted) {
             const Interval pair_interval = wilson_interval(tally_view.a_wins, tally_view.games);
             const double pair_win = 100.0 * static_cast<double>(tally_view.a_wins) /
                                     static_cast<double>(tally_view.games);
-            std::cout << std::setw(12) << id_column(key.first) << std::setw(12)
-                      << id_column(key.second) << std::setw(5) << tally_view.games << std::setw(10)
+            std::cout << std::setw(12) << key.first << std::setw(12) << key.second << std::setw(5)
+                      << tally_view.games << std::setw(10)
                       << score_rate(tally_view.a_wins, tally_view.draws, tally_view.games) << "%  "
                       << pair_win << "% (" << 100.0 * pair_interval.low << "~"
                       << 100.0 * pair_interval.high << ")\n";
@@ -257,33 +240,31 @@ void print_summary(const std::string& players, const std::string& setups, const 
 
 // ===== CSV =====
 
+constexpr std::string_view kCsvHeader =
+    "game,group,ai_seed,dice_seed,a_side,layout_a_id,layout_a,layout_b_id,layout_b,winner,"
+    "plies,aborted,ms_moves";
+
 /// @brief 把逐局记录写成 CSV；打开或写入失败时抛出 runtime_error。
 /// @note 同时写 layout id 与布阵字面值：id 依赖来源顺序，字面值让 CSV 自解释，
 ///       即使两个分片用了不同来源也能看懂。
-void write_csv(const std::string& path, const std::string& spec, const std::vector<Row>& rows,
-               const Layouts& layouts_a, const Layouts& layouts_b) {
+void write_csv(const std::string& path, const std::string& spec, const std::vector<Row>& rows) {
     std::ofstream out(path);
     if (!out) {
         throw std::runtime_error("无法写入 CSV 文件: " + path);
     }
     out << "# spec: " << spec << "\n";
-    out << "game,group,ai_seed,dice_seed,a_side,layout_a_id,layout_a,layout_b_id,layout_b,winner,"
-           "plies,aborted,ms_moves\n";
+    out << kCsvHeader << "\n";
     out << std::fixed << std::setprecision(3);
     // 从指定局面开局时没有布阵来源，四列一律留空；报告读入时把空字段还原成空值。
     const auto id_text = [](std::optional<std::size_t> id) {
         return id.has_value() ? std::to_string(*id) : std::string();
     };
-    const auto layout_field = [](const Layouts& layouts, std::optional<std::size_t> id) {
-        return id.has_value() ? layout_text(layouts[*id]) : std::string();
-    };
     for (std::size_t i = 0; i < rows.size(); ++i) {
         const Row& row = rows[i];
         out << i << ',' << row.group << ',' << row.ai_seed << ',' << row.dice_seed << ','
-            << row.a_side << ',' << id_text(row.layout_a_id) << ','
-            << layout_field(layouts_a, row.layout_a_id) << ',' << id_text(row.layout_b_id) << ','
-            << layout_field(layouts_b, row.layout_b_id) << ',' << row.winner << ',' << row.plies
-            << ',' << (row.aborted ? 1 : 0) << ",\"";
+            << row.a_side << ',' << id_text(row.layout_a_id) << ',' << row.layouts.first << ','
+            << id_text(row.layout_b_id) << ',' << row.layouts.second << ',' << row.winner << ','
+            << row.plies << ',' << (row.aborted ? 1 : 0) << ",\"";
         for (std::size_t k = 0; k < row.ms.size(); ++k) {
             if (k != 0) {
                 out << ' ';
@@ -292,124 +273,216 @@ void write_csv(const std::string& path, const std::string& spec, const std::vect
         }
         out << "\"\n";
     }
+    out.close();
     if (!out) {
         throw std::runtime_error("写入 CSV 失败: " + path);
     }
 }
 
-/// @brief 解析一行 `winner` 字段。
-[[nodiscard]] char parse_winner(std::string_view text) {
-    if (text == "a") {
-        return 'a';
+/// @brief 按实际权重内容区分配置，文件改名不影响比较。
+std::string player_spec(const ai::PlayerConfig& config) {
+    std::string description = describe_player(config);
+    if (config.eval == ai::EvalKind::Ntuple) {
+        const auto path = config.weights_path.empty() ? ai::detail::default_ntuple_weights_path()
+                                                      : std::string(config.weights_path);
+        const auto& weights = ai::detail::cached_ntuple_weights(path).weights();
+        const auto hash = ai::detail::fnv1a64(weights.data(), weights.size() * sizeof(float));
+        description += "@" + std::to_string(hash);
     }
-    if (text == "b") {
-        return 'b';
-    }
-    return 'd';
+    return description;
 }
 
-/// @brief 读入一个 CSV；格式不符时抛出 runtime_error。
-[[nodiscard]] std::vector<Row> read_csv(const std::string& path) {
-    std::ifstream in(path);
-    if (!in) {
-        throw std::runtime_error("无法读取 CSV 文件: " + path);
+/// @brief 配对赛参数中影响合并的部分。不同分片可以各自选择布阵来源。
+struct CsvSpec {
+    std::string players;
+    int games = 0;
+    std::uint32_t seed = 0;
+    int max_plies = 0;
+    std::string starts;
+};
+
+/// @brief 按固定顺序读取本工具写出的配置行，文件路径允许包含空格。
+CsvSpec parse_spec(const std::string& line) {
+    constexpr std::string_view prefix = "# spec: ";
+    if (line.rfind(prefix, 0) != 0) {
+        throw std::runtime_error("缺少 # spec 配置行");
     }
-    std::vector<Row> rows;
-    std::string line;
-    int line_number = 0;
-    while (std::getline(in, line)) {
-        ++line_number;
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
+    std::istringstream input(line.substr(prefix.size()));
+    const auto field = [&](const std::string& key) {
+        std::string name;
+        std::string value;
+        if (!std::getline(input >> std::ws, name, '=') || name != key ||
+            !(input >> std::quoted(value)) || value.empty()) {
+            throw std::runtime_error("配置字段无效: " + key);
         }
-        if (line.empty() || (line.size() >= 7 && line.compare(0, 7, "# spec:") == 0)) {
-            continue;
+        return value;
+    };
+    CsvSpec spec;
+    const auto a = field("a");
+    const auto b = field("b");
+    if ((a.find("+ntuple") != std::string::npos && a.find('@') == std::string::npos) ||
+        (b.find("+ntuple") != std::string::npos && b.find('@') == std::string::npos)) {
+        throw std::runtime_error("配置缺少权重摘要，请重新生成 CSV");
+    }
+    spec.players = "A=" + a + " B=" + b;
+    const auto games = parse::uint32(field("games"));
+    const auto seed = parse::uint32(field("seed"));
+    field("layouts_a");
+    field("layouts_b");
+    const auto limit = parse::uint32(field("max_plies"));
+    if (!games || *games == 0 || *games > kMaxGames || *games % 2 != 0 || !seed || !limit ||
+        *limit == 0 || *limit > kMaxPlies || field("paired") != "on") {
+        throw std::runtime_error("局数、种子、手数上限或配对方式无效");
+    }
+    spec.games = static_cast<int>(*games);
+    spec.seed = *seed;
+    spec.max_plies = static_cast<int>(*limit);
+    if (input >> std::ws && !input.eof()) {
+        spec.starts = field("starts");
+        if (spec.starts.find('@') == std::string::npos) {
+            throw std::runtime_error("配置缺少起点摘要，请重新生成 CSV");
         }
-        if (line.rfind("game,", 0) == 0) {
-            continue;  // 表头
+        if (!(input >> std::ws).eof()) {
+            throw std::runtime_error("配置行有多余字段");
         }
-        std::vector<std::string> fields;
-        std::string field;
-        bool quoted = false;
-        for (const char ch : line) {
-            if (ch == '"') {
-                quoted = !quoted;
-            } else if (ch == ',' && !quoted) {
-                fields.push_back(field);
-                field.clear();
-            } else {
-                field.push_back(ch);
+    }
+    return spec;
+}
+
+/// @brief 只解析本工具输出的 13 列。仅末列带引号，所有列都不含逗号。
+Row parse_row(const std::string& line, const CsvSpec& spec, int index) {
+    std::array<std::string, 13> fields;
+    std::istringstream input(line);
+    for (auto& field : fields) {
+        if (!std::getline(input, field, ',')) {
+            throw std::runtime_error("CSV 字段不完整");
+        }
+    }
+    if (!input.eof()) {
+        throw std::runtime_error("CSV 有多余字段");
+    }
+
+    Row row;
+    row.group = index / 2;
+    row.ai_seed = spec.seed + static_cast<std::uint32_t>(row.group);
+    row.dice_seed = row.ai_seed;
+    row.a_side = index % 2 == 0 ? 'r' : 'b';
+    if (fields[0] != std::to_string(index) || fields[1] != std::to_string(row.group) ||
+        parse::uint32(fields[2]) != row.ai_seed || parse::uint32(fields[3]) != row.dice_seed ||
+        fields[4] != std::string(1, row.a_side)) {
+        throw std::runtime_error("局号、组号、种子或执色不符合配对顺序");
+    }
+    if (spec.starts.empty()) {
+        const auto parse_layout = [&](std::size_t col) {
+            const auto id = parse::uint32(fields[col]);
+            Layout layout{};
+            if (!id || !parse_layout_text(fields[col + 1], layout)) {
+                throw std::runtime_error("布阵编号或排列无效");
             }
-        }
-        fields.push_back(field);
-        if (fields.size() != 13) {
-            throw std::runtime_error("CSV 第 " + std::to_string(line_number) +
-                                     " 行字段数不是 13（旧格式请用新版本重新生成）");
-        }
-        Row row;
-        const auto ai_seed = parse::uint32(fields[2]);
-        const auto dice_seed = parse::uint32(fields[3]);
-        if (!ai_seed || !dice_seed) {
-            throw std::runtime_error("CSV 第 " + std::to_string(line_number) +
-                                     " 行种子列不是十进制整数（旧格式请用新版本重新生成）");
-        }
-        // 逐字段严格解析：失败时报出列名与行号，不做会抛异常的隐式转换。
-        const auto parse_int_field = [&](std::size_t index, const char* name) {
-            const std::string& text = fields[index];
-            int value = 0;
-            const char* const end = text.data() + text.size();
-            const auto [ptr, error] = std::from_chars(text.data(), end, value);
-            if (error != std::errc{} || ptr != end) {
-                throw std::runtime_error("CSV 第 " + std::to_string(line_number) + " 行的" + name +
-                                         "不是整数: \"" + text + "\"");
-            }
-            return value;
+            return std::make_pair(*id, layout_text(layout));
         };
-        const auto parse_layout_id = [&](std::size_t index,
-                                         const char* name) -> std::optional<std::size_t> {
-            if (fields[index].empty()) {
-                return std::nullopt;
-            }
-            const int value = parse_int_field(index, name);
-            if (value < 0) {
-                throw std::runtime_error("CSV 第 " + std::to_string(line_number) + " 行的" + name +
-                                         "不能为负");
-            }
-            return static_cast<std::size_t>(value);
-        };
-        row.group = parse_int_field(1, "组号");
-        row.ai_seed = *ai_seed;
-        row.dice_seed = *dice_seed;
-        row.a_side = fields[4].empty() ? 'r' : fields[4][0];
-        row.layout_a_id = parse_layout_id(5, "布阵 A id");
-        row.layout_b_id = parse_layout_id(7, "布阵 B id");
-        row.winner = parse_winner(fields[9]);
-        row.plies = parse_int_field(10, "手数");
-        row.aborted = (fields[11] == "1");
-        std::istringstream ms_stream(fields[12]);
-        double value = 0.0;
-        while (ms_stream >> value) {
-            row.ms.push_back(value);
+        std::tie(row.layout_a_id, row.layouts.first) = parse_layout(5);
+        std::tie(row.layout_b_id, row.layouts.second) = parse_layout(7);
+    } else if (!fields[5].empty() || !fields[6].empty() || !fields[7].empty() ||
+               !fields[8].empty()) {
+        throw std::runtime_error("指定起点时布阵列应为空");
+    }
+    if (fields[11] != "0" && fields[11] != "1") {
+        throw std::runtime_error("aborted 必须为 0 或 1");
+    }
+    row.aborted = fields[11] == "1";
+    if (fields[9] != "a" && fields[9] != "b" && fields[9] != "d") {
+        throw std::runtime_error("winner 必须为 a、b 或 d");
+    }
+    row.winner = fields[9][0];
+    const auto plies = parse::uint32(fields[10]);
+    if (!plies || *plies > static_cast<unsigned>(spec.max_plies) ||
+        (row.aborted && row.winner != 'd') || (!row.aborted && *plies == 0) ||
+        (!row.aborted && row.winner == 'd' && *plies != static_cast<unsigned>(spec.max_plies))) {
+        throw std::runtime_error("手数与胜负、异常标记或手数上限不符");
+    }
+    row.plies = static_cast<int>(*plies);
+    const auto& times = fields[12];
+    if (times.size() < 2 || times.front() != '"' || times.back() != '"') {
+        throw std::runtime_error("ms_moves 缺少引号");
+    }
+    std::istringstream moves(times.substr(1, times.size() - 2));
+    std::string token;
+    while (moves >> token) {
+        double ms = 0.0;
+        const auto end = token.data() + token.size();
+        const auto result = std::from_chars(token.data(), end, ms);
+        if (result.ec != std::errc{} || result.ptr != end || !std::isfinite(ms) || ms < 0) {
+            throw std::runtime_error("ms_moves 含无效耗时");
         }
-        rows.push_back(std::move(row));
+        row.ms.push_back(ms);
     }
-    if (rows.empty()) {
-        throw std::runtime_error("CSV 没有对局记录: " + path);
+    if (row.ms.size() != *plies) {
+        throw std::runtime_error("ms_moves 数量与手数不符");
     }
-    return rows;
+    return row;
 }
 
 }  // namespace
 
 bool report_csv(const std::vector<std::string>& paths) {
     Summary summary;
-    for (const std::string& path : paths) {
-        for (const Row& row : read_csv(path)) {
-            tally(summary, row);
+    std::optional<CsvSpec> first;
+    std::set<std::uint32_t> seeds;
+    for (const auto& path : paths) {
+        std::ifstream input(path);
+        if (!input) {
+            throw std::runtime_error("无法读取 CSV 文件: " + path);
+        }
+        int line_number = 0;
+        const auto next_line = [&]() {
+            ++line_number;
+            std::string line;
+            if (!std::getline(input, line)) {
+                throw std::runtime_error("CSV 未读完，文件可能被截断");
+            }
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back();
+            }
+            return line;
+        };
+        try {
+            const CsvSpec spec = parse_spec(next_line());
+            if (!first) {
+                first = spec;
+            } else if (first->players != spec.players || first->max_plies != spec.max_plies ||
+                       first->starts != spec.starts) {
+                throw std::runtime_error("分片的 AI 配置、手数上限或起点不一致");
+            }
+            if (next_line() != kCsvHeader) {
+                throw std::runtime_error("CSV 表头不匹配");
+            }
+            for (int i = 0; i < spec.games; i += 2) {
+                const Row red = parse_row(next_line(), spec, i);
+                if (!seeds.insert(red.ai_seed).second) {
+                    throw std::runtime_error("配对种子重复: " + std::to_string(red.ai_seed));
+                }
+                const Row blue = parse_row(next_line(), spec, i + 1);
+                if (red.layouts != blue.layouts || red.layout_a_id != blue.layout_a_id ||
+                    red.layout_b_id != blue.layout_b_id) {
+                    throw std::runtime_error("同组两局的布阵不一致");
+                }
+                tally_pair(summary, red, blue);
+            }
+            if (input.peek() != std::char_traits<char>::eof() || input.bad()) {
+                ++line_number;
+                throw std::runtime_error("CSV 有多余记录或读取出错");
+            }
+        } catch (const std::runtime_error& error) {
+            throw std::runtime_error(path + " 第 " + std::to_string(line_number) +
+                                     " 行: " + error.what());
         }
     }
-    const std::string setups = "来源=" + std::to_string(paths.size()) + " 个 CSV";
-    print_summary("报告模式", setups, summary);
+    if (!first) {
+        throw std::runtime_error("缺少 CSV 文件");
+    }
+    print_summary("报告模式 " + first->players, "来源=" + std::to_string(paths.size()) + " 个 CSV",
+                  summary);
     return summary.errors == 0;
 }
 
@@ -425,6 +498,10 @@ void report_match(const Options& options, const MatchConfig& config, const Match
         row.a_side = game.a_side == core::Side::Red ? 'r' : 'b';
         row.layout_a_id = game.layout_a_index;
         row.layout_b_id = game.layout_b_index;
+        if (row.layout_a_id && row.layout_b_id) {
+            row.layouts = {layout_text(config.layouts_a[*row.layout_a_id]),
+                           layout_text(config.layouts_b[*row.layout_b_id])};
+        }
         row.aborted = game.aborted;
         row.plies = game.plies;
         row.ms = game.move_ms;
@@ -433,17 +510,20 @@ void report_match(const Options& options, const MatchConfig& config, const Match
         } else if (!game.aborted && game.winner != core::Side::None) {
             row.winner = 'b';
         }
-        tally(summary, row);
         rows.push_back(std::move(row));
+        if (rows.size() % 2 == 0) {
+            tally_pair(summary, rows[rows.size() - 2], rows.back());
+        }
     }
 
-    const std::string players =
-        "A=" + describe_player(config.a) + " B=" + describe_player(config.b);
+    const auto a = player_spec(config.a);
+    const auto b = player_spec(config.b);
+    const std::string players = "A=" + a + " B=" + b;
+    const auto layouts_a = config.starts.empty() ? describe_layout_source(options.layouts_a) : "-";
+    const auto layouts_b = config.starts.empty() ? describe_layout_source(options.layouts_b) : "-";
     std::ostringstream setups;
-    setups << "局数=" << config.games << " 种子=" << std::to_string(config.ai_seed)
-           << " 布阵A=" << describe_layout_source(options.layouts_a)
-           << " 布阵B=" << describe_layout_source(options.layouts_b)
-           << " 手数上限=" << config.max_plies << " 配对=是 播种=每局";
+    setups << "局数=" << config.games << " 种子=" << config.ai_seed << " 布阵A=" << layouts_a
+           << " 布阵B=" << layouts_b << " 手数上限=" << config.max_plies << " 配对=是 播种=每局";
     if (!config.starts.empty()) {
         setups << " 起点=" << config.starts.size() << " 个局面";
     }
@@ -453,15 +533,18 @@ void report_match(const Options& options, const MatchConfig& config, const Match
 
     if (!options.csv_path.empty()) {
         std::ostringstream spec;
-        spec << "a=" << describe_player(config.a) << " b=" << describe_player(config.b)
-             << " games=" << config.games << " seed=" << std::to_string(config.ai_seed)
-             << " layouts_a=" << describe_layout_source(options.layouts_a)
-             << " layouts_b=" << describe_layout_source(options.layouts_b)
+        spec << "a=" << a << " b=" << b << " games=" << config.games << " seed=" << config.ai_seed
+             << " layouts_a=" << std::quoted(layouts_a) << " layouts_b=" << std::quoted(layouts_b)
              << " max_plies=" << config.max_plies << " paired=on";
         if (!config.starts.empty()) {
-            spec << " starts=" << config.starts.size();
+            ai::detail::Fnv1a64 hash;
+            for (const auto& state : config.starts) {
+                const std::string text = format_start(state);
+                hash.update(text.data(), text.size());
+            }
+            spec << " starts=" << config.starts.size() << '@' << hash.value();
         }
-        write_csv(options.csv_path, spec.str(), rows, config.layouts_a, config.layouts_b);
+        write_csv(options.csv_path, spec.str(), rows);
     }
 }
 

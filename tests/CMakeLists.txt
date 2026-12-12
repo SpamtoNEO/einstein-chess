@@ -322,7 +322,7 @@ set_tests_properties(cli_eof_after_ai PROPERTIES
                      TIMEOUT 30 LABELS cli WORKING_DIRECTORY ${CLI_ENDGAME_WORK_DIR})
 
 # 匹配工具用例：参数表校验、布阵来源、镜像自检、逐手耗时与 CSV 报告的往返。
-# depth=2 的 4 局对局毫秒级完成，不需要大样本；独立工作目录避免留下 CSV。
+# 只跑少量浅层对局，CSV 与布阵文件留在构建目录。
 set(MATCH_CLI_WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/match_cli)
 file(MAKE_DIRECTORY ${MATCH_CLI_WORK_DIR})
 add_test(NAME match_cli

@@ -2,18 +2,24 @@
 #
 # 用法：cmake -DEXE=<einstein_match> -P match_cli_test.cmake
 #
-# 用例只跑 depth=2 的 4 局对局，毫秒级完成；断言全部比对 ASCII 子串或固定文案，
-# 不依赖终端编码，也不依赖具体棋谱（布阵对换后双方镜像等价，因此只需检查结构）。
+# 用少量浅层对局验证工具，再用手工数据核算包含异常局的报告。
 
 if(NOT DEFINED EXE)
     message(FATAL_ERROR "match_cli_test.cmake requires -DEXE=<path>")
 endif()
+
+# 直接从源码目录运行时也不要覆盖现有文件。
+get_filename_component(EXE "${EXE}" ABSOLUTE)
+string(RANDOM LENGTH 12 suffix)
+set(work "${CMAKE_CURRENT_BINARY_DIR}/match-cli-${suffix}")
+file(MAKE_DIRECTORY "${work}")
 
 # 公共断言：把一次调用的输出落到父作用域，供各分支检查。
 # 参数：case_name、期望退出码，其余参数原样传给 einstein_match。
 function(run_match_tool case_name expected_code)
     execute_process(
         COMMAND "${EXE}" ${ARGN}
+        WORKING_DIRECTORY "${work}"
         OUTPUT_VARIABLE match_stdout
         ERROR_VARIABLE match_stderr
         RESULT_VARIABLE match_result
@@ -48,6 +54,13 @@ run_match_tool(bad-param 2 --param-a depth=0 --param-b depth=2 --games 2)
 expect_contains(bad-param "${MATCH_STDERR}" "depth")
 expect_contains(bad-param "${MATCH_STDERR}" "超出范围")
 
+run_match_tool(depth-order 2 --param-a depth=1 --param-a min_depth=2)
+expect_contains(depth-order "${MATCH_STDERR}" "min_depth")
+run_match_tool(graph-limit 2 --a graph --param-a max_nodes=2000001)
+expect_contains(graph-limit "${MATCH_STDERR}" "max_nodes")
+run_match_tool(mixed 2 --report ignored.csv --games 2)
+expect_contains(mixed "${MATCH_STDERR}" "--report")
+
 # 3) 同一布阵自对弈是镜像等价：汇总必须 100% 对称、无异常，并打印逐手耗时与 CSV。
 run_match_tool(mirror 0
     --param-a depth=2 --param-b depth=2
@@ -60,20 +73,22 @@ expect_contains(mirror "${MATCH_STDOUT}" "A 胜率=50.00%")
 
 # CSV 是唯一记录：spec 行、双方 layout id 与每手耗时列都必须写出来，
 # 否则 --report 无法在不重跑对局的情况下重算分位数。
-file(READ "${CMAKE_CURRENT_BINARY_DIR}/match_cli_self.csv" match_csv)
+file(READ "${work}/match_cli_self.csv" match_csv)
 expect_contains(csv-spec "${match_csv}" "# spec:")
 expect_contains(csv-layout-a "${match_csv}" "layout_a_id")
 expect_contains(csv-layout-b "${match_csv}" "layout_b_id")
 expect_contains(csv-moves "${match_csv}" "ms_moves")
 
-# 4) 报告模式只读 CSV：合并同一份文件两次，局数与手数必须翻倍且仍然无异常。
-run_match_tool(report 0 --report match_cli_self.csv match_cli_self.csv)
+# 4) 重算一份文件，各局只计一次。重复传入相同数据时应拒绝合并。
+run_match_tool(report 0 --report match_cli_self.csv)
 expect_contains(report "${MATCH_STDOUT}" "报告模式")
-expect_contains(report "${MATCH_STDOUT}" "对局=8")
+expect_contains(report "${MATCH_STDOUT}" "对局=4")
 expect_contains(report "${MATCH_STDOUT}" "异常=0")
+run_match_tool(duplicate 1 --report match_cli_self.csv match_cli_self.csv)
+expect_contains(duplicate "${MATCH_STDERR}" "种子重复")
 
 # 5) 布阵文件里的非法行必须在开赛前被拦住，而不是跑出脏结果。
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/match_cli_bad_layouts.txt" "1-2-3-4-5\n")
+file(WRITE "${work}/match_cli_bad_layouts.txt" "1-2-3-4-5\n")
 run_match_tool(bad-layout-file 2
     --param-a depth=2 --param-b depth=2
     --layouts-a file:match_cli_bad_layouts.txt --games 2)
@@ -90,15 +105,13 @@ expect_contains(bad-max-plies "${MATCH_STDERR}" "--max-plies")
 run_match_tool(bad-weights 2 --weights-a nope.bin --param-a depth=2 --param-b depth=2 --games 2)
 expect_contains(bad-weights "${MATCH_STDERR}" "权重")
 
-# 8) 墙钟预算键只给 Botzone 这类无人值守调用用：负值必须在开赛前被拦住，
-#    正数则被接受并写进 spec 行，便于事后确认这一局是不是被墙钟截断的。
+# 8) 配置中应记录时间预算。是否真的用完预算取决于当次搜索。
 run_match_tool(bad-time-budget 2 --param-a time_budget_ms=-1 --games 2)
 expect_contains(bad-time-budget "${MATCH_STDERR}" "超出范围")
 run_match_tool(time-budget 0 --param-a time_budget_ms=100 --param-b depth=2 --games 2)
 expect_contains(time-budget "${MATCH_STDOUT}" "ms=100")
 
-# 9) 分片合并：两个分片各自的组号都从 0 开始，块键必须带上种子，
-#    否则 2 个块会被并成 1 个，块级区间的独立单元随之失真。
+# 9) 两个分片都从组号 0 开始，种子不重叠时应统计成两组。
 run_match_tool(shard-a 0
     --param-a depth=2 --param-b depth=2
     --layouts-a builtin:1 --layouts-b builtin:1
@@ -111,4 +124,67 @@ run_match_tool(shards 0 --report match_cli_shard_a.csv match_cli_shard_b.csv)
 expect_contains(shards "${MATCH_STDOUT}" "对局=4")
 expect_contains(shards "${MATCH_STDOUT}" "配对块: 2 块")
 
-message(STATUS "match_cli: help, param validation, mirror self-play, CSV round-trip, layout/size/weights errors, shard merge")
+# 同一布阵编号在不同来源中可能指向不同排列。路径中有空格时也要能重读。
+file(WRITE "${work}/other layouts.txt" "6-5-4-3-2-1\n")
+set(quick --games 2 --param-a depth=2 --param-b depth=2)
+run_match_tool(other-layout 0 ${quick} --seed 10 --layouts-a "file:other layouts.txt" --csv other.csv)
+run_match_tool(merge-layouts 0 --report match_cli_shard_a.csv other.csv)
+expect_contains(merge-layouts "${MATCH_STDOUT}" "布阵对: 2 组")
+expect_contains(merge-layouts "${MATCH_STDOUT}" "6-5-4-3-2-1")
+
+# 两个起始种子不同，但第一份已有种子 7 和 8。
+run_match_tool(overlap 0 ${quick} --seed 8 --csv overlap.csv)
+run_match_tool(overlap 1 --report match_cli_self.csv overlap.csv)
+expect_contains(overlap "${MATCH_STDERR}" "种子重复")
+run_match_tool(other-player 0 --games 2 --a random --b random --seed 11 --csv player.csv)
+run_match_tool(config 1 --report match_cli_self.csv player.csv)
+expect_contains(config "${MATCH_STDERR}" "不一致")
+run_match_tool(short 0 ${quick} --seed 12 --max-plies 1 --csv short.csv)
+run_match_tool(limit 1 --report match_cli_self.csv short.csv)
+expect_contains(limit "${MATCH_STDERR}" "不一致")
+
+# 起点数量相同仍可能是两个不同局面，不能只比较数量。
+foreach(die IN ITEMS 1 2)
+    file(WRITE "${work}/start.txt" "red;.,.,.,.,.,.,.,.,.,.,.,.,b6,.,.,.,.,.,r1,.,.,.,.,.,.;${die}\n")
+    run_match_tool(start 0 ${quick} --seed ${die} --start-from start.txt --csv start${die}.csv)
+endforeach()
+run_match_tool(start-roundtrip 0 --report start1.csv)
+run_match_tool(start-conflict 1 --report start1.csv start2.csv)
+expect_contains(start-conflict "${MATCH_STDERR}" "不一致")
+
+# 构造一个可手算的报告，第一组只有一局有效，第二组正常完成。
+string(REGEX MATCH "^[^\n]*\n[^\n]*\n" header "${match_csv}")
+set(layout "0,1-2-3-4-5-6,0,1-2-3-4-5-6")
+string(CONCAT sample "${header}"
+    "0,0,7,7,r,${layout},d,2,1,\"91 92\"\n"
+    "1,0,7,7,b,${layout},a,1,0,\"1\"\n"
+    "2,1,8,8,r,${layout},b,1,0,\"2\"\n"
+    "3,1,8,8,b,${layout},a,1,0,\"3\"\n")
+file(WRITE "${work}/partial.csv" "${sample}")
+run_match_tool(partial 1 --report partial.csv)
+foreach(metric IN ITEMS "异常=1" "平均手数=1.00" "A 得分率=66.67%" "配对块: 1 块" "ms: n=3" "max=3.00")
+    expect_contains(partial "${MATCH_STDOUT}" "${metric}")
+endforeach()
+
+# 多个布阵对时，单组的胜率和得分率也必须排除异常局。
+run_match_tool(partial-groups 1 --report partial.csv other.csv)
+if(NOT MATCH_STDOUT MATCHES "1-2-3-4-5-6 +1-2-3-4-5-6 +3 +66[.]67% +66[.]67%")
+    message(FATAL_ERROR "异常局影响了布阵分组的统计\n${MATCH_STDOUT}")
+endif()
+
+function(reject_csv case_name old new)
+    string(REPLACE "${old}" "${new}" broken "${sample}")
+    file(WRITE "${work}/invalid.csv" "${broken}")
+    run_match_tool("${case_name}" 1 --report invalid.csv)
+    expect_contains("${case_name}" "${MATCH_STDERR}" "invalid.csv 第")
+endfunction()
+reject_csv(bad-header "ms_moves" "bad")
+reject_csv(bad-winner ",b,1,0," ",x,1,0,")
+reject_csv(bad-side "0,0,7,7,r" "0,0,7,7,b")
+reject_csv(bad-flag ",d,2,1," ",d,2,9,")
+reject_csv(bad-layout "1-2-3-4-5-6" "1-1-3-4-5-6")
+reject_csv(bad-pair "1,0,7,7,b,0,1-2" "1,0,7,7,b,0,2-1")
+reject_csv(bad-time "91 92" "91 -1")
+reject_csv(bad-count "91 92" "91")
+reject_csv(bad-quote "\"91 92\"" "\"91 92")
+reject_csv(truncated "3,1,8,8,b,${layout},a,1,0,\"3\"\n" "")

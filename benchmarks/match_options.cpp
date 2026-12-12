@@ -10,6 +10,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
+#include <limits>
 #include <numeric>
 #include <random>
 #include <sstream>
@@ -26,19 +28,6 @@ namespace {
 
 /// @brief 全排列个数：6! 个布阵。
 constexpr std::size_t kAllLayouts = 720;
-
-/// @brief 解析 `1-2-3-4-5-6` 形式的布阵。
-/// @param text 待解析文本
-/// @param layout 解析结果
-/// @return 恰好 6 个 1~6 的整数时返回 true
-[[nodiscard]] bool parse_layout_text(std::string_view text, Layout& layout) {
-    const auto values = parse::separated_integers<core::Board::kChessCount>(text, '-');
-    if (!values.has_value()) {
-        return false;
-    }
-    layout = *values;
-    return benchmark::is_valid_layout(layout);
-}
 
 /// @brief 解析 `--layouts-a/--layouts-b` 的取值。
 /// @param text 取值，形如 `builtin`、`builtin:4`、`all`、`rand:64`、`file:layouts.txt`
@@ -171,7 +160,7 @@ constexpr std::size_t kAllLayouts = 720;
 // ===== 参数覆盖 =====
 
 /// @brief 一项可覆盖的搜索参数：键、适用算法、取值类型、范围与写入动作。
-/// @note 新增参数只在这里登记一行；命令行解析、错误消息与测试都由这张表驱动。
+/// @note 参数校验和帮助中的键名列表共用此表。
 struct ParamSpec {
     std::string_view key;                      ///< 命令行里的键名
     ai::SearchKind kind;                       ///< 只对哪种搜索算法有效
@@ -210,12 +199,13 @@ void apply_max_nodes(ai::PlayerConfig& config, double value) {
 inline constexpr std::array<ParamSpec, 8> kParamSpecs{{
     {"depth", ai::SearchKind::Expectiminimax, true, 1.0, 16.0, &apply_depth},
     {"min_depth", ai::SearchKind::Expectiminimax, true, 1.0, 16.0, &apply_min_depth},
-    {"node_budget", ai::SearchKind::Expectiminimax, true, 0.0, 1000000000.0, &apply_node_budget},
+    {"node_budget", ai::SearchKind::Expectiminimax, true, 0.0,
+     static_cast<double>(ai::kMaxNodeBudget), &apply_node_budget},
     {"time_budget_ms", ai::SearchKind::Expectiminimax, true, 0.0, 10000.0, &apply_time_budget_ms},
     {"playouts", ai::SearchKind::Mcts, true, 1.0, 1000000.0, &apply_playouts},
     {"leaf_search_depth", ai::SearchKind::Mcts, true, 0.0, 8.0, &apply_leaf_search_depth},
     {"exploration", ai::SearchKind::Mcts, false, 0.0, 10.0, &apply_exploration},
-    {"max_nodes", ai::SearchKind::Graph, true, 1.0, 100000000.0, &apply_max_nodes},
+    {"max_nodes", ai::SearchKind::Graph, true, 1.0, 2000000.0, &apply_max_nodes},
 }};
 
 /// @brief 全部可覆盖键的逗号列表，用于错误消息与帮助。
@@ -343,10 +333,6 @@ inline constexpr std::array<ParamSpec, 8> kParamSpecs{{
     return *preset;
 }
 
-/// @brief 单次调用的规模上限：防止手误把 --games 写成天文数字后干跑一整夜。
-constexpr int kMaxGames = 1'000'000;
-constexpr int kMaxPlies = 10'000;
-
 /// @brief 解析十进制整数；与交互式命令行共用 `parse::integers` 的严格规则。
 [[nodiscard]] bool parse_int(std::string_view text, int& value) {
     const auto values = parse::integers<1>(text);
@@ -419,6 +405,15 @@ constexpr std::array<parse::OptionSpec, 20> kOptionSpecs{{
 
 }  // namespace
 
+[[nodiscard]] bool parse_layout_text(std::string_view text, Layout& layout) {
+    const auto values = parse::separated_integers<core::Board::kChessCount>(text, '-');
+    if (!values.has_value()) {
+        return false;
+    }
+    layout = *values;
+    return benchmark::is_valid_layout(layout);
+}
+
 [[nodiscard]] std::string describe_layout_source(const LayoutSource& source) {
     switch (source.kind) {
         case LayoutKind::Builtin:
@@ -470,6 +465,7 @@ void print_usage(std::ostream& out) {
 
 [[nodiscard]] std::optional<Options> parse_options(int argc, char** argv, std::string& error) {
     Options options;
+    bool has_match_options = false;
     parse::Args args(argc, argv, kOptionSpecs);
     parse::Args::Option option;
     while (true) {
@@ -499,6 +495,9 @@ void print_usage(std::ostream& out) {
         if (name == "--help" || name == "-h") {
             options.help = true;
             return options;
+        }
+        if (name != "--report") {
+            has_match_options = true;
         }
         if (name == "--a" || name == "--b") {
             const auto preset = parse_level(value);
@@ -618,6 +617,10 @@ void print_usage(std::ostream& out) {
         error = "未知参数: " + std::string(name) + "（可用: " + args.usage() + "）";
         return std::nullopt;
     }
+    if (!options.report_paths.empty() && has_match_options) {
+        error = "--report 不能与开赛或写入选项混用";
+        return std::nullopt;
+    }
     for (const std::string& item : options.params_a) {
         if (!apply_param(options.a, item, error)) {
             return std::nullopt;
@@ -628,13 +631,20 @@ void print_usage(std::ostream& out) {
             return std::nullopt;
         }
     }
-    if (!ai::is_valid_player_config(options.a)) {
-        error = "A 方组合非法：随机、贪婪与防守只能使用竞速表评估";
-        return std::nullopt;
-    }
-    if (!ai::is_valid_player_config(options.b)) {
-        error = "B 方组合非法：随机、贪婪与防守只能使用竞速表评估";
-        return std::nullopt;
+    for (const auto* player : {&options.a, &options.b}) {
+        const std::string side = player == &options.a ? "A" : "B";
+        if (player->expectiminimax.min_depth > player->expectiminimax.max_depth) {
+            error = side + " 方 min_depth 不能超过 depth";
+            return std::nullopt;
+        }
+        if (player->mcts.exploration <= 0.0) {
+            error = side + " 方 exploration 必须大于 0";
+            return std::nullopt;
+        }
+        if (!ai::is_valid_player_config(*player)) {
+            error = side + " 方组合非法：随机、贪婪与防守只能使用竞速表评估";
+            return std::nullopt;
+        }
     }
     if (!check_weights(options.a, options.weights_a, "A", error) ||
         !check_weights(options.b, options.weights_b, "B", error)) {
@@ -645,7 +655,8 @@ void print_usage(std::ostream& out) {
 
 [[nodiscard]] std::string describe_player(const ai::PlayerConfig& config) {
     std::ostringstream out;
-    out << ai::search_token(config.search);
+    out << std::setprecision(std::numeric_limits<double>::max_digits10)
+        << ai::search_token(config.search);
     switch (config.search) {
         case ai::SearchKind::Random:
             break;

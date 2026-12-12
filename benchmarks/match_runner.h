@@ -253,8 +253,8 @@ struct MatchResult {
                 const auto thinking_end = std::chrono::steady_clock::now();
                 const std::chrono::duration<double, std::milli> elapsed =
                     thinking_end - thinking_start;
-                move_ms.push_back(elapsed.count());
                 game.make_move(move.from, move.to);
+                move_ms.push_back(elapsed.count());
                 ++plies;
             } catch (const std::exception& exception) {
                 aborted = true;
