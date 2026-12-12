@@ -10,6 +10,7 @@
 /// 断言分两层：字体本身必须带点字号（根因，offscreen 也能稳定检查）；
 /// 再展开一次候选列表，捕获这期间出现的 Qt 字体警告（真实路径）。
 
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
 #include <QFile>
@@ -62,7 +63,7 @@ int main(int argc, char* argv[]) {
     {
         gui::SetupDialog dialog;
         dialog.show();
-        test_support::spin_events(20);
+        app.processEvents();
 
         auto* combo = dialog.findChild<QComboBox*>();
         expect(combo != nullptr, "布阵对话框里有算法下拉框");
@@ -76,9 +77,11 @@ int main(int argc, char* argv[]) {
 
             // 真实路径：展开候选列表，弹出层在这一步创建并继承样式字体。
             combo->showPopup();
-            test_support::spin_events(50);
+            expect(test_support::wait_until([&] { return combo->view()->isVisible(); }, 1000,
+                                            "下拉列表可见"),
+                   "算法候选列表展开");
             combo->hidePopup();
-            test_support::spin_events(10);
+            app.processEvents();
         }
     }
     qInstallMessageHandler(previous_handler);

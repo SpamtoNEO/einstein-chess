@@ -9,69 +9,26 @@
 /// 状态。慢机器上只是多转几圈事件循环，不会因为 sleep 不够而假失败。
 
 #include <QApplication>
-#include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
-#include <cstdio>
-#include <iostream>
-#include <string_view>
-#include <vector>
 
 #include "ai/ai.h"
 #include "components/board_widget.h"
 #include "core/game.h"
+#include "gui_fixture.h"
 #include "qt_wait.h"
+#include "test_directory.h"
 #include "test_support.h"
 #include "views/game_widget.h"
 
 using test_support::expect;
-
-namespace {
-
-std::vector<QString> label_texts(gui::GameWidget& widget) {
-    std::vector<QString> texts;
-    for (auto* label : widget.findChildren<QLabel*>()) {
-        texts.push_back(label->text());
-    }
-    return texts;
-}
-
-bool any_contains(const std::vector<QString>& texts, const QString& needle) {
-    for (const auto& text : texts) {
-        if (text.contains(needle)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-QPushButton* find_button(gui::GameWidget& widget, const QString& text) {
-    for (auto* button : widget.findChildren<QPushButton*>()) {
-        if (button->text() == text) {
-            return button;
-        }
-    }
-    return nullptr;
-}
-
-// 造出"轮到蓝方(AI)思考"的真实局面：红先走一步，蓝掷骰后停在 Player2Thinking。
-core::GameState make_ai_thinking_state() {
-    core::Game game;
-    game.prepare_new_game(core::Side::Red);
-    game.submit_layout(core::Side::Red, {1, 2, 3, 4, 5, 6});
-    game.submit_layout(core::Side::Blue, ai::decide_layout());
-    game.roll_dice();
-    const auto red_move = ai::decide_move(game.get_state());
-    game.make_move(red_move.from, red_move.to);
-    game.roll_dice();
-    return game.get_state();
-}
-
-}  // namespace
+using test_support::find_button;
+using test_support::has_label;
+using test_support::make_ai_thinking_state;
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
-    std::remove("test_gui_reconcile_scene.db");
+    const test_support::TestDirectory sandbox;
 
     const core::GameState thinking = make_ai_thinking_state();
 
@@ -79,7 +36,6 @@ int main(int argc, char** argv) {
         // 载入的存档停在 Player2Thinking：handle_ai_turn 必须接着把这一手走完，
         // 而不是只处理 ThrowingDice 后把界面留在“正在思考”。
         gui::GameWidget widget;
-        widget.set_scene_db_path("test_gui_reconcile_scene.db");
         widget.set_action_delays(1, 1, 1);  // 毫秒级推进，不必等真实的 500/800ms
         widget.resize(900, 700);
         widget.show();
@@ -93,8 +49,8 @@ int main(int argc, char** argv) {
                                         3000, "载入后 AI 完成该回合"),
                "载入 Player2Thinking 存档后 AI 补完该回合");
         expect(test_support::wait_until(
-                   [&] { return any_contains(label_texts(widget), QString::fromUtf8("轮到你了")); },
-                   3000, "状态文案回到人类回合"),
+                   [&] { return has_label(widget, QString::fromUtf8("轮到你了")); }, 3000,
+                   "状态文案回到人类回合"),
                "载入后状态文案回到人类回合");
     }
 
@@ -103,7 +59,6 @@ int main(int argc, char** argv) {
         // 条件的快照：load_game_state 会先做局面校验，这类数据在入口就被拒绝，
         // 测不到 handle_ai_turn 的异常兜底。非法枚举值能通过局面校验。
         gui::GameWidget widget;
-        widget.set_scene_db_path("test_gui_reconcile_scene.db");
         widget.set_action_delays(1, 1, 1);
         widget.resize(900, 700);
         widget.show();
@@ -120,12 +75,11 @@ int main(int argc, char** argv) {
         widget.load_game_state(thinking, static_cast<ai::Level>(99), core::RngState{});
 
         expect(test_support::wait_until(
-                   [&] { return any_contains(label_texts(widget), QString::fromUtf8("对局异常")); },
-                   3000, "AI 抛异常时中止对局"),
+                   [&] { return has_label(widget, QString::fromUtf8("对局异常")); }, 3000,
+                   "AI 抛异常时中止对局"),
                "AI 抛异常时中止对局，不伪造放弃回合");
         expect(history != nullptr && history->count() == 0, "异常发生在选子前，不落子");
-        expect(!any_contains(label_texts(widget), QString::fromUtf8("轮到你了")),
-               "中止态不把回合交给人类");
+        expect(!has_label(widget, QString::fromUtf8("轮到你了")), "中止态不把回合交给人类");
         expect(board != nullptr && !board->isEnabled(), "中止态禁用棋盘");
         expect(roll != nullptr && !roll->isEnabled(), "中止态禁用掷骰按钮");
         expect(save != nullptr && !save->isEnabled(), "中止态禁用保存按钮");
@@ -136,8 +90,8 @@ int main(int argc, char** argv) {
                                         3000, "中止后读档能继续完成回合"),
                "合法读档清除中止态");
         expect(test_support::wait_until(
-                   [&] { return any_contains(label_texts(widget), QString::fromUtf8("轮到你了")); },
-                   3000, "恢复后状态文案回到人类回合"),
+                   [&] { return has_label(widget, QString::fromUtf8("轮到你了")); }, 3000,
+                   "恢复后状态文案回到人类回合"),
                "恢复后回到人类回合");
         expect(board != nullptr && board->isEnabled(), "恢复后启用棋盘");
         expect(roll != nullptr && roll->isEnabled(), "恢复后启用掷骰按钮");
@@ -145,26 +99,23 @@ int main(int argc, char** argv) {
     }
 
     {
-        // 延迟动作由成员 QTimer 承载，start_new_game() 先 cancel_pending_actions()。
-        // 若用 QTimer::singleShot 排期，开新局或读档取消不掉：上一局的回调与新局的
-        // 回调同时到点，第一个掷骰后阶段变成 Player2Thinking，第二个看到就直接走子，
-        // 把思考停顿吞掉。这里把走子后等待与思考都设成 150ms，正确实现要 300ms 才
-        // 落子，250ms 的观察窗足以区分。
+        // 旧回调和新局掷骰都在短延迟后到期。若旧回调未取消，电脑会跳过思考停顿。
         gui::GameWidget widget;
-        widget.set_scene_db_path("test_gui_reconcile_scene.db");
-        widget.set_action_delays(1, 150, 150);
+        widget.set_action_delays(1, 30, 600);
         widget.resize(900, 700);
         widget.show();
         app.processEvents();
 
         auto* history = widget.findChild<QListWidget*>();
         expect(history != nullptr, "对局页暴露历史列表");
-        widget.load_game_state(thinking, ai::kDefaultLevel,
-                               core::RngState{});  // 排一个 150ms 的 AI 回调
+        widget.load_game_state(thinking, ai::kDefaultLevel, core::RngState{});
         widget.start_new_game(core::Side::Blue, {1, 2, 3, 4, 5, 6}, ai::Level::Search);
 
+        expect(test_support::wait_until([&] { return has_label(widget, QStringLiteral("思考中")); },
+                                        3000, "新局掷骰完成"),
+               "新局先进入思考阶段");
         expect(test_support::expect_remains_false(
-                   [&] { return history != nullptr && history->count() > 0; }, 250,
+                   [&] { return history != nullptr && history->count() > 0; }, 120,
                    "新局思考延迟前出现 AI 落子"),
                "新局取消上一局排队的 AI 动作");
         expect(test_support::wait_until([&] { return history != nullptr && history->count() == 1; },
@@ -181,7 +132,6 @@ int main(int argc, char** argv) {
         // 返回主页必须停掉已经排队的 AI 动作：否则玩家切回菜单后，AI 仍在后台
         // 修改一个既看不到、也没有“继续对局”入口的局面。
         gui::GameWidget widget;
-        widget.set_scene_db_path("test_gui_reconcile_scene.db");
         widget.set_action_delays(1, 150, 150);
         widget.resize(900, 700);
         widget.show();
@@ -193,6 +143,9 @@ int main(int argc, char** argv) {
         expect(exit != nullptr, "对局页暴露返回主页按钮");
         widget.load_game_state(thinking, ai::kDefaultLevel,
                                core::RngState{});  // 排一个 150ms 的 AI 回调
+        if (!exit) {
+            return test_support::finish();
+        }
         exit->click();
 
         expect(test_support::expect_remains_false(
@@ -201,6 +154,5 @@ int main(int argc, char** argv) {
                "返回主页取消排队动作");
     }
 
-    std::remove("test_gui_reconcile_scene.db");
     return test_support::finish();
 }

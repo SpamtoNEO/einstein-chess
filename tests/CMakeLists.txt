@@ -10,13 +10,12 @@ include(CMakeParseArguments)
 #                   [TIMEOUT <秒>]
 #                   [LABEL <标签>...]
 #                   [ENVIRONMENT <变量=值>...]
-#                   [RESOURCE_LOCK <资源名>]
-#                   [WORKING_DIRECTORY <目录>])
+#                   [RESOURCE_LOCK <资源名>])
 #
 # 默认超时 60 秒：任何一个用例卡死时 CTest 会杀掉进程并判失败，
 # 而不是让整条 ctest 永远挂住。LABEL 供 `ctest -L gui` 之类的子集运行使用。
 function(einstein_add_test name target)
-    cmake_parse_arguments(TEST "" "TIMEOUT;RESOURCE_LOCK;WORKING_DIRECTORY"
+    cmake_parse_arguments(TEST "" "TIMEOUT;RESOURCE_LOCK"
                           "LABEL;ENVIRONMENT" ${ARGN})
 
     if(NOT TEST_TIMEOUT)
@@ -34,9 +33,6 @@ function(einstein_add_test name target)
     endif()
     if(TEST_RESOURCE_LOCK)
         set_tests_properties(${name} PROPERTIES RESOURCE_LOCK "${TEST_RESOURCE_LOCK}")
-    endif()
-    if(TEST_WORKING_DIRECTORY)
-        set_tests_properties(${name} PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIRECTORY}")
     endif()
 endfunction()
 
@@ -183,17 +179,13 @@ if(EINSTEIN_BUILD_GUI)
                       ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
                       RESOURCE_LOCK qt_gui)
 
-    # 对话框用例：直接构造并操作控件，不进入模态循环。
-    # 存档对话框按相对路径打开 einstein_save.db，因此必须有独立工作目录；
+    # 存档对话框用例自行切换到独立目录，也支持手动启动。
     add_executable(test_gui_dialogs gui_dialogs_test.cpp)
     target_link_libraries(test_gui_dialogs PRIVATE einstein_gui_lib einstein_warnings)
-    set(GUI_DIALOGS_WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/gui_dialogs)
-    file(MAKE_DIRECTORY ${GUI_DIALOGS_WORK_DIR})
     einstein_add_test(gui_dialogs test_gui_dialogs
                       TIMEOUT 60 LABEL gui
                       ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-                      RESOURCE_LOCK qt_gui
-                      WORKING_DIRECTORY ${GUI_DIALOGS_WORK_DIR})
+                      RESOURCE_LOCK qt_gui)
 
     # 样式表回归：QSS 编进测试可执行文件，加载后展开下拉列表，
     # 断言没有 QFont 字号警告（px 字号会让弹出层拿到 pointSize 为 -1 的字体）。
@@ -229,15 +221,13 @@ add_cli_test(cli_eof_after_ai cli_endgame -DHELPER=$<TARGET_FILE:make_endgame_sa
 
 # 匹配工具用例：参数表校验、布阵来源、镜像自检、逐手耗时与 CSV 报告的往返。
 # 只跑少量浅层对局，CSV 与布阵文件留在构建目录。
-set(MATCH_CLI_WORK_DIR ${CMAKE_CURRENT_BINARY_DIR}/match_cli)
-file(MAKE_DIRECTORY ${MATCH_CLI_WORK_DIR})
 add_test(NAME match_cli
          COMMAND ${CMAKE_COMMAND}
                  -DEXE=$<TARGET_FILE:einstein_match>
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/match_cli_test.cmake
 )
 set_tests_properties(match_cli PROPERTIES
-                     TIMEOUT 60 LABELS cli WORKING_DIRECTORY ${MATCH_CLI_WORK_DIR})
+                     TIMEOUT 60 LABELS cli)
 
 # 纯解析单测：不启动进程、不依赖 Qt/SQLite，专门覆盖整行数字与菜单编号的边界。
 add_executable(test_parse_integer parse_integer_test.cpp)
