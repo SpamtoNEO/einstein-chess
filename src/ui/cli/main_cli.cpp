@@ -8,104 +8,24 @@
 
 #include <array>
 #include <cstddef>
-#include <cstdint>
 #include <exception>
-#include <filesystem>
 #include <iostream>
-#include <limits>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
-#include <string_view>
 #include <vector>
 
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
-
 #include "ai/ai.h"
+#include "cli_options.h"
 #include "core/game.h"
 #include "core/game_state.h"
 #include "core/rules.h"
 #include "core/types.h"
 #include "menu_input.h"
-#include "parse/args.h"
 #include "parse/integer.h"
 #include "storage/save_manager.h"
 
 namespace {
-
-#ifdef _WIN32
-std::wstring multi_byte_to_wide(UINT code_page, std::string_view text) {
-    if (text.empty()) {
-        return {};
-    }
-    if (text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
-        throw std::runtime_error("路径过长，无法转换");
-    }
-    const int width =
-        MultiByteToWideChar(code_page, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-    if (width <= 0) {
-        throw std::runtime_error("无法把路径从当前代码页转换为宽字符");
-    }
-    std::wstring wide(static_cast<std::size_t>(width), L'\0');
-    if (MultiByteToWideChar(code_page, 0, text.data(), static_cast<int>(text.size()), wide.data(),
-                            width) != width) {
-        throw std::runtime_error("无法把路径从当前代码页转换为宽字符");
-    }
-    return wide;
-}
-
-std::string wide_to_utf8(std::wstring_view text) {
-    if (text.empty()) {
-        return {};
-    }
-    if (text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
-        throw std::runtime_error("路径过长，无法转换为 UTF-8");
-    }
-    const int bytes = WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
-                                          nullptr, 0, nullptr, nullptr);
-    if (bytes <= 0) {
-        throw std::runtime_error("无法把路径转换为 UTF-8");
-    }
-    std::string result(static_cast<std::size_t>(bytes), '\0');
-    if (WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), result.data(),
-                            bytes, nullptr, nullptr) != bytes) {
-        throw std::runtime_error("无法把路径转换为 UTF-8");
-    }
-    return result;
-}
-
-// Windows 的 main 参数来自当前 ANSI 代码页；std::filesystem 与 SQLite 都按 UTF-8
-// 理解窄字符串，因此先把 argv 转成 UTF-8，再交给后续路径/数据库代码。
-std::string argv_to_utf8(std::string_view text) {
-    return wide_to_utf8(multi_byte_to_wide(CP_ACP, text));
-}
-
-std::filesystem::path path_from_utf8(std::string_view text) {
-    return std::filesystem::path(multi_byte_to_wide(CP_UTF8, text));
-}
-
-std::string path_to_utf8(const std::filesystem::path& path) {
-    return wide_to_utf8(path.wstring());
-}
-#else
-std::string argv_to_utf8(std::string_view text) {
-    return std::string(text);
-}
-
-std::filesystem::path path_from_utf8(std::string_view text) {
-    return std::filesystem::path(text);
-}
-
-std::string path_to_utf8(const std::filesystem::path& path) {
-    return path.string();
-}
-#endif
 
 // 读取一整行输入。stdin 到达 EOF（管道读完、Ctrl+D / Ctrl+Z）时返回 false：
 // 调用方必须立刻退出，否则 getline 会持续失败、外层循环拿着空串空转成死循环。
@@ -315,86 +235,19 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, ai::Level a
 }  // namespace
 
 int main(int argc, char* argv[]) {
-#ifdef _WIN32
-    // Windows 控制台的默认代码页通常不是 UTF-8，直接输出中文和棋盘符号会乱码。
-    // 这里用 Win32 API 切换输入/输出代码页，而不是 system("chcp ...")：
-    // 不启动 cmd.exe 子进程，也不会让 chcp 读走被重定向的 stdin 第一行。
-    const bool output_ok = SetConsoleOutputCP(CP_UTF8) != 0;
-    const bool input_ok = SetConsoleCP(CP_UTF8) != 0;
-    if (!output_ok || !input_ok) {
-        std::cerr << "警告：无法将 Windows 控制台切换到 UTF-8，中文可能显示异常。\n";
-    }
-#endif
+    cli::setup_console();
     std::cout << "=== 爱因斯坦棋 (CLI) ===\n";
 
-    // --seed <n>：固定骰子与 AI 的随机源，同种子可复现同一局。
-    // --db <path>：显式指定存档库；不指定时仍跟随当前工作目录。
-    std::string db_path(storage::kDefaultDbPath);
-    std::optional<std::uint32_t> cli_seed;
-    constexpr std::array<parse::OptionSpec, 2> kOptionSpecs{{
-        {"--seed", true, "<n>"},
-        {"--db", true, "<路径>"},
-    }};
-    parse::Args args(argc, argv, kOptionSpecs);
-    parse::Args::Option option;
-    while (true) {
-        const parse::Args::Status status = args.next(option);
-        if (status == parse::Args::Status::Done) {
-            break;
-        }
-        const std::string_view name = option.name;
-        if (status == parse::Args::Status::Positional) {
-            std::cerr << "多余的参数: " << option.value << "\n";
-            return 2;
-        }
-        if (status == parse::Args::Status::Unknown) {
-            std::cerr << "未知参数: " << name << "（可用: " << args.usage() << "）\n";
-            return 2;
-        }
-        if (status == parse::Args::Status::UnexpectedValue) {
-            std::cerr << "--db 与 --seed 都不接受 =值 的写法\n";
-            return 2;
-        }
-        if (status == parse::Args::Status::MissingValue && name == "--seed") {
-            std::cerr << "--seed 需要一个 0.." << std::numeric_limits<unsigned int>::max()
-                      << " 的整数\n";
-            return 2;
-        }
-        if (status == parse::Args::Status::MissingValue) {
-            std::cerr << "--db 需要一个存档文件路径\n";
-            return 2;
-        }
-        if (name == "--seed") {
-            const auto seed = parse::uint32(option.value);
-            if (!seed) {
-                std::cerr << "--seed 需要一个 0.." << std::numeric_limits<unsigned int>::max()
-                          << " 的整数，收到: " << std::string(option.value) << "\n";
-                return 2;
-            }
-            cli_seed = static_cast<std::uint32_t>(*seed);
-            continue;
-        }
-        // 走到这里只剩 --db。
-        try {
-            db_path = argv_to_utf8(std::string(option.value));
-        } catch (const std::exception& exception) {
-            std::cerr << "--db 的路径无法转换为 UTF-8: " << exception.what() << "\n";
-            return 2;
-        }
-        if (db_path.empty()) {
-            std::cerr << "--db 的路径不能为空\n";
-            return 2;
-        }
+    const auto options = cli::parse_options(argc, argv);
+    if (!options) {
+        return 2;
     }
 
-    // 把即将使用的存档库绝对路径告诉玩家：CLI 默认跟随启动目录，
-    // 不打印的话用户很难判断刚才的存档到底落在哪里。路径转换与 absolute 都可能失败，
-    // 失败时给出可读提示并退出，而不是让 filesystem_error 穿出 main。
-    std::string db_display = db_path;
+    // 相对路径跟随启动目录，打印绝对路径方便找到存档。
+    const auto& db_path = options->db_path;
+    std::string db_display;
     try {
-        const std::filesystem::path absolute_db =
-            std::filesystem::absolute(path_from_utf8(db_path));
-        db_display = path_to_utf8(absolute_db);
+        db_display = cli::absolute_db_path(db_path);
     } catch (const std::exception& e) {
         std::cerr << "无法解析存档路径 " << db_path << ": " << e.what() << "\n";
         return 1;
@@ -435,7 +288,7 @@ int main(int argc, char* argv[]) {
         // 骰子与 AI 两个随机源必须同时按同一种子重置：只播种一个，另一侧仍会
         // 随上一局的状态漂移，同种子也就复现不出同一局。新局统一用 Game 的种子
         // 播种 AI，这样开局的同一条打印就能复现两侧。
-        core::Game game = cli_seed ? core::Game(*cli_seed) : core::Game();
+        core::Game game = options->seed ? core::Game(*options->seed) : core::Game();
         ai::set_random_seed(game.seed());
         if (choice_str == "2") {
             // 列存档只依赖数据库；表结构损坏、被锁或 IO 失败都不应终止进程，
@@ -545,8 +398,7 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        // 布阵：人类输入 1~6 的排列，AI 立即随机布阵；双方就绪后
-        // check_both_ready 自动进入掷骰阶段，固定红方先手。
+        // 人类手动布阵，电脑使用固定布阵。双方就绪后由红方先掷骰。
         std::cout << "【布阵阶段】\n";
         while (true) {
             std::cout << "请输入 " << core::side_name(player1_side)
@@ -565,9 +417,6 @@ int main(int argc, char* argv[]) {
                 continue;
             }
 
-            // 先把两边的布局都算出来再提交：decide_layout 若抛异常，此时棋盘上
-            // 还没有任何一方就绪，重试可以重新提交；否则人类已就绪、重试会被
-            // “该方提交过布阵”挡死。
             const std::array<int, core::Board::kChessCount> ai_layout = ai::decide_layout();
             try {
                 // 排列是否合法（1~6 各一个）由 Board::setup_custom 校验；
