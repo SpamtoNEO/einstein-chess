@@ -361,25 +361,30 @@ int main() {
         expect(std::abs(nonzero.value(ntuple_state, core::Side::Red) - 0.5) > 1e-6,
                "非零权重会改变 n-tuple 估值");
 
+        // 先用不同的权重尝试覆盖，检查原文件的每个字节都保持不变。
+        const auto valid_bytes = read_bytes(kNtuplePath);
+        bool overwrite_rejected = false;
+        try {
+            nonzero.save(kNtuplePath);
+        } catch (const std::runtime_error&) {
+            overwrite_rejected = true;
+        }
+        expect(overwrite_rejected && read_bytes(kNtuplePath) == valid_bytes, "已有权重不可被覆盖");
+
         // 非有限权重既不能保存，也不能从文件加载；否则一次 NaN 学习率会把整份模型
         // 写坏，且加载端看起来一切正常。
         ai::detail::NtupleWeights nonfinite;
         nonfinite.weights()[0] = std::nanf("");
         bool save_rejected = false;
         try {
-            nonfinite.save(kNtuplePath);
+            nonfinite.save(kMissingNtuplePath);
         } catch (const std::runtime_error&) {
             save_rejected = true;
         }
         expect(save_rejected, "n-tuple 保存拒绝非有限权重");
 
         // 再构造一个 checksum 正确、但权重含 NaN 的文件，确认加载端也会拒绝。
-        std::vector<std::uint8_t> nan_bytes;
-        {
-            std::ifstream input(kNtuplePath, std::ios::binary);
-            nan_bytes.assign(std::istreambuf_iterator<char>(input),
-                             std::istreambuf_iterator<char>());
-        }
+        auto nan_bytes = valid_bytes;
         expect(!nan_bytes.empty(), "n-tuple 权重文件可读");
         const std::size_t payload_size = nan_bytes.size() - sizeof(std::uint64_t);
         const std::size_t weight_offset =
@@ -390,20 +395,9 @@ int main() {
         for (std::size_t i = 0; i < sizeof(std::uint64_t); ++i) {
             nan_bytes[payload_size + i] = static_cast<std::uint8_t>(checksum >> (8 * i));
         }
-        {
-            std::ofstream output(kNtuplePath, std::ios::binary | std::ios::trunc);
-            output.write(reinterpret_cast<const char*>(nan_bytes.data()),
-                         static_cast<std::streamsize>(nan_bytes.size()));
-        }
-        bool load_rejected = false;
-        try {
-            [[maybe_unused]] const ai::detail::NtupleWeights& ignored =
-                ai::detail::NtupleWeights::load(kNtuplePath);
-        } catch (const std::runtime_error&) {
-            load_rejected = true;
-        }
-        expect(load_rejected, "n-tuple 加载拒绝校验和正确但含 NaN 的权重");
-        loaded.save(kNtuplePath);
+        write_bytes(kNtuplePath, nan_bytes);
+        expect(load_throws(kNtuplePath), "n-tuple 加载拒绝校验和正确但含 NaN 的权重");
+        write_bytes(kNtuplePath, valid_bytes);
 
         ai::PlayerConfig config;
         config.search = ai::SearchKind::Mcts;
@@ -434,7 +428,6 @@ int main() {
             "期望搜索 + n-tuple 着法合法");
 
         // 损坏/缺失的权重文件必须抛出可诊断异常，而不是返回半初始化权重。
-        const std::vector<std::uint8_t> valid_bytes = read_bytes(kNtuplePath);
         std::vector<std::uint8_t> corrupt = valid_bytes;
         corrupt.back() ^= 0xFFU;
         write_bytes(kNtuplePath, corrupt);
@@ -450,7 +443,6 @@ int main() {
         write_bytes(kNtuplePath, corrupt);
         expect(load_throws(kNtuplePath), "n-tuple 文件截断被拒绝");
 
-        std::remove(kNtuplePath);
         expect(load_throws(kMissingNtuplePath), "n-tuple 权重缺失被拒绝");
 
         std::remove(kNtuplePath);

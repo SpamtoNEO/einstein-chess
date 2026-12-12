@@ -60,9 +60,9 @@ public:
     /// @throws std::runtime_error 文件不存在、格式不符、校验失败或权重数量不对
     [[nodiscard]] static NtupleWeights load(const std::string& path);
 
-    /// @brief 把权重写入文件。
-    /// @param path 输出路径；父目录必须已存在
-    /// @throws std::runtime_error 无法写入
+    /// @brief 把权重写入新文件；目标已存在时拒绝，不覆盖。
+    /// @param path 输出路径；父目录必须已存在，目标文件本身不得存在
+    /// @throws std::runtime_error 目标或 `<path>.tmp` 已存在、父目录缺失或无法写入
     void save(const std::string& path) const;
 
     /// @brief 8 个 tuple 的布局。

@@ -13,6 +13,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -273,38 +274,54 @@ void NtupleWeights::save(const std::string& path) const {
     }
     append_u64(bytes, checksum(bytes));
 
-    // 先写临时文件再替换：写到一半崩溃时旧权重仍然完整可用。
-    // 目标文件在 Windows 上存在时 rename 会失败，所以失败后先删再改名；
-    // 删除与改名之间有一个极短的窗口，它挡不住这一瞬，但挡住了"写一半"。
+    // 用专属临时目录隔离并发写入。写完后用硬链接创建目标，已有同名文件时链接会失败。
     const std::filesystem::path target(path);
-    const std::filesystem::path staging(path + ".tmp");
+    const std::filesystem::path staging_dir(path + ".tmp");
+    const std::filesystem::path staging_file = staging_dir / "ntuple.bin";
+
+    std::error_code error;
+    if (!std::filesystem::create_directory(staging_dir, error)) {
+        if (error) {
+            throw std::runtime_error("无法创建 n-tuple 权重临时目录: " + staging_dir.string() +
+                                     ": " + error.message());
+        }
+        throw std::runtime_error("n-tuple 权重临时目录已存在，拒绝覆盖: " + staging_dir.string());
+    }
+
+    // 只清理自己创建的文件和空目录。
+    const auto cleanup = [&] {
+        std::error_code ignored;
+        std::filesystem::remove(staging_file, ignored);
+        std::filesystem::remove(staging_dir, ignored);
+    };
+
     {
-        std::ofstream output(staging, std::ios::binary | std::ios::trunc);
+        std::ofstream output(staging_file, std::ios::binary | std::ios::trunc);
         if (!output) {
+            cleanup();
             throw std::runtime_error("无法写入 n-tuple 权重文件: " + path);
         }
         output.write(reinterpret_cast<const char*>(bytes.data()),
                      static_cast<std::streamsize>(bytes.size()));
-        output.flush();
+        output.close();
         if (!output) {
-            std::error_code ignored;
-            std::filesystem::remove(staging, ignored);
+            cleanup();
             throw std::runtime_error("写入 n-tuple 权重文件失败: " + path);
         }
     }
-    std::error_code error;
-    std::filesystem::rename(staging, target, error);
+
+    error.clear();
+    std::filesystem::create_hard_link(staging_file, target, error);
     if (error) {
-        std::error_code ignored;
-        std::filesystem::remove(target, ignored);
-        error.clear();
-        std::filesystem::rename(staging, target, error);
+        const std::string reason = error.message();
+        const bool target_exists = error == std::errc::file_exists;
+        cleanup();
+        if (target_exists) {
+            throw std::runtime_error("n-tuple 权重文件已存在，拒绝覆盖: " + path);
+        }
+        throw std::runtime_error("发布 n-tuple 权重文件失败: " + path + ": " + reason);
     }
-    if (error) {
-        std::error_code ignored;
-        std::filesystem::remove(staging, ignored);
-        throw std::runtime_error("替换 n-tuple 权重文件失败: " + path);
-    }
+    cleanup();
 }
 
 const std::array<NtupleTuple, kNtupleTupleCount>& NtupleWeights::tuples() const noexcept {

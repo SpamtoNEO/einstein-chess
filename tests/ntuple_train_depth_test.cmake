@@ -12,8 +12,9 @@ endif()
 
 file(MAKE_DIRECTORY "${OUTPUT_DIR}")
 
+string(RANDOM LENGTH 16 run_id)
 foreach(depth 1 2)
-    set(output "${OUTPUT_DIR}/depth_${depth}.bin")
+    set(output "${OUTPUT_DIR}/depth_${depth}_${run_id}.bin")
     execute_process(
         COMMAND "${TRAINER}"
                 --games 2
@@ -37,6 +38,7 @@ foreach(depth 1 2)
         message(FATAL_ERROR "训练器 --depth ${depth} 未生成 ${output}")
     endif()
     file(SHA256 "${output}" depth_${depth}_hash)
+    file(REMOVE "${output}")
 endforeach()
 
 if(depth_1_hash STREQUAL depth_2_hash)
