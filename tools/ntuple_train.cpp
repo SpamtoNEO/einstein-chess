@@ -93,16 +93,20 @@ bool parse_double(std::string_view text, double& value) {
 }
 
 void print_usage() {
+    const Options defaults;
     std::cout << "用法: einstein_train_ntuple [选项]\n\n"
-              << "  --games <局数>          自对弈局数（默认 5000）\n"
-              << "  --seed <整数>           骰子与 AI 的基准种子，支持 0x（默认 2026）\n"
-              << "  --depth <1-8>           生成样本用的期望搜索深度（默认 4）\n"
-              << "  --epsilon <0-1>         自对弈随机着法比例（默认 0.1）\n"
-              << "  --epochs <轮数>         训练轮数（默认 3）\n"
-              << "  --lr <实数>             学习率（默认 0.05）\n"
-              << "  --l2 <实数>             L2 正则系数（默认 1e-5）\n"
-              << "  --max-plies <手数>      单局手数上限（默认 160）\n"
-              << "  --validation-every <N>  每 N 局留一局做验证（默认 10）\n"
+              << "  --games <局数>          自对弈局数（默认 " << defaults.games << "）\n"
+              << "  --seed <整数>           骰子与 AI 的基准种子，支持 0x（默认 " << defaults.seed
+              << "）\n"
+              << "  --depth <1-8>           生成样本用的期望搜索深度（默认 " << defaults.depth
+              << "）\n"
+              << "  --epsilon <0-1>         自对弈随机着法比例（默认 " << defaults.epsilon << "）\n"
+              << "  --epochs <轮数>         训练轮数（默认 " << defaults.epochs << "）\n"
+              << "  --lr <实数>             学习率（默认 " << defaults.learning_rate << "）\n"
+              << "  --l2 <实数>             L2 正则系数（默认 " << defaults.l2 << "）\n"
+              << "  --max-plies <手数>      单局手数上限（默认 " << defaults.max_plies << "）\n"
+              << "  --validation-every <N>  每 N 局留一局做验证（默认 " << defaults.validation_every
+              << "）\n"
               << "  --no-augment            不做转置增广\n"
               << "  --output <路径>         权重输出路径（必填，必须是尚不存在的新路径）\n"
               << "  --help                  显示本说明\n";
