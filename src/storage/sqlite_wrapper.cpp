@@ -102,10 +102,6 @@ void Statement::bind(int index, int value) {
     check_bind(sqlite3_bind_int(stmt_, index, value), stmt_);
 }
 
-void Statement::bind(int index, double value) {
-    check_bind(sqlite3_bind_double(stmt_, index, value), stmt_);
-}
-
 void Statement::bind(int index, const std::string& value) {
     // SQLITE_TRANSIENT：让 SQLite 立即拷贝字符串内容。
     // 不用 SQLITE_STATIC，是因为调用方的 value 可能先于语句失效。
@@ -114,10 +110,6 @@ void Statement::bind(int index, const std::string& value) {
     check_bind(sqlite3_bind_text(stmt_, index, value.data(), static_cast<int>(value.size()),
                                  SQLITE_TRANSIENT),
                stmt_);
-}
-
-void Statement::bind_null(int index) {
-    check_bind(sqlite3_bind_null(stmt_, index), stmt_);
 }
 
 bool Statement::step() {
@@ -134,20 +126,10 @@ bool Statement::step() {
     }
 }
 
-void Statement::reset() {
-    // sqlite3_reset 的返回值是上一次 step 的错误码，那条错误已经由 step() 抛出；
-    // 复位本身不会失败，也没有“半复位”状态，所以这里不重复上报。
-    sqlite3_reset(stmt_);
-    // clear_bindings 不能省：reset 只复位执行状态，不会清理已绑定的参数。
-    sqlite3_clear_bindings(stmt_);
-}
-
 int Statement::column_int(int col) const {
     return sqlite3_column_int(stmt_, col);
 }
-double Statement::column_double(int col) const {
-    return sqlite3_column_double(stmt_, col);
-}
+
 std::string Statement::column_text(int col) const {
     // 列值为 SQL NULL（或内存不足）时返回 nullptr，这里统一折叠成空串。
     const unsigned char* text = sqlite3_column_text(stmt_, col);
@@ -157,10 +139,6 @@ std::string Statement::column_text(int col) const {
     // 按列长度取，而不是按 C 字符串：列值里混入 '\0' 时后半段不该被静默丢掉。
     const int bytes = sqlite3_column_bytes(stmt_, col);
     return std::string(reinterpret_cast<const char*>(text), static_cast<std::size_t>(bytes));
-}
-
-sqlite3_stmt* Statement::get() const {
-    return stmt_;
 }
 
 }  // namespace storage
