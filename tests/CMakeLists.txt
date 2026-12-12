@@ -119,6 +119,11 @@ add_executable(test_botzone_protocol botzone_protocol_test.cpp)
 target_link_libraries(test_botzone_protocol PRIVATE einstein_botzone_protocol einstein_warnings)
 einstein_add_test(botzone_protocol test_botzone_protocol TIMEOUT 60 LABEL botzone)
 
+add_test(NAME botzone_process
+         COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:einstein_botzone>
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/botzone_process_test.cmake)
+set_tests_properties(botzone_process PROPERTIES TIMEOUT 30 LABELS botzone)
+
 add_executable(test_save_format save_format_test.cpp)
 target_link_libraries(test_save_format PRIVATE einstein_storage einstein_warnings)
 einstein_add_test(save_format test_save_format TIMEOUT 60 LABEL storage)
