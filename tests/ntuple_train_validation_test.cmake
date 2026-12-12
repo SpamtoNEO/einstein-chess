@@ -1,26 +1,13 @@
-# 训练器参数回归：帮助与非法参数必须返回可区分的退出码，且不写出模型。
-#
-# 用法：cmake -DTRAINER=<einstein_train_ntuple> -DOUTPUT_DIR=<目录>
-#            -P ntuple_train_validation_test.cmake
-#
-# `--help` 是成功请求（退出 0）；无参数与非法参数是用法错误（退出 2）。
-# `--lr nan` / `--epsilon nan` / `--l2 inf` 必须被拒绝：from_chars 会把它们解析成
-# 非有限 double，若直接进入训练会把整份权重污染成 NaN。
+# 用模拟的已有权重验证错误参数和同名输出都不会覆盖模型。
+include("${CMAKE_CURRENT_LIST_DIR}/test_directory.cmake")
 
-if(NOT DEFINED TRAINER OR NOT DEFINED OUTPUT_DIR)
-    message(FATAL_ERROR "ntuple_train_validation_test.cmake requires -DTRAINER=<path> and -DOUTPUT_DIR=<dir>")
-endif()
-
-# 即使旧版训练器误用默认路径，也只能写到本次测试的目录。
-string(RANDOM LENGTH 16 run_id)
-set(work "${OUTPUT_DIR}/run-${run_id}")
 file(MAKE_DIRECTORY "${work}/data")
 set(bundled "${work}/data/ntuple_einstein_v3.bin")
 file(WRITE "${bundled}" "original model")
 
 function(run_case name expected)
     execute_process(
-        COMMAND "${TRAINER}" ${ARGN}
+        COMMAND "${EXE}" ${ARGN}
         WORKING_DIRECTORY "${work}"
         RESULT_VARIABLE result
         OUTPUT_VARIABLE stdout
@@ -57,4 +44,4 @@ file(READ "${work}/trial.bin.tmp" staging)
 if(NOT staging STREQUAL "other writer")
     message(FATAL_ERROR "修改了已有的临时文件")
 endif()
-file(REMOVE_RECURSE "${work}")
+clean_test_directory()

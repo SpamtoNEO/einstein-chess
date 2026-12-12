@@ -89,25 +89,13 @@ target_include_directories(test_ai_match PRIVATE ${PROJECT_SOURCE_DIR}/benchmark
 target_link_libraries(test_ai_match PRIVATE einstein_ai einstein_core einstein_warnings)
 einstein_add_test(ai_match test_ai_match TIMEOUT 30 LABEL ai)
 
-# 训练器不在运行时库里，用一个脚本用例验证 --depth 不是死参数；两局一 epoch
-# 足够产生不同的自对弈轨迹，又不会把测试时间拖长。
-set(NTUPLE_TRAIN_DEPTH_DIR ${CMAKE_CURRENT_BINARY_DIR}/ntuple_train_depth)
-file(MAKE_DIRECTORY ${NTUPLE_TRAIN_DEPTH_DIR})
-add_test(NAME ntuple_train_depth
-         COMMAND ${CMAKE_COMMAND}
-                 "-DTRAINER=$<TARGET_FILE:einstein_train_ntuple>"
-                 "-DOUTPUT_DIR=${NTUPLE_TRAIN_DEPTH_DIR}"
-                 -P ${CMAKE_CURRENT_SOURCE_DIR}/ntuple_train_depth_test.cmake)
+# 训练器测试只跑极小样本，检查参数是否生效和输出文件是否安全。
+foreach(name IN ITEMS ntuple_train_depth ntuple_train_validation)
+    add_test(NAME ${name}
+             COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:einstein_train_ntuple>
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/${name}_test.cmake)
+endforeach()
 set_tests_properties(ntuple_train_depth PROPERTIES TIMEOUT 90 LABELS ai)
-
-# 训练器参数入口：--help 成功、无参数/非法参数失败，且非法浮点不能写出坏模型。
-set(NTUPLE_TRAIN_VALIDATION_DIR ${CMAKE_CURRENT_BINARY_DIR}/ntuple_train_validation)
-file(MAKE_DIRECTORY ${NTUPLE_TRAIN_VALIDATION_DIR})
-add_test(NAME ntuple_train_validation
-         COMMAND ${CMAKE_COMMAND}
-                 "-DTRAINER=$<TARGET_FILE:einstein_train_ntuple>"
-                 "-DOUTPUT_DIR=${NTUPLE_TRAIN_VALIDATION_DIR}"
-                 -P ${CMAKE_CURRENT_SOURCE_DIR}/ntuple_train_validation_test.cmake)
 set_tests_properties(ntuple_train_validation PROPERTIES TIMEOUT 30 LABELS ai)
 
 add_executable(test_botzone_protocol botzone_protocol_test.cpp)
@@ -220,7 +208,6 @@ add_cli_test(cli_endgame cli_endgame -DHELPER=$<TARGET_FILE:make_endgame_save>)
 add_cli_test(cli_eof_after_ai cli_endgame -DHELPER=$<TARGET_FILE:make_endgame_save> -DAI_WIN=ON)
 
 # 匹配工具用例：参数表校验、布阵来源、镜像自检、逐手耗时与 CSV 报告的往返。
-# 只跑少量浅层对局，CSV 与布阵文件留在构建目录。
 add_test(NAME match_cli
          COMMAND ${CMAKE_COMMAND}
                  -DEXE=$<TARGET_FILE:einstein_match>

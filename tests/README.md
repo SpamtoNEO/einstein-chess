@@ -17,7 +17,7 @@ ctest --test-dir build -R '^ai_search$' -V           # 查看一个用例的每�
 
 C++ 测试用 [expect 和 finish](test_support.h) 记录断言并返回退出码。
 需要启动程序的场景由 CMake 脚本传入参数和输入，核对退出码、输出或生成的文件。
-例如 [命令行存读档](cli_flow_test.cmake) 在两次启动之间共用一份测试数据库。
+例如[命令行存读档](cli_flow_test.cmake)比较直接续玩和重新启动读档两条路径的骰序。
 
 ## 失败时去哪里看
 
@@ -25,17 +25,18 @@ C++ 测试用 [expect 和 finish](test_support.h) 记录断言并返回退出码
 | --- | --- | --- |
 | `core` | 合法着法、阶段切换、骰子序列 | [独立规则对照](core_rules_test.cpp) |
 | `ai` | 走棋、档位、配对或训练参数 | [换边与播种](ai_match_test.cpp) |
-| `storage` | 存档读写与非法数据 | [存档往返](storage_roundtrip_test.cpp) |
+| `storage` | 存档读写与非法数据 | [存档往返](storage_roundtrip_test.cpp) · [损坏样本](save_format_test.cpp) |
 | `gui` | 点击位置、对话框、定时器与状态显示 | [棋盘边缘点击](board_geometry_test.cpp) |
 | `cli` | 参数解析、交互、程序输出与报告 | [比赛报告](match_cli_test.cmake) |
-| `botzone` | 平台消息与响应 | [协议输入](botzone_protocol_test.cpp) |
+| `botzone` | 平台消息与响应 | [协议输入](botzone_protocol_test.cpp) · [程序入口](botzone_process_test.cmake) |
 
 GUI 用例使用 Qt 的 `offscreen` 平台。关闭 GUI 构建时，CTest 会跳过这些用例。
 真实窗口的缩放、字体和鼠标手感需要在桌面检查。棋力比较另见[配对比赛](../docs/MATCH.md)。
 
 ## 添加或合并用例
 
-- 在[测试注册表](CMakeLists.txt)设置目标、标签、超时和工作目录。写文件的测试使用独立路径。
+- 在[测试注册表](CMakeLists.txt)设置目标、标签和超时。写文件时使用独立目录，见
+  [C++ 用例](test_directory.h)和 [CMake 脚本](test_directory.cmake)。
 - 同一行为的不同输入放在一起。用手算局面、固定输入或[独立规则实现](reference_rules.cpp)判断结果。
-  随机行为固定种子。只有指定走法确实是要求时才固定坐标。
+  随机行为固定种子。只有指定走法确实是要求时才固定坐标。可调预算检查约束，避免写死预设数值。
 - 合并测试时逐项核对断言，保留能复现旧问题的最小场景。历史原因写入[缺陷记录](../docs/HISTORY.md)。
