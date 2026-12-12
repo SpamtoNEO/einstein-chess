@@ -460,7 +460,7 @@ constexpr int kMaxPlies = 10'000;
 /// @param side 出错信息里的方位名（"A" 或 "B"）
 /// @param error 失败原因
 /// @return 给了权重就必须用 n-tuple 评估；用 n-tuple 时必须能找到权重文件。
-///         参数取的是选项里的文本而不是 `config.weights_path`，见 `#weights-silently-ignored`。
+/// @note 校验时尚未把权重路径写入配置，因此直接读取命令行选项。
 [[nodiscard]] bool check_weights(const ai::PlayerConfig& config, const std::string& weights_text,
                                  std::string_view side, std::string& error) {
     if (config.eval != ai::EvalKind::Ntuple) {
@@ -839,8 +839,7 @@ struct Summary {
     std::vector<double> ms;  ///< 全部单步耗时
     std::map<std::pair<std::optional<std::size_t>, std::optional<std::size_t>>, PairTally>
         pairs;  ///< 按布阵对分组；从指定局面开局时两者都为空
-    /// 按 (AI 种子, 组号) 分块：各分片的组号都从 0 开始，只用组号会把不同分片并成一块，
-    /// 见 `#pair-block-shard-key`。
+    // 各分片的组号都从 0 开始，分块时须同时区分 AI 种子。
     std::map<std::pair<std::uint32_t, int>, BlockTally> blocks;
 };
 

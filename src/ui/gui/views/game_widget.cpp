@@ -328,8 +328,7 @@ void GameWidget::on_cell_clicked(core::Pos pos) {
     }
     // 快照：后续分支只读它，避免每步重新 get_state()。
     auto state = game_.get_state();
-    // 越界点击直接丢弃，不让 Pos 流到 Board::at；
-    // 坐标换算的误差见 `#board-remainder-click`。
+    // 格宽取整后可能剩下几像素，点击边缘留白时不能访问棋盘。
     if (pos.x >= core::Board::kSize || pos.y >= core::Board::kSize) {
         return;
     }
@@ -576,8 +575,6 @@ void GameWidget::update_ui() {
         return;
     }
 
-    // 思考阶段理论上必有骰子，但存档可能自相矛盾，用 "?" 兜底而不直接解引用
-    // optional；成因见 `#save-unchecked-state`。
     const QString dice_text =
         state.current_dice ? QString::number(*state.current_dice) : QStringLiteral("?");
 

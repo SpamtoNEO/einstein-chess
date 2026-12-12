@@ -1,12 +1,8 @@
 /// @file src/ai/expectiminimax.cpp
 /// @brief Expectiminimax 搜索实现：固定深度，或按节点/墙钟预算的迭代加深。
 ///
-/// 己方/对方是 MAX/MIN 节点，掷骰是 CHANCE 节点（1..kDiceFaceCount 等概率），叶节点用竞速
-/// 胜率评估。搜索只读传入局面，CHANCE 节点只改自己的副本。
-///
-/// 迭代加深的预算按**节点数**而不是墙钟累计：同一局面在同一种子与同一预算下必定给出同一
-/// 决策，所以搜索过程不读墙钟。墙钟预算只在调用方明确设成 >0 时生效（Botzone 适配层用它
-/// 换取"上限内尽量深"），此时放弃复现承诺。
+/// 己方选最大值，对方选最小值，掷骰节点取各骰面的平均值。叶节点按配置评估。
+/// 搜索只读传入局面，掷骰节点只修改自己的副本。预算行为见 `SearchConfig`。
 
 #include "expectiminimax.h"
 
@@ -36,13 +32,12 @@ namespace {
 // 终局值略高于/低于任何 [0,1] 的胜率，并让"更早获胜/更晚失败"更优。
 constexpr double kTerminalEpsilon = 1.0e-6;
 
-// 墙钟预算的检查间隔：每 kTimeCheckMask + 1 个节点读一次时钟，最坏超调不到 1 ms。
+// 每 kTimeCheckMask + 1 个节点检查一次时间，避免每个节点都读时钟。
 constexpr long long kTimeCheckMask = 255;
 
 /// @brief 一次决策内的节点计数与停机条件。
 ///
-/// 计数与节点预算都不依赖墙钟，因此节点的展开顺序固定、中断点固定；`aborted` 一旦置位，
-/// 上层必须丢弃本次迭代的结果，不能把半棵子树的值当成完整值使用。
+/// `aborted` 一旦置位，上层必须丢弃未算完的子树，避免把部分结果当成完整估值。
 ///
 /// 墙钟预算（`deadline`）只在调用方设置时才参与判断，触发时同样置 `aborted`，并额外记下
 /// `time_aborted` 供调用方判断这次决策是否被截断。
@@ -302,7 +297,7 @@ SearchOutcome choose_expectiminimax(const core::GameState& state, const SearchOp
 
         if (!complete) {
             // 本层没搜完：丢弃，回退到上一次完整的结果；若连起始层都没完成，
-            // 用已算出的部分着法兜底（仍然确定：中断点由节点数决定）。
+            // 只在已经完整算过的候选着法中选择。
             if (!best_moves.empty() && outcome.stats.depth_reached == 0) {
                 outcome.move = pick_tied_move(state, best_moves, root);
             }

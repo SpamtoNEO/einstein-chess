@@ -1,20 +1,9 @@
 /// @file src/ai/ai.h
 /// @brief 布阵与走子决策接口，按档位选择不同的决策实现。
 ///
-/// 各档位共用同一套布阵策略与随机源，只在走子决策上不同：
-/// - `Level::Random` 在全部合法着法中均匀随机，适合最低难度或作为对照基线；
-/// - `Level::Search` 是固定深度的 Expectiminimax：己方/对方为 MAX/MIN 节点，
-///   掷骰为 CHANCE 节点（1..kDiceFaceCount 等概率），叶节点用竞速分布表估算胜率；
-/// - `Level::Mcts` 是带机会节点的蒙特卡洛树搜索：走子节点按 PUCT 选择，
-///   掷骰节点按 1..kDiceFaceCount 等概率采样，叶节点用竞速表与固定深度 Expectiminimax 估值；
-/// - `Level::Graph` 在有界可达状态图上做反向归纳，边界用竞速表或 n-tuple 估值。
-/// 评估函数不是用户档位：n-tuple 作为 `EvalKind::Ntuple` 配置，与搜索算法组合使用。
-///
-/// 规则、合法着法枚举与结算全部复用 core，AI 不维护第二套规则。
-///
-/// 线程约定：模块只保存一个种子，抽签引擎在每次决策时按“种子 + 局面”现构造，
-/// 因此同一局面在同一种子下总是给出同一结果，读档不需要额外保存 AI 的状态；
-/// 决策函数不修改传入局面，可与其它只读调用并发执行。
+/// 各档位共用同一套布阵，走子策略由 `kLevelPresets` 指定。
+/// 决策只读传入的局面，合法着法与胜负判定复用 core。
+/// 对局按单线程设计，使用 n-tuple 时会更新进程内的权重缓存。
 
 #pragma once
 
@@ -34,10 +23,9 @@ namespace ai {
 /// @brief AI 档位预设；每个档位是一套搜索算法与评估函数的具名组合。
 /// @note 新增档位时：追加枚举值，并在 `kLevelPresets` 中登记 token、展示名与组合。
 ///       搜索/评估分发由 `PlayerConfig` 统一完成，档位本身不写第二套 switch。
-///       `kDefaultLevel` 取当前匹配赛实测最强的一档；新档位要验证后再决定是否切换。
 /// 数值按声明顺序写入存档；只追加，不重排或删除已有值。
 enum class Level : std::uint8_t {
-    Random,  ///< 布阵与走子都均匀随机，只保证决策合法。
+    Random,  ///< 在合法走法中均匀随机选择。
     Search,  ///< 固定深度的 Expectiminimax（期望搜索）+ 竞速胜率评估。
     Mcts,    ///< 带机会节点的蒙特卡洛树搜索 + 竞速先验。
     Graph,   ///< 有界可达状态图上的反向归纳 + 竞速边界估值。
@@ -53,13 +41,7 @@ struct LevelPreset {
 
 /// @brief 档位预设表；新增档位只改这里与 `Level` 的枚举定义。
 /// @note token 必须唯一且非空；`kAllLevels` 由这张表派生，避免两份档位列表漂移。
-/// @note 这里的顺序是界面菜单与算法谱系顺序，不表示实测强度；Graph 与 Mcts
-///       对 Search 的胜率在统计误差内接近，二者顺序不代表强弱。
-/// @note 预算分两套口径：`config.h` 里的字段默认值是**基准口径**（匹配赛矩阵与
-///       `docs/EXPERIMENTS.md` 的已发布数字都按它测），不是最优预算；下面是**可玩口径**，
-///       以参考机上每手 p95 不超过 100 ms 为目标（Graph 20000 节点约 62 ms、
-///       Mcts 1500 模拟约 79 ms、Search 固定深度 5 约 62 ms）。基准口径刻意不跟随
-///       可玩口径：改了它，历史数字就失去可比性。
+/// @note 菜单顺序不表示棋力。为缩短玩家等待时间，部分档位使用低于 `config.h` 默认值的预算。
 inline constexpr std::array kLevelPresets = {
     LevelPreset{Level::Search, "search", "期望搜索",
                 PlayerConfig{SearchKind::Expectiminimax, EvalKind::Race, {}, {}, {}, {}}},
@@ -71,17 +53,8 @@ inline constexpr std::array kLevelPresets = {
                 PlayerConfig{SearchKind::Random, EvalKind::Race, {}, {}, {}}},
 };
 
-/// @brief Botzone 等无人值守调用使用的强默认配置。
-/// @note 预算按墙钟给：平台每秒一手，宁可少搜一层也不能判超时。节点预算保持 0（不限），
-///       迭代加深会一直加深到 `max_depth` 8 或者墙钟耗尽为止，机器快就多搜、机器慢就少搜。
-///       800 ms 是给进程启动、读入与写出留的余量：实测裁判机把每回合记成"搜索时间 +
-///       约 100 ms 固定开销"，850 ms 预算下最慢一手已到 969 ms，只剩 31 ms 余量；降到
-///       800 ms 后四个标准局面的到达深度与 850 ms 相同，余量回到约 100 ms。
-/// @note 墙钟预算只在这里启用：界面档位、测试与匹配工具一律保持 0，因此产品侧仍然
-///       逐位可复现；只有 Botzone 这一路不承诺同一局面给同一着法（见 `docs/BOTZONE.md`）。
-/// @note `max_depth` 8 是保险：残局若已到 d8，再深既无收益又会放大置换表内存。
-/// @note 节点预算标定每改一次计数口径都要重标定；墙钟预算把这件事变成"留够余量即可"，
-///       代价是放弃可复现。
+/// @brief Botzone 每手在时间预算内逐层加深，给进程启动和输入输出留出余量。
+/// @note 截止时间只约束搜索部分。即使固定种子，机器负载也可能改变完成的深度。
 inline constexpr PlayerConfig kBotzoneConfig{SearchKind::Expectiminimax,
                                              EvalKind::Race,
                                              SearchConfig{8, 4, 0, 800},
@@ -92,14 +65,11 @@ inline constexpr PlayerConfig kBotzoneConfig{SearchKind::Expectiminimax,
 /// @brief 默认布阵：己方第 i 个初始格放 `layout[i]` 号棋子。
 /// @note `{1,2,5,6,3,4}` 与 `{6,5,2,1,4,3}` 在规则下完全等价：把棋子号码映射为 7-k、
 ///       同时把骰面映射为 7-d，"骰到几走几、死了找左右邻居"的选子规则逐条对应，
-///       因此两者是同一个布阵的两种写法。满强度实测对顺序布阵分别为 53.20% 与 54.00%，
-///       差异在 1000 局的噪声内。
-/// @note 同一排列同时出现在 HaGemiNeon（固定）与 TmzEinSearch（离线训练后概率最高）的布阵里，
-///       三者互不通气却收敛到同一片区域。
+///       因此两者是同一个布阵的两种写法。
 inline constexpr std::array<int, core::Board::kChessCount> kDefaultLayout{1, 2, 5, 6, 3, 4};
 
 /// @brief 未显式指定档位时使用的 AI。
-/// @note 默认档取当前匹配赛最强的一档；切换需附 200 局以上配对结果，不能按算法新旧决定。
+/// @note 更换默认档前按 docs/DESIGN.md 的约定进行配对比赛。
 inline constexpr Level kDefaultLevel = Level::Search;
 
 /// @brief 全部可选档位，由 `kLevelPresets` 派生，供界面生成下拉框与命令行菜单。
@@ -181,15 +151,12 @@ inline constexpr auto kAllLevels = [] {
 [[nodiscard]] std::array<int, core::Board::kChessCount> decide_layout();
 
 /// @brief 显式设置随机种子，便于测试/复现。
-/// 种子对整个进程生效；走子决策按“种子 + 局面”现构造引擎，因此同一种子下
-/// 同一局面总是给出同一决策，读档后的续玩与存档前一致。
+/// 种子对整个进程生效。走子时用种子和局面构造随机引擎，限时搜索仍受负载影响。
 void set_random_seed(unsigned int seed);
 
 /// @brief 估算当前行棋方的胜率，范围 [0, 1]。
 /// 通过单方竞速分布表合成，不设"材料价值"项；终局直接返回 0/1。
-/// @note 这是 Search、Mcts 与 n-tuple 配置共用的竞速评估接口；随机档没有局面评估模型，
-///       因此本接口不接受 `Level`，始终按竞速表的口径计算。
-/// @note 供诊断与测试使用；decide_move 的叶节点评估与此一致。
+/// @note 仅用于诊断和测试，始终返回竞速评估，不随玩家的评估配置变化。
 [[nodiscard]] double estimate_win_rate(const core::GameState& state);
 
 /// @brief 按搜索/评估组合选择一步走法。
