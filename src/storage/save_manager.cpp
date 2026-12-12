@@ -361,13 +361,28 @@ void SaveManager::ensure_schema() {
         Statement info(db_, "PRAGMA table_info(saves);");
         bool has_name = false;
         bool has_data = false;
+        bool has_timestamp = false;
+        bool name_is_primary_key = false;
+        int primary_key_columns = 0;
         while (info.step()) {
             const std::string column = info.column_text(1);
             has_name = has_name || column == "name";
             has_data = has_data || column == "data";
+            has_timestamp = has_timestamp || column == "timestamp";
+            // pk 是主键内的 1-based 序号，0 表示该列不属于主键。
+            if (info.column_int(5) != 0) {
+                ++primary_key_columns;
+                name_is_primary_key = name_is_primary_key || column == "name";
+            }
         }
-        if (!has_name || !has_data) {
-            throw std::runtime_error("存档库结构不匹配: saves 表缺少 name/data 列");
+        if (!has_name || !has_data || !has_timestamp) {
+            throw std::runtime_error(
+                "存档库结构不匹配: saves 表必须包含 name、data 与 timestamp 列");
+        }
+        // INSERT OR REPLACE 依赖 name 是唯一主键才能实现“同名覆盖”；没有主键或
+        // 复合主键时，同名保存会静默插入重复行，必须在写数据前拒绝。
+        if (!name_is_primary_key || primary_key_columns != 1) {
+            throw std::runtime_error("存档库结构不匹配: saves 表的 name 必须是唯一主键列");
         }
     }
 

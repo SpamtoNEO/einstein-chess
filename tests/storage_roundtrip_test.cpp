@@ -131,6 +131,36 @@ bool load_throws(storage::SaveManager& manager, const std::string& slot) {
     return false;
 }
 
+/// @brief 不完整的表必须在首次操作时被拒绝，原来的存档和库版本都要保留。
+void check_invalid_schema(const std::string& columns) {
+    storage::Database db(kDbPath);
+    storage::Statement(db, "CREATE TABLE saves (" + columns + ");").step();
+    storage::Statement(db, "INSERT INTO saves (name, data) VALUES ('slot', 'original');").step();
+
+    storage::SaveManager manager(kDbPath);
+    expect(load_throws(manager, "missing"), "存档表损坏时读档报错");
+    bool list_rejected = false;
+    try {
+        [[maybe_unused]] const auto names = manager.list_saves();
+    } catch (const std::runtime_error&) {
+        list_rejected = true;
+    }
+    expect(list_rejected, "存档表损坏时拒绝列出存档");
+    bool rejected = false;
+    try {
+        manager.save_game("slot", make_full_state(), ai::kDefaultLevel, core::RngState{});
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+    expect(rejected, "坏表拒绝同名保存");
+
+    storage::Statement rows(db, "SELECT data FROM saves;");
+    expect(rows.step() && rows.column_text(0) == "original" && !rows.step(),
+           "被拒绝的保存既不覆盖也不追加记录");
+    storage::Statement version(db, "PRAGMA user_version;");
+    expect(version.step() && version.column_int(0) == 0, "坏表不写入当前版本标记");
+}
+
 }  // namespace
 
 int main() {
@@ -323,6 +353,14 @@ int main() {
 
     // 连接全部析构后再删文件，否则 Windows 上会因文件被占用而失败。
     std::remove(kDbPath);
+
+    // 缺时间列会导致存档列表无法排序。非唯一的槽位名会使同名覆盖失效。
+    for (const char* columns :
+         {"name TEXT PRIMARY KEY, data TEXT", "name TEXT, data TEXT, timestamp DATETIME",
+          "name TEXT, data TEXT, timestamp DATETIME, PRIMARY KEY(name, data)"}) {
+        check_invalid_schema(columns);
+        std::remove(kDbPath);
+    }
 
     // 8. 同一秒保存多个槽位时，名称必须作为稳定的次级排序键。
     std::remove(kSortDbPath);
