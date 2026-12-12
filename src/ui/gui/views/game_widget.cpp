@@ -2,7 +2,7 @@
 /// @brief 对局页：布局搭建、输入处理、界面刷新与 AI 回合时序。
 ///
 /// 规则判定一律委托 core::Game 与 core::rules，本文件不重复实现方向、吃子与胜负。
-/// 三段过渡延迟（掷骰确认 400、走子衔接 500、AI 思考 800）只为人眼可见，不参与规则。
+/// 三段过渡延迟只控制显示节奏。
 /// 定时器是成员而非 QTimer::singleShot，开新局或读档时要能取消尚未触发的回调。
 
 #include "game_widget.h"
@@ -16,10 +16,10 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <array>
-#include <cstddef>
 #include <exception>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "ai/ai.h"
@@ -32,7 +32,7 @@ namespace gui {
 
 namespace {
 
-/// @brief 把一次走子格式化成历史列表的一行，例如 `你 R3 (1,2)→(3,4) 吃 B5`。
+/// @brief 把一次走子格式化成历史列表的一行，例如 `你 R3 (1,2)→(2,3) 吃 B5`。
 /// @param actor 行动方文案（“你”或“电脑”）
 /// @param before 走子之前的局面快照：落子后棋盘上就查不到被吃的棋子了
 /// @param from 起点
@@ -154,59 +154,38 @@ GameWidget::GameWidget(QWidget* parent) : QWidget(parent), roll_timer_(this), ai
 void GameWidget::start_new_game(core::Side human_side,
                                 const std::array<int, core::Board::kChessCount>& human_layout,
                                 ai::Level ai_level) {
-    // 先取消上一局排队的回调，否则旧的对局意图会落到新局。
-    cancel_pending_actions();
-    game_aborted_ = false;
-    abort_reason_.clear();
-
-    // 档位是整局配置，开新局时写入一次。
-    ai_level_ = ai_level;
-
-    // 每局换一个随机流：Game 的种子同时播种 AI，界面上不显示种子，但存档会记录，
-    // 读档与复现都依赖它。
-    game_ = core::Game();
-    ai::set_random_seed(game_.seed());
-
-    game_.prepare_new_game(human_side);
-    game_.submit_layout(human_side, human_layout);
-
-    // AI 布阵提交后，Game::check_both_ready 自动推进到 ThrowingDice 并固定红方先手。
-    core::Side ai_side = (human_side == core::Side::Red) ? core::Side::Blue : core::Side::Red;
-    game_.submit_layout(ai_side, ai::decide_layout());
-
-    // 清掉上一局的选中格、历史与残留提示，避免界面残留旧信息。
-    selected_pos_ = std::nullopt;
-    history_list_->clear();
-    toast_->hide_now();
-    update_ui();
-    snapshot_scene();
-
-    // 人类执蓝时红方先手是电脑，必须主动启动 AI 回合。
-    trigger_ai_if_needed();
+    core::Game next;
+    next.prepare_new_game(human_side);
+    next.submit_layout(human_side, human_layout);
+    const auto ai_side = human_side == core::Side::Red ? core::Side::Blue : core::Side::Red;
+    next.submit_layout(ai_side, ai::decide_layout());
+    enter_game(std::move(next), ai_level);
 }
 
 void GameWidget::load_game_state(const core::GameState& state, ai::Level ai_level,
                                  core::RngState rng) {
-    // 先取消排队中的旧动作；旧定时器持有的是旧局面，不能让它落到新局上。
-    cancel_pending_actions();
+    // 局面和骰序都恢复成功后才替换当前对局。
+    core::Game next(rng.seed);
+    next.load_game(state);
+    next.restore_rng_state(rng);
+    enter_game(std::move(next), ai_level);
+}
 
-    // load_game 整体覆盖、可能因局面不合法而抛异常；档位等界面状态等它成功后再改，
-    // 失败时旧局与旧档位都保持原样。
-    game_.load_game(state);
-    ai_level_ = ai_level;
-    // 随机流同样来自存档：种子与已掷次数一起还原，AI 用同一个种子重新播种，
-    // 读档后的骰序与 AI 决策才和存档前一致。
-    game_.restore_rng_state(rng);
-    ai::set_random_seed(rng.seed);
+void GameWidget::enter_game(core::Game&& game, ai::Level level) {
+    cancel_pending_actions();
+    game_ = std::move(game);
+    ai_level_ = level;
+    ai::set_random_seed(game_.seed());
+
     game_aborted_ = false;
     abort_reason_.clear();
-    selected_pos_ = std::nullopt;
+    selected_pos_.reset();
     history_list_->clear();
     toast_->hide_now();
     update_ui();
     snapshot_scene();
 
-    // 存档可能停在 AI 回合，载入后同样检查是否该轮到电脑。
+    // 人类执蓝开局或读档时都可能轮到电脑。
     trigger_ai_if_needed();
 }
 
@@ -252,7 +231,7 @@ void GameWidget::on_roll_dice_clicked() {
     roll_btn_->setEnabled(false);
     status_label_->setText(QStringLiteral("🎲 正在掷骰子…"));
 
-    // 400ms 后才真正掷骰，让“正在掷骰”先渲染一帧；成员定时器便于新局或读档取消。
+    // 延迟掷骰，让“正在掷骰”先渲染一帧；成员定时器便于新局或读档取消。
     roll_timer_.start(roll_delay_ms_);
 }
 
@@ -316,8 +295,8 @@ void GameWidget::on_cell_clicked(core::Pos pos) {
     if (game_aborted_) {
         return;
     }
-    // 快照：后续分支只读它，避免每步重新 get_state()。
-    auto state = game_.get_state();
+    // 保留落子前的棋盘，历史记录需要知道被吃的是哪枚棋子。
+    const auto state = game_.get_state();
     // 格宽取整后可能剩下几像素，点击边缘留白时不能访问棋盘。
     if (pos.x >= core::Board::kSize || pos.y >= core::Board::kSize) {
         return;
@@ -334,69 +313,39 @@ void GameWidget::on_cell_clicked(core::Pos pos) {
         return;
     }
 
-    // 已选中又点了别处：先当作走子。
-    if (selected_pos_) {
-        try {
-            // 先拷出起点：make_move 成功后 selected_pos_ 被清空，再解引用就是空 optional。
-            const core::Pos from_pos = *selected_pos_;
-
-            game_.make_move(*selected_pos_, pos);
-            selected_pos_ = std::nullopt;
-
-            // 用快照格式化：落子后棋盘那格已是己方棋子，只有快照还留着被吃的棋子。
-            add_history_log(format_move(QStringLiteral("你"), state, from_pos, pos), true);
+    const auto selectable = get_selectable_positions();
+    const bool can_select =
+        std::find(selectable.begin(), selectable.end(), pos) != selectable.end();
+    if (!selected_pos_) {
+        if (can_select) {
+            selected_pos_ = pos;
             update_ui();
-            snapshot_scene();
+        } else if (state.board.at(pos).side == state.player1_side) {
+            show_message(QStringLiteral("这个棋子本回合不能动"));
+        }
+        return;
+    }
 
-            // 人类分支的唯一出口：走完可能轮到电脑。
-            trigger_ai_if_needed();
-            return;
-        } catch (const std::exception& e) {
-            // 走子被拒：若目标格是己方可动棋子，视为改选；否则清空选择并提示 e.what()。
-            auto piece = state.board.at(pos);
-            if (piece.side == state.player1_side) {
-                auto selectable = core::rules::get_selectable_ids(state.rules_view());
-                bool is_valid_to_select = false;
-                for (int id : selectable) {
-                    if (id == piece.id) {
-                        is_valid_to_select = true;
-                        break;
-                    }
-                }
-
-                if (is_valid_to_select) {
-                    selected_pos_ = pos;
-                    update_ui();
-                    return;
-                }
-            }
-            selected_pos_ = std::nullopt;
-            update_ui();
+    // 允许吃己方棋子。先尝试落子，只有走法不合法时才把点击解释为改选。
+    const auto from = *selected_pos_;
+    try {
+        game_.make_move(from, pos);
+    } catch (const std::exception& e) {
+        if (can_select) {
+            selected_pos_ = pos;
+        } else {
+            selected_pos_.reset();
             show_message(QStringLiteral("移动失败: ") + QString::fromUtf8(e.what()));
         }
-    } else {
-        // 未选中任何棋子：尝试选中点击格上的己方棋子。
-        // 空格或敌方棋子静默忽略。
-        auto piece = state.board.at(pos);
-        if (piece.side == state.player1_side) {
-            // 骰子决定可选编号（含降级），查表确认这枚棋子本回合能否动。
-            auto selectable = core::rules::get_selectable_ids(state.rules_view());
-            bool is_valid_to_select = false;
-            for (int id : selectable) {
-                if (id == piece.id) {
-                    is_valid_to_select = true;
-                    break;
-                }
-            }
-
-            if (is_valid_to_select) {
-                selected_pos_ = pos;
-                update_ui();
-            } else {
-                show_message(QStringLiteral("这个棋子本回合不能动"));
-            }
-        }
+        update_ui();
+        return;
     }
+
+    selected_pos_.reset();
+    add_history_log(format_move(QStringLiteral("你"), state, from, pos), true);
+    update_ui();
+    snapshot_scene();
+    trigger_ai_if_needed();
 }
 
 void GameWidget::trigger_ai_if_needed() {
@@ -404,7 +353,7 @@ void GameWidget::trigger_ai_if_needed() {
     if (game_aborted_) {
         return;
     }
-    auto state = game_.get_state();
+    const auto& state = game_.get_state();
 
     // 已分胜负就不能再掷骰，否则对着 GameOver 掷骰会抛异常。
     if (state.phase == core::Phase::GameOver) {
@@ -414,7 +363,7 @@ void GameWidget::trigger_ai_if_needed() {
         return;
     }
 
-    // 500ms 后再启动 AI，让人类走子后的棋盘与日志先画完。
+    // 延迟启动 AI，让人类走子后的棋盘与日志先画完。
     ai_timer_.start(after_move_delay_ms_);
 }
 
@@ -467,7 +416,7 @@ void GameWidget::handle_ai_turn() {
     }
     // 回调期间局面可能已变（返回主页、重开、读档、已分胜负），所以每次重读局面，
     // 按“阶段 + 当前方”推进；读档直接落在 Player2Thinking 时也靠这里继续。
-    auto state = game_.get_state();
+    const auto& state = game_.get_state();
     if (state.phase == core::Phase::GameOver || state.current_side == state.player1_side) {
         return;
     }
@@ -486,7 +435,7 @@ void GameWidget::handle_ai_turn() {
             }
             update_ui();
             snapshot_scene();
-            // 掷骰后等 800ms 再要着法，让提示可见；重入时落到 Player2Thinking 分支。
+            // 掷骰后稍等再要着法，让提示可见；重入时落到 Player2Thinking 分支。
             ai_timer_.start(think_delay_ms_);
             return;
         case core::Phase::Player2Thinking:
@@ -515,12 +464,11 @@ void GameWidget::handle_ai_turn() {
         return;
     }
 
-    // 所有分支在这里汇合，再检查一次是否仍该由电脑行动。
     trigger_ai_if_needed();
 }
 
 void GameWidget::update_ui() {
-    auto state = game_.get_state();
+    const auto& state = game_.get_state();
 
     // 中止态：棋盘只显示、不接受点击；保存也禁用，异常局面不写档。
     board_widget_->setEnabled(!game_aborted_);
@@ -544,6 +492,10 @@ void GameWidget::update_ui() {
     board_widget_->update_state(state, selected_pos_, selectable_pos, reachable_pos);
     dice_widget_->set_dice(state.current_dice);
 
+    update_status(state);
+}
+
+void GameWidget::update_status(const core::GameState& state) {
     // 中止优先于一切：不显示回合文案，也不允许掷骰。
     if (game_aborted_) {
         turn_pill_->setText(QStringLiteral("异常"));
@@ -596,7 +548,7 @@ void GameWidget::update_ui() {
 
 std::vector<core::Pos> GameWidget::get_selectable_positions() const {
     std::vector<core::Pos> positions;
-    auto state = game_.get_state();
+    const auto& state = game_.get_state();
     // LayOut / ThrowingDice 没有“可动棋子”的概念。
     if (state.phase != core::Phase::Player1Thinking) {
         return positions;
@@ -615,16 +567,10 @@ std::vector<core::Pos> GameWidget::get_selectable_positions() const {
 
 std::vector<core::Pos> GameWidget::get_reachable_positions(core::Pos from) const {
     std::vector<core::Pos> positions;
-    auto state = game_.get_state();
-
-    // 25 格逐个试 check_move：UI 不复制方向或阶段规则；不拦终点占位，己方格也会高亮。
-    // 本函数不校验阶段，由调用方保证。
-    for (std::size_t x = 0; x < core::Board::kSize; ++x) {
-        for (std::size_t y = 0; y < core::Board::kSize; ++y) {
-            core::Pos to{x, y};
-            if (core::rules::check_move(state.rules_view(), from, to).empty()) {
-                positions.push_back(to);
-            }
+    const auto moves = core::rules::collect_legal_moves(game_.get_state().rules_view());
+    for (const auto& move : moves) {
+        if (move.from == from) {
+            positions.push_back(move.to);
         }
     }
     return positions;

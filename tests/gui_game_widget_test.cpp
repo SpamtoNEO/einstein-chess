@@ -1,7 +1,7 @@
 /// @file tests/gui_game_widget_test.cpp
 /// @brief 验证人类在棋盘上点击完成一次走子的完整链路。
 ///
-/// 覆盖三件事：点击落在正确的格子上、选中后可走的格子只来自规则、落子后棋盘与历史记录同步。
+/// 检查选子、改选、吃子和终局时的界面反馈。
 /// 用真实鼠标事件驱动，不直接调用槽函数，这样坐标换算与信号连接也在检查范围内。
 /// 载入的局面固定为“轮到红方、骰点 3”，避免依赖随机骰子。
 
@@ -115,6 +115,27 @@ int main(int argc, char** argv) {
     click_cell(board, {0, 0});
     click_cell(board, {1, 0});
     test_support::expect(history->count() == before_ignored, "不可选的棋子被忽略");
+
+    // 3 号已被吃掉，红 2 和红 4 都可选。向右能吃己方棋子，向左只能改选。
+    const auto two_choices = sparse_state({{core::Pos{1, 1}, core::Side::Red, 2},
+                                           {core::Pos{1, 2}, core::Side::Red, 4},
+                                           {core::Pos{4, 0}, core::Side::Blue, 1}},
+                                          3);
+    widget.load_game_state(two_choices, ai::Level::Random, {});
+    click_cell(board, {1, 1});
+    click_cell(board, {1, 2});
+    test_support::expect(
+        history->count() == 1 && history->item(0)->text().contains(QStringLiteral("吃 R4")),
+        "合法落点优先吃己方棋子，即使目标也可选");
+
+    widget.load_game_state(two_choices, ai::Level::Random, {});
+    click_cell(board, {1, 2});
+    click_cell(board, {1, 1});
+    test_support::expect(history->count() == 0, "反向点击只能改选，不落子");
+    click_cell(board, {2, 1});
+    test_support::expect(history->count() == 1 &&
+                             history->item(0)->text().contains(QStringLiteral("R2 (1,1)→(2,1)")),
+                         "改选后从新起点走子");
 
     // 吃子：红 3 从 (1,2) 走到 (2,2) 吃掉蓝 1，历史要写明被吃的棋子。
     widget.load_game_state(capture_state(), ai::Level::Random, core::RngState{});

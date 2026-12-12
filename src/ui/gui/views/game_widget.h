@@ -43,12 +43,13 @@ public:
                         ai::Level ai_level);
     /// @brief 用存档快照覆盖当前对局；若快照停在 AI 回合会立刻把回合交给 AI。
     /// @param state 从 SaveManager 读出的完整状态
-    /// @param ai_level 存档记录的电脑档位，读档后整局沿用，保证与存档时一致
+    /// @param ai_level 存档记录的电脑档位
+    /// @param rng 存档记录的种子和已掷次数
     void load_game_state(const core::GameState& state, ai::Level ai_level, core::RngState rng);
     /// @brief 测试专用：覆盖三段界面延迟，默认值保持产品节奏。
-    /// @param roll_ms 点击掷骰到真正掷骰的延迟（默认 400）
-    /// @param after_move_ms 人类走子后到 AI 掷骰的延迟（默认 500）
-    /// @param think_ms AI 掷骰后到落子的延迟（默认 800）
+    /// @param roll_ms 点击掷骰到真正掷骰的延迟
+    /// @param after_move_ms 人类走子后到 AI 掷骰的延迟
+    /// @param think_ms AI 掷骰后到落子的延迟
     /// @note 只给回归测试压缩等待时间；产品代码不调用，因此默认体验不变。
     void set_action_delays(int roll_ms, int after_move_ms, int think_ms);
 
@@ -58,7 +59,7 @@ signals:
     void exit_to_menu();
 
 private slots:
-    /// @brief 掷骰按钮：先禁用按钮并改文案，400ms 后才真正调用 game_.roll_dice()。
+    /// @brief 掷骰按钮：先禁用按钮并改文案，延迟调用 game_.roll_dice()。
     void on_roll_dice_clicked();
     /// @brief roll_timer_ 的超时回调：真正执行掷骰，失败时恢复界面并提示。
     void on_roll_dice_timeout();
@@ -73,6 +74,9 @@ private slots:
     void on_save_clicked();
 
 private:
+    /// @brief 接管准备好的对局，重置界面并按当前行棋方安排下一步。
+    void enter_game(core::Game&& game, ai::Level level);
+
     /// @brief 暂停两个延迟定时器时需要记住的剩余时间。
     /// @note nullopt 表示该定时器当时没有运行；有值表示恢复时应等待的毫秒数。
     struct PendingActions {
@@ -92,12 +96,13 @@ private:
     /// @note 只改界面状态，不改 core::Game 的局面；异常不能被翻译成一次合法走子。
     void abort_game(const QString& reason);
     /// @brief 按当前 GameState 统一刷新棋盘高亮、骰子、状态文案与掷骰按钮可用性。
-    /// @note 状态文案与按钮可用性是一组联动，改一边必须同步改另一边。
     void update_ui();
-    /// @brief 取消所有尚未执行的延迟动作：掷骰 400ms、AI 500/800ms。
+    /// @brief 同步更新回合标记、提示和掷骰按钮，避免提示与可用操作矛盾。
+    void update_status(const core::GameState& state);
+    /// @brief 取消所有尚未执行的延迟动作。
     /// @note 开新局与读档必须先调用它，否则上一局排队的回调会作用到新局上。
     void cancel_pending_actions();
-    /// @brief 定时器回调：AI 回合先掷骰，800ms 后再向 ai::decide_move 要着法。
+    /// @brief 定时器回调：AI 回合先掷骰，延迟后再向 ai::decide_move 要着法。
     void handle_ai_turn();
     /// @brief 用悬浮 Toast 提示一句，到期自动消失。
     /// @param msg 提示正文
@@ -117,7 +122,7 @@ private:
     std::vector<core::Pos> get_selectable_positions() const;
     /// @brief 选中某枚棋子后它能落到的全部格子，供棋盘画可达圈。
     /// @param from 起点，调用方保证是当前可动棋子之一
-    /// @return 由 core::rules::check_move 逐格试出的结果，含己方棋子所在格
+    /// @return 从本回合合法走法中筛选出的落点，含己方棋子所在格
     std::vector<core::Pos> get_reachable_positions(core::Pos from) const;
 
     core::Game game_;                        ///< 唯一的对局对象，所有规则进出的门
@@ -137,8 +142,8 @@ private:
 
     /// 延迟动作全部用成员 QTimer 而不是 QTimer::singleShot：
     /// singleShot 没有句柄，开了新局或读了档也取消不掉，旧回调会落到新局上。
-    QTimer roll_timer_;  ///< 人类掷骰的 400ms 延迟，单发
-    QTimer ai_timer_;    ///< AI 回合的 500/800ms 延迟，单发；两次启动共用同一支定时器
+    QTimer roll_timer_;  ///< 人类掷骰的延迟，单发
+    QTimer ai_timer_;    ///< AI 回合的延迟，单发；两次启动共用同一支定时器
 
     /// 三段延迟允许测试通过 set_action_delays 覆盖；产品默认值即下面的初值，
     /// 写成成员而不是散在 on_roll_dice_clicked / trigger_ai_if_needed / handle_ai_turn
