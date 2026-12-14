@@ -1,5 +1,5 @@
 /// @file tests/ai_search_test.cpp
-/// @brief AI 搜索回归：竞速评估与 expectiminimax 的合法性、战术与确定性。
+/// @brief AI 搜索回归：竞速评估、战术选择与固定种子复现。
 ///
 /// 覆盖立即获胜、吃光对方、阻止对方下一步获胜、竞速胜率与先手、吃己方棋子
 /// 改善竞速、同分时推进/斜向优先、降级选子、Botzone 式 current_side 与
@@ -252,6 +252,24 @@ int main() {
         expect(first == core::Move{{0, 0}, {1, 1}}, "MCTS 吃掉对方进角威胁");
         expect(core::rules::check_move(state.rules_view(), first.from, first.to).empty(),
                "MCTS 着法合法");
+    }
+
+    // 双方各剩一子，所有骰面都能走。斜走能赢竞速，却会输掉这盘棋。
+    {
+        core::GameState state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {0, 0}, core::Side::Red, 1);
+        put_piece(state, {3, 4}, core::Side::Blue, 1);
+        ai::PlayerConfig config;
+        config.search = ai::SearchKind::Mcts;
+        ai::set_random_seed(42);
+
+        config.mcts.playouts = 1;
+        const core::Move diagonal{{0, 0}, {1, 1}};
+        expect(ai::decide_move(state, config) == diagonal, "MCTS 首次尝试竞速评分最高的走法");
+
+        const core::Move move = ai::decide_move(state, ai::Level::Mcts);
+        expect(move == core::Move{{0, 0}, {1, 0}} || move == core::Move{{0, 0}, {0, 1}},
+               "MCTS 能重新探索竞速评分为零的两条必胜路线");
     }
 
     // 9. 只有一个合法着法时直接返回（红方在 (4,3) 只能进 (4,4)）。

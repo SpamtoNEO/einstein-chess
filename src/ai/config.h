@@ -3,7 +3,7 @@
 ///
 /// 搜索算法与评估函数是两个正交维度：
 /// - `SearchKind` 决定走子搜索形态；
-/// - `EvalKind` 决定叶节点估值来源。
+/// - `EvalKind` 决定静态评估方法。
 ///
 /// `PlayerConfig` 把两者与各自的参数放在一起，作为 `decide_move()` 的唯一配置入口。
 /// 档位预设（`LevelPreset`）只是 `PlayerConfig` 的具名组合，不参与算法分发。
@@ -29,7 +29,7 @@ enum class SearchKind : std::uint8_t {
     Defense,         ///< 一层防守：先判立即胜，再最小化对手六个骰面的威胁面数。
 };
 
-/// @brief 叶节点估值来源。
+/// @brief 静态评估方法，供搜索边界估值或走法排序使用。
 enum class EvalKind : std::uint8_t {
     Race,    ///< 手写竞速分布表。
     Ntuple,  ///< 离线训练的 n-tuple 价值网络。
@@ -81,9 +81,9 @@ struct SearchConfig {
 struct MctsConfig {
     /// 每次决策的模拟次数。节点池按此值预留空间，调用方需考虑内存占用。
     int playouts = 4000;
-    /// 叶节点的期望搜索修正深度，0 表示直接评估。
+    /// 模拟达到层数上限仍未分胜负时，期望搜索再看的手数。0 表示直接静态评估。
     int leaf_search_depth = 3;
-    /// PUCT 的探索系数，越大越偏向未访问的着法。
+    /// UCT 探索系数。所有走法都试过后，系数越大越愿意再试访问较少的走法。
     double exploration = 1.5;
 };
 
@@ -138,8 +138,7 @@ struct PlayerConfig {
     if (search.time_budget_ms < 0 || search.time_budget_ms > kMaxTimeBudgetMs) {
         return false;
     }
-    // MCTS 与 Graph 的参数同样要校验：playouts 为 0 没有意义，叶搜索深度落在 0~8，
-    // 探索系数必须是正有限数（0 会让 PUCT 退化成只贪当前胜率），图节点数至少为 1。
+    // 拒绝无穷和 NaN，保证 UCT 使用正的有限探索系数。
     if (config.mcts.playouts < 1 || config.mcts.leaf_search_depth < 0 ||
         config.mcts.leaf_search_depth > 8 || !(config.mcts.exploration > 0.0) ||
         !std::isfinite(config.mcts.exploration)) {

@@ -27,7 +27,7 @@ namespace ai {
 enum class Level : std::uint8_t {
     Random,  ///< 在合法走法中均匀随机选择。
     Search,  ///< 固定深度的 Expectiminimax（期望搜索）+ 竞速胜率评估。
-    Mcts,    ///< 带机会节点的蒙特卡洛树搜索 + 竞速先验。
+    Mcts,    ///< 蒙特卡洛树搜索，用竞速表安排走法的尝试顺序。
     Graph,   ///< 有界可达状态图上的反向归纳 + 竞速边界估值。
 };
 
