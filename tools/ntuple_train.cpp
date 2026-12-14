@@ -238,8 +238,8 @@ std::optional<Options> parse_options(int argc, char** argv) {
     return options;
 }
 
-std::array<int, core::Board::kChessCount> random_layout(std::mt19937& rng) {
-    std::array<int, core::Board::kChessCount> layout{1, 2, 3, 4, 5, 6};
+core::Board::Layout random_layout(std::mt19937& rng) {
+    core::Board::Layout layout{1, 2, 3, 4, 5, 6};
     std::shuffle(layout.begin(), layout.end(), rng);
     return layout;
 }

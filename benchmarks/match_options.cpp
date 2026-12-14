@@ -98,7 +98,7 @@ constexpr std::size_t kAllLayouts = 720;
                            benchmark::kDefaultLayouts.begin() + source.count);
             return true;
         case LayoutKind::All: {
-            Layout ids{};
+            core::Board::Layout ids{};
             std::iota(ids.begin(), ids.end(), 1);
             do {
                 layouts.push_back(ids);
@@ -110,7 +110,7 @@ constexpr std::size_t kAllLayouts = 720;
             std::iota(indices.begin(), indices.end(), 0);
             std::mt19937 engine(seed);
             std::shuffle(indices.begin(), indices.end(), engine);
-            Layout ids{};
+            core::Board::Layout ids{};
             std::iota(ids.begin(), ids.end(), 1);
             std::size_t rank = 0;
             do {
@@ -138,7 +138,7 @@ constexpr std::size_t kAllLayouts = 720;
                 if (line.empty() || line[0] == '#') {
                     continue;
                 }
-                Layout layout{};
+                core::Board::Layout layout{};
                 if (!parse_layout_text(line, layout)) {
                     error =
                         "布阵文件第 " + std::to_string(line_number) + " 行无效，应为 1-2-3-4-5-6";
@@ -405,13 +405,13 @@ constexpr std::array<parse::OptionSpec, 20> kOptionSpecs{{
 
 }  // namespace
 
-[[nodiscard]] bool parse_layout_text(std::string_view text, Layout& layout) {
-    const auto values = parse::separated_integers<core::Board::kChessCount>(text, '-');
+[[nodiscard]] bool parse_layout_text(std::string_view text, core::Board::Layout& layout) {
+    const auto values = parse::separated_integers<core::Board::kPiecesPerSide>(text, '-');
     if (!values.has_value()) {
         return false;
     }
     layout = *values;
-    return benchmark::is_valid_layout(layout);
+    return core::Board::is_valid_layout(layout);
 }
 
 [[nodiscard]] std::string describe_layout_source(const LayoutSource& source) {

@@ -32,11 +32,8 @@
 
 namespace benchmark {
 
-/// @brief 一方的布阵：下标对应初始格，值是该格的棋子编号。
-using Layout = std::array<int, core::Board::kChessCount>;
-
 /// @brief 一批对局使用的布阵集合，按配对组轮换。
-using Layouts = std::vector<Layout>;
+using Layouts = std::vector<core::Board::Layout>;
 
 /// @brief 默认总对局数；偶数才满足配对协议。
 inline constexpr int kDefaultGames = 200;
@@ -48,7 +45,7 @@ inline constexpr std::uint32_t kDefaultSeed = 2026;
 inline constexpr int kDefaultMaxPlies = 160;
 
 /// @brief 默认内置布阵集合：每项都是 1~6 的排列，覆盖对称、逆序与交错排列。
-inline constexpr std::array<Layout, 8> kDefaultLayouts{{
+inline constexpr std::array<core::Board::Layout, 8> kDefaultLayouts{{
     {1, 2, 3, 4, 5, 6},
     {6, 5, 4, 3, 2, 1},
     {1, 3, 5, 2, 4, 6},
@@ -102,24 +99,12 @@ struct MatchResult {
     std::vector<GameRecord> games;  ///< 逐局记录，顺序与比赛顺序一致
 };
 
-/// @brief 校验布局是否是 1~6 的排列。
-/// @note 直接复用 Board::setup_custom 的校验规则，避免在基准工具里复制一份。
-[[nodiscard]] inline bool is_valid_layout(const Layout& layout) noexcept {
-    try {
-        core::Board board;
-        board.setup_custom(core::Side::Red, layout);
-    } catch (const std::invalid_argument&) {
-        return false;
-    }
-    return true;
-}
-
 /// @brief 某一方在本组使用的布阵。
 /// @param layouts 该方的布阵集合；调用方保证非空
 /// @param group 配对组号
 /// @return 该组对应的布阵，下标为 group % layouts.size()
-[[nodiscard]] inline std::pair<const Layout&, std::size_t> pick_layout(const Layouts& layouts,
-                                                                       int group) {
+[[nodiscard]] inline std::pair<const core::Board::Layout&, std::size_t> pick_layout(
+    const Layouts& layouts, int group) {
     const std::size_t index = static_cast<std::size_t>(group) % layouts.size();
     return {layouts[index], index};
 }
@@ -160,7 +145,7 @@ struct MatchResult {
     if (config.starts.empty()) {
         for (const Layouts* layouts : {&config.layouts_a, &config.layouts_b}) {
             for (std::size_t i = 0; i < layouts->size(); ++i) {
-                if (!is_valid_layout((*layouts)[i])) {
+                if (!core::Board::is_valid_layout((*layouts)[i])) {
                     throw std::invalid_argument("布阵 " + std::to_string(i) + " 不是 1~6 的排列");
                 }
             }

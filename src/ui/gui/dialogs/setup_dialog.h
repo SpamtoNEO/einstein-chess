@@ -7,7 +7,6 @@
 #include <QDialog>
 #include <QPushButton>
 #include <QRadioButton>
-#include <array>
 
 #include "ai/ai.h"
 #include "core/board.h"
@@ -33,7 +32,7 @@ public:
     /// @brief 六个编号的布阵结果。
     /// @return 下标 0~5 与 core::Board::start_positions 的数组顺序一一对应
     /// @note 只有 accept() 之后取才有意义；对话框已保证六个编号互不重复且在 1~6。
-    [[nodiscard]] std::array<int, core::Board::kChessCount> get_layout() const;
+    [[nodiscard]] core::Board::Layout get_layout() const;
     /// @brief 玩家选择的电脑档位（界面文字称“算法”）。
     /// @return 下拉框当前项对应的 ai::Level；初值为 ai::kDefaultLevel
     [[nodiscard]] ai::Level get_selected_level() const;
@@ -54,8 +53,8 @@ private:
     QComboBox* level_combo_ = nullptr;    ///< 电脑档位，条目由 ai::kAllLevels 生成
 
     QPushButton* grid_btns_[core::Board::kSize]
-                           [core::Board::kSize]{};        ///< 网格按钮，下标即 x、y，与 Pos 同序
-    std::array<int, core::Board::kChessCount> layout_{};  ///< 布阵结果；0 表示“该格尚未分配编号”
+                           [core::Board::kSize]{};  ///< 网格按钮，下标即 x、y，与 Pos 同序
+    core::Board::Layout layout_{};                  ///< 布阵结果；0 表示“该格尚未分配编号”
 
     /// @brief 按当前阵营重画 5x5 网格：活动格着色并显示编号，其余格禁用清空。
     void update_grid_ui();

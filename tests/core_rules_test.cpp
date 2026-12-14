@@ -373,7 +373,7 @@ int main() {
 
         const auto& red_positions = core::Board::start_positions(core::Side::Red);
         bool layout_matches_positions = true;
-        for (int i = 0; i < core::Board::kChessCount; ++i) {
+        for (int i = 0; i < core::Board::kPiecesPerSide; ++i) {
             const core::Pos pos = red_positions[static_cast<std::size_t>(i)];
             layout_matches_positions = layout_matches_positions && red.at(pos).id == i + 1 &&
                                        core::Board::start_index(core::Side::Red, pos) == i;
@@ -392,6 +392,12 @@ int main() {
             positions_none_threw = true;
         }
         expect(positions_none_threw, "start_positions 拒绝 Side::None");
+
+        expect(core::Board::is_valid_layout({3, 2, 5, 4, 6, 1}), "允许任意顺序的完整布阵");
+        expect(!core::Board::is_valid_layout({1, 1, 2, 3, 4, 5}), "布阵不能有重复编号");
+        expect(!core::Board::is_valid_layout({0, 1, 2, 3, 4, 5}) &&
+                   !core::Board::is_valid_layout({1, 2, 3, 4, 5, 7}),
+               "布阵不能有越界编号");
 
         core::Board untouched;
         untouched.setup_custom(core::Side::Red, {1, 2, 3, 4, 5, 6});

@@ -19,7 +19,7 @@ inline constexpr int kMaxGames = 1'000'000;
 inline constexpr int kMaxPlies = 10'000;
 
 /// @brief 解析并校验布阵文件或 CSV 中的排列。
-[[nodiscard]] bool parse_layout_text(std::string_view text, Layout& layout);
+[[nodiscard]] bool parse_layout_text(std::string_view text, core::Board::Layout& layout);
 
 /// @brief 布阵集合的来源。
 enum class LayoutKind {

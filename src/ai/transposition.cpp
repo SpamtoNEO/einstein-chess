@@ -81,7 +81,7 @@ TranspositionTable::Key TranspositionTable::make_key(const core::GameState& stat
             if (piece.side == core::Side::Red) {
                 code = static_cast<std::uint8_t>(piece.id);
             } else if (piece.side == core::Side::Blue) {
-                code = static_cast<std::uint8_t>(piece.id + core::Board::kChessCount);
+                code = static_cast<std::uint8_t>(piece.id + core::Board::kPiecesPerSide);
             }
             key.cells[index++] = code;
         }

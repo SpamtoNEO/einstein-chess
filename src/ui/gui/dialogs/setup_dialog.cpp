@@ -12,7 +12,6 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QVBoxLayout>
-#include <array>
 #include <cstddef>
 
 #include "theme.h"
@@ -23,8 +22,6 @@ namespace {
 
 /// @brief 网格边长，取自 core::Board::kSize。
 constexpr int kSide{static_cast<int>(core::Board::kSize)};
-/// @brief 每方棋子数，取自 core::Board::kChessCount。
-constexpr int kPieces{static_cast<int>(core::Board::kChessCount)};
 
 /// @brief 把网格下标转成棋盘坐标；调用点已保证 x、y 落在 0~4。
 core::Pos to_pos(int x, int y) {
@@ -172,23 +169,16 @@ void SetupDialog::on_grid_clicked(int x, int y) {
 
     // (v % 6) + 1 实现 1->2->…->6->1 的循环：取值域始终是 1~6，0 只作为“未分配”存在。
     // 注意：这里只改被点的那一格，不会替别的格子避让，重复编号留到确认时校验。
-    layout_[idx] = (layout_[idx] % kPieces) + 1;
+    layout_[idx] = (layout_[idx] % core::Board::kPiecesPerSide) + 1;
     grid_btns_[x][y]->setText(QString::number(layout_[idx]));
 }
 
 void SetupDialog::on_confirm_clicked() {
-    // seen 直接用编号当下标（1~6），索引 0 空置不用。
-    std::array<bool, kPieces + 1> seen{};
-    for (int i = 0; i < kPieces; ++i) {
-        if (seen[layout_[i]]) {
-            // 有重复就留在对话框里，让玩家继续点格子调整。
-            QMessageBox::warning(this, QStringLiteral("布阵错误"),
-                                 QStringLiteral("棋子编号不能重复，请点击棋盘上的格子调整。"));
-            return;
-        }
-        seen[layout_[i]] = true;
+    if (!core::Board::is_valid_layout(layout_)) {
+        QMessageBox::warning(this, QStringLiteral("布阵错误"),
+                             QStringLiteral("棋子编号不能重复，请点击棋盘上的格子调整。"));
+        return;
     }
-    // 只有六个编号互不重复才 accept()，exec() 因此返回 Accepted。
     accept();
 }
 
@@ -198,7 +188,7 @@ int SetupDialog::get_selected_side() const {
     return red_radio_->isChecked() ? 1 : 2;
 }
 
-std::array<int, core::Board::kChessCount> SetupDialog::get_layout() const {
+core::Board::Layout SetupDialog::get_layout() const {
     return layout_;
 }
 

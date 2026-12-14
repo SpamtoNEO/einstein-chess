@@ -7,7 +7,6 @@
 #include "ai.h"
 
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <cctype>
 #include <cstddef>
@@ -291,7 +290,7 @@ void set_random_seed(unsigned int seed) {
     g_seed.store(static_cast<std::uint32_t>(seed), std::memory_order_relaxed);
 }
 
-std::array<int, core::Board::kChessCount> decide_layout() {
+core::Board::Layout decide_layout() {
     return kDefaultLayout;
 }
 

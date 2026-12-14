@@ -15,6 +15,8 @@
 #include <string_view>
 
 #include "ai/ai.h"
+#include "core/board.h"
+#include "core/dice.h"
 #include "core/game_state.h"
 #include "core/types.h"
 #include "core/validation.h"
@@ -70,10 +72,6 @@ constexpr int kBotzoneRedPlayer = 0;
 constexpr int kBotzoneBluePlayer = 1;
 // 棋盘格编码：正数 = 红方棋子编号，负数 = 蓝方棋子编号，0 = 空格。
 constexpr int kNoPiece = 0;
-constexpr int kMinDice = 1;
-constexpr int kMaxDice = 6;
-// 棋子编号只有 1~6；超出范围的值不是“强一点的棋子”，而是协议错误。
-constexpr int kMaxPieceId = core::Board::kChessCount;
 
 // 把 JSON 数值严格解析为 int。
 //
@@ -132,7 +130,7 @@ void decode_board(const json& board_json, core::GameState& state) {
         throw ProtocolError("board 必须恰好有 5 行");
     }
 
-    std::array<std::array<bool, kMaxPieceId + 1>, 2> seen{};
+    std::array<std::array<bool, core::Board::kPiecesPerSide + 1>, 2> seen{};
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
         const json& row = board_json[x];
         if (!row.is_array() || row.size() != core::Board::kSize) {
@@ -144,7 +142,7 @@ void decode_board(const json& board_json, core::GameState& state) {
             int val = checked_json_int(cell, "board cell");
 
             // 先做范围检查再取绝对值，避免 INT_MIN 取负溢出。
-            if (val < -kMaxPieceId || val > kMaxPieceId) {
+            if (val < -core::Board::kPiecesPerSide || val > core::Board::kPiecesPerSide) {
                 throw ProtocolError("board 上的棋子编号非法");
             }
 
@@ -196,7 +194,7 @@ json handle_request(const json& input) {
     if (requests == nullptr || requests->empty()) {
         // 平台正常流程不会走到这里：布阵帧同样带 phase == "layout"。
         // 只有本地手工用例会给空 requests，按布阵回复即可。
-        // std::array<int, 6> 会被 nlohmann 直接序列化成 JSON 数组。
+        // Board::Layout 会被 nlohmann 直接序列化成 JSON 数组。
         output["response"]["layout"] = ai::decide_layout();
         return output;
     }
@@ -243,7 +241,7 @@ json handle_request(const json& input) {
         throw ProtocolError("缺少 dice 字段");
     }
     int dice = checked_json_int(latest_req["dice"], "dice");
-    if (dice < kMinDice || dice > kMaxDice) {
+    if (dice < 1 || dice > core::kDiceFaceCount) {
         throw ProtocolError("dice 必须在 1 到 6 之间");
     }
     state.current_dice = dice;

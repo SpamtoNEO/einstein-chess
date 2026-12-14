@@ -15,7 +15,6 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
-#include <array>
 #include <exception>
 #include <optional>
 #include <string>
@@ -151,8 +150,7 @@ GameWidget::GameWidget(QWidget* parent) : QWidget(parent), roll_timer_(this), ai
     toast_ = new ToastWidget(this);
 }
 
-void GameWidget::start_new_game(core::Side human_side,
-                                const std::array<int, core::Board::kChessCount>& human_layout,
+void GameWidget::start_new_game(core::Side human_side, const core::Board::Layout& human_layout,
                                 ai::Level ai_level) {
     core::Game next;
     next.prepare_new_game(human_side);

@@ -6,7 +6,6 @@
 /// 便于复现同一局；`--db` 指定存档库。所有输入都按整行读取再自行解析，避免
 /// `operator>>` 在输入缓冲区留下换行残渣。
 
-#include <array>
 #include <cstddef>
 #include <exception>
 #include <iostream>
@@ -408,13 +407,13 @@ int main(int argc, char* argv[]) {
                 std::cout << "\n输入已结束，退出。\n";
                 return 0;
             }
-            const auto player_layout = parse::integers<core::Board::kChessCount>(layout_input);
+            const auto player_layout = parse::integers<core::Board::kPiecesPerSide>(layout_input);
             if (!player_layout) {
                 std::cout << "命令不合法\n\n";
                 continue;
             }
 
-            const std::array<int, core::Board::kChessCount> ai_layout = ai::decide_layout();
+            const core::Board::Layout ai_layout = ai::decide_layout();
             try {
                 // 排列是否合法（1~6 各一个）由 Board::setup_custom 校验；
                 // 抛异常时 Game 状态保持不变，可以放心重输。

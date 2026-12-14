@@ -66,7 +66,7 @@ inline constexpr PlayerConfig kBotzoneConfig{SearchKind::Expectiminimax,
 /// @note `{1,2,5,6,3,4}` 与 `{6,5,2,1,4,3}` 在规则下完全等价：把棋子号码映射为 7-k、
 ///       同时把骰面映射为 7-d，"骰到几走几、死了找左右邻居"的选子规则逐条对应，
 ///       因此两者是同一个布阵的两种写法。
-inline constexpr std::array<int, core::Board::kChessCount> kDefaultLayout{1, 2, 5, 6, 3, 4};
+inline constexpr core::Board::Layout kDefaultLayout{1, 2, 5, 6, 3, 4};
 
 /// @brief 未显式指定档位时使用的 AI。
 /// @note 更换默认档前按 docs/DESIGN.md 的约定进行配对比赛。
@@ -148,7 +148,7 @@ inline constexpr auto kAllLevels = [] {
 /// @note 红蓝两侧使用同一个数组即可：棋盘与初始区在 180° 旋转下互换，
 ///       所以"红方用 L"与"蓝方用 L"是同一局面的旋转像。
 /// @note 布阵与种子无关；种子只影响走子决策。
-[[nodiscard]] std::array<int, core::Board::kChessCount> decide_layout();
+[[nodiscard]] core::Board::Layout decide_layout();
 
 /// @brief 显式设置随机种子，便于测试/复现。
 /// 种子对整个进程生效。走子时用种子和局面构造随机引擎，限时搜索仍受负载影响。

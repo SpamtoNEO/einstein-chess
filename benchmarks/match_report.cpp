@@ -31,7 +31,7 @@ namespace {
 constexpr double kZ95 = 1.96;
 
 /// @brief 把布阵格式化成 `1-2-3-4-5-6` 形式，便于 CSV 单列保存。
-[[nodiscard]] std::string layout_text(const Layout& layout) {
+[[nodiscard]] std::string layout_text(const core::Board::Layout& layout) {
     std::ostringstream out;
     for (std::size_t i = 0; i < layout.size(); ++i) {
         if (i != 0) {
@@ -375,7 +375,7 @@ Row parse_row(const std::string& line, const CsvSpec& spec, int index) {
     if (spec.starts.empty()) {
         const auto parse_layout = [&](std::size_t col) {
             const auto id = parse::uint32(fields[col]);
-            Layout layout{};
+            core::Board::Layout layout{};
             if (!id || !parse_layout_text(fields[col + 1], layout)) {
                 throw std::runtime_error("布阵编号或排列无效");
             }

@@ -6,7 +6,7 @@
 namespace core {
 
 /// @brief 骰子面数；点数取值 1..kDiceFaceCount。
-/// @note 与每方棋子数无关。当前两者都是 6，但规则上不应互相绑定。
+/// @note 枚举棋子编号用 Board::kPiecesPerSide。
 inline constexpr int kDiceFaceCount{6};
 
 }  // namespace core

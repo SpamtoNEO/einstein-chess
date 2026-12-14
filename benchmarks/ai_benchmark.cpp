@@ -50,7 +50,7 @@ core::GameState make_opening_state() {
     state.player1_ready = true;
     state.player2_ready = true;
 
-    const std::array<int, core::Board::kChessCount> layout{1, 2, 3, 4, 5, 6};
+    const core::Board::Layout layout{1, 2, 3, 4, 5, 6};
     state.board.setup_custom(core::Side::Red, layout);
     state.board.setup_custom(core::Side::Blue, layout);
     return state;

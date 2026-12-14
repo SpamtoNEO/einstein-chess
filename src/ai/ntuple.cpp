@@ -145,8 +145,8 @@ std::array<int, core::Board::kCellCount> canonical_cells(const core::GameState& 
             const core::Piece& piece = state.board.at({source_x, source_y});
             int code = 0;
             if (piece.side != core::Side::None) {
-                // 行棋方自己的棋子是 1..kChessCount，对方加同一偏移；编号本身保持 1..kChessCount。
-                code = piece.id + (piece.side == mover ? 0 : core::Board::kChessCount);
+                // 行棋方自己的棋子是 1..kPiecesPerSide，对方加同一偏移；编号本身保持 1..kPiecesPerSide。
+                code = piece.id + (piece.side == mover ? 0 : core::Board::kPiecesPerSide);
             }
             cells[x * core::Board::kSize + y] = code;
         }

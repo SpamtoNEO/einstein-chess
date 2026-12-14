@@ -284,7 +284,6 @@ SavedGame deserialize(const std::string& data) {
         parse_checked_unsigned(header_tail_tokens[2], "已掷次数", core::kMaxRollCount);
 
     // 第二步：第二行必须是完整棋盘，多一个少一个都按损坏拒绝。
-    constexpr int kMaxChessId = core::Board::kChessCount;
     std::string board_line;
     if (!std::getline(iss, board_line)) {
         throw std::runtime_error("反序列化失败: 缺少棋盘行");
@@ -299,10 +298,10 @@ SavedGame deserialize(const std::string& data) {
                 throw std::runtime_error("反序列化失败: " + label + " 缺失");
             }
             const int val = parse_checked(token, label);
-            if (val < -kMaxChessId || val > kMaxChessId) {
+            if (val < -core::Board::kPiecesPerSide || val > core::Board::kPiecesPerSide) {
                 throw std::runtime_error("反序列化失败: " + label + " 的编号超出 -" +
-                                         std::to_string(kMaxChessId) + ".." +
-                                         std::to_string(kMaxChessId));
+                                         std::to_string(core::Board::kPiecesPerSide) + ".." +
+                                         std::to_string(core::Board::kPiecesPerSide));
             }
 
             if (val > 0) {

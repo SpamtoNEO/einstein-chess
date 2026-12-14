@@ -9,7 +9,6 @@
 #include <QString>
 #include <QTimer>
 #include <QWidget>
-#include <array>
 #include <optional>
 #include <vector>
 
@@ -38,8 +37,7 @@ public:
     /// @param human_side 人类的阵营，另一阵营自动交给 AI
     /// @param human_layout 人类布阵，下标 0~5 对应 Board::setup_custom 的落位顺序
     /// @param ai_level 本局电脑档位，来自布阵对话框；整局保持不变
-    void start_new_game(core::Side human_side,
-                        const std::array<int, core::Board::kChessCount>& human_layout,
+    void start_new_game(core::Side human_side, const core::Board::Layout& human_layout,
                         ai::Level ai_level);
     /// @brief 用存档快照覆盖当前对局；若快照停在 AI 回合会立刻把回合交给 AI。
     /// @param state 从 SaveManager 读出的完整状态

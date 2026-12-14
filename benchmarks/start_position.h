@@ -2,7 +2,7 @@
 /// @brief 起始局面的文本形式：从指定局面开局的匹配实验用。
 ///
 /// 一行一个局面，三段用分号隔开：`<行棋方>;<25 格>;<骰点>`。
-/// 行棋方是 `red` 或 `blue`；25 格按行优先（先 y=0 整行，再 y=1）用逗号分隔，
+/// 行棋方是 `red` 或 `blue`；25 格按列排列（先 y=0 整列，再 y=1）用逗号分隔，
 /// 每格是 `.`（空）或 `[rb][1-6]`（如 `r1`、`b6`）；骰点是 1~6。
 /// 例：`red;r1,.,.,.,.,.,.,b6,.,.,...,r4,b2;4`（中间省略的格都是 `.`）。
 ///
@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "core/board.h"
+#include "core/dice.h"
 #include "core/game.h"
 #include "core/game_state.h"
 #include "core/types.h"
@@ -56,7 +57,7 @@ namespace benchmark {
         piece = core::Piece{};
         return true;
     }
-    if (token.size() != 2 || token[1] < '1' || token[1] > '6') {
+    if (token.size() != 2 || token[1] < '1' || token[1] - '0' > core::Board::kPiecesPerSide) {
         return false;
     }
     core::Side side = core::Side::None;
@@ -128,7 +129,7 @@ namespace benchmark {
     }
 
     const std::string_view dice_text = line.substr(second + 1);
-    if (dice_text.size() != 1 || dice_text[0] < '1' || dice_text[0] > '6') {
+    if (dice_text.size() != 1 || dice_text[0] < '1' || dice_text[0] - '0' > core::kDiceFaceCount) {
         error = "骰点应为 1~6";
         return false;
     }

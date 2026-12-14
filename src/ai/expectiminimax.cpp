@@ -161,8 +161,8 @@ double chance_node_impl(const core::GameState& state, int depth, core::Side root
     const auto alive = [&](int id) { return state.board.has_piece(mover, id); };
     constexpr double kInfinity = std::numeric_limits<double>::infinity();
 
-    std::array<bool, core::Board::kChessCount + 1> needed{};
-    std::array<double, core::Board::kChessCount + 1> piece_value{};
+    std::array<bool, core::Board::kPiecesPerSide + 1> needed{};
+    std::array<double, core::Board::kPiecesPerSide + 1> piece_value{};
     for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
         for (int id : core::rules::selectable_ids_for(dice, alive)) {
             if (id > 0) {
@@ -173,7 +173,7 @@ double chance_node_impl(const core::GameState& state, int depth, core::Side root
 
     core::rules::RulesView view = state.rules_view();
     core::GameState with_dice = state;
-    for (int id = 1; id <= core::Board::kChessCount; ++id) {
+    for (int id = 1; id <= core::Board::kPiecesPerSide; ++id) {
         if (!needed[static_cast<std::size_t>(id)]) {
             continue;
         }

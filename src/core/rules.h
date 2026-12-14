@@ -29,9 +29,11 @@ inline constexpr int kMaxSelectablePieces = 2;
 /// @brief 一回合最多生成的合法着法数。
 inline constexpr int kMaxLegalMoves = kDirectionsPerPiece * kMaxSelectablePieces;
 
+static_assert(kDiceFaceCount == Board::kPiecesPerSide, "当前选子规则要求骰点与棋子编号一一对应");
+
 /// @brief 按降级选择规则，从“编号是否存活”中选出本回合可动的编号。
 /// @param dice 骰子点数 1..kDiceFaceCount；越界时返回 {-1, -1}
-/// @param is_alive 接收编号 1..kChessCount，返回该编号是否还在场
+/// @param is_alive 接收编号 1..kPiecesPerSide，返回该编号是否还在场
 /// @return 最多两个编号，-1 表示空位；同号在场时只返回该编号。
 ///         顺序与 get_selectable_ids 一致：先“小于点数的最大编号”，再“大于点数的最小编号”。
 /// @note 这是选子规则的单一口径：get_selectable_ids 与 AI 的竞速分布表都调用它。
@@ -54,7 +56,7 @@ template <typename IsAlive>
             break;
         }
     }
-    for (int i = dice + 1; i <= kDiceFaceCount; ++i) {
+    for (int i = dice + 1; i <= Board::kPiecesPerSide; ++i) {
         if (is_alive(i)) {
             result[1] = i;
             break;

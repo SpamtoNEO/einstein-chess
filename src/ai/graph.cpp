@@ -37,8 +37,6 @@ namespace ai::detail {
 
 namespace {
 
-constexpr int kDiceFaces = core::kDiceFaceCount;
-
 /// @brief 单格编码：0 空，1~6 红方 1~6，7~12 蓝方 1~6。
 using CellCode = std::uint8_t;
 
@@ -71,8 +69,8 @@ struct StateKeyHash {
 /// “走完该着法后，轮到对手时对手的胜率”。终局也走 `boundary`。
 struct MoveEdge {
     core::Move move{};
-    std::array<int, kDiceFaces> children{};
-    std::array<double, kDiceFaces> boundary{};
+    std::array<int, core::kDiceFaceCount> children{};
+    std::array<double, core::kDiceFaceCount> boundary{};
 };
 
 /// @brief 图节点。
@@ -89,7 +87,7 @@ CellCode cell_code(const core::Piece& piece) noexcept {
         return static_cast<CellCode>(piece.id);
     }
     if (piece.side == core::Side::Blue) {
-        return static_cast<CellCode>(piece.id + core::Board::kChessCount);
+        return static_cast<CellCode>(piece.id + core::Board::kPiecesPerSide);
     }
     return 0;
 }
@@ -183,7 +181,7 @@ void build_graph(const core::GameState& root, std::size_t budget, const NtupleWe
                 continue;
             }
 
-            for (int dice = 1; dice <= kDiceFaces; ++dice) {
+            for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
                 core::GameState with_dice = child;
                 with_dice.current_dice = dice;
                 with_dice.phase = core::Phase::Thinking;
@@ -221,7 +219,7 @@ double compute_value(int index, std::vector<GraphNode>& nodes, std::vector<doubl
     double best = -std::numeric_limits<double>::infinity();
     for (const MoveEdge& edge : node.edges) {
         double sum = 0.0;
-        for (int dice = 0; dice < kDiceFaces; ++dice) {
+        for (int dice = 0; dice < core::kDiceFaceCount; ++dice) {
             const std::size_t dice_slot = static_cast<std::size_t>(dice);
             const int child_index = edge.children[dice_slot];
             const double opponent_win = child_index >= 0
@@ -229,7 +227,7 @@ double compute_value(int index, std::vector<GraphNode>& nodes, std::vector<doubl
                                             : static_cast<double>(edge.boundary[dice_slot]);
             sum += 1.0 - opponent_win;
         }
-        best = std::max(best, sum / static_cast<double>(kDiceFaces));
+        best = std::max(best, sum / static_cast<double>(core::kDiceFaceCount));
     }
 
     node.value = best;
@@ -241,7 +239,7 @@ double compute_value(int index, std::vector<GraphNode>& nodes, std::vector<doubl
 double move_value(const MoveEdge& edge, std::vector<GraphNode>& nodes, std::vector<double>& values,
                   const NtupleWeights* ntuple) {
     double sum = 0.0;
-    for (int dice = 0; dice < kDiceFaces; ++dice) {
+    for (int dice = 0; dice < core::kDiceFaceCount; ++dice) {
         const std::size_t dice_slot = static_cast<std::size_t>(dice);
         const int child_index = edge.children[dice_slot];
         const double opponent_win = child_index >= 0
@@ -249,7 +247,7 @@ double move_value(const MoveEdge& edge, std::vector<GraphNode>& nodes, std::vect
                                         : static_cast<double>(edge.boundary[dice_slot]);
         sum += 1.0 - opponent_win;
     }
-    return sum / static_cast<double>(kDiceFaces);
+    return sum / static_cast<double>(core::kDiceFaceCount);
 }
 
 }  // namespace

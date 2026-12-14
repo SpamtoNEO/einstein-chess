@@ -3,7 +3,6 @@
 
 #include "validation.h"
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <stdexcept>
@@ -30,7 +29,7 @@ void add_issue(std::vector<StateIssue>& issues, std::string field, std::string m
 
 // 校验棋盘格：空格的 id 必须为 0；棋子编号 1~6 且同方不重复。
 void validate_board(std::vector<StateIssue>& issues, const Board& board) {
-    std::array<std::array<bool, Board::kChessCount + 1>, 2> seen{};
+    std::array<std::array<bool, Board::kPiecesPerSide + 1>, 2> seen{};
 
     for (std::size_t x = 0; x < Board::kSize; ++x) {
         for (std::size_t y = 0; y < Board::kSize; ++y) {
@@ -48,7 +47,7 @@ void validate_board(std::vector<StateIssue>& issues, const Board& board) {
                 continue;
             }
 
-            if (piece.id < 1 || piece.id > Board::kChessCount) {
+            if (piece.id < 1 || piece.id > Board::kPiecesPerSide) {
                 add_issue(issues, "board", "棋子编号必须在 1~6 之间");
                 continue;
             }
@@ -63,62 +62,29 @@ void validate_board(std::vector<StateIssue>& issues, const Board& board) {
         }
     }
 
-    if (board.count_pieces(Side::Red) > Board::kChessCount) {
+    if (board.count_pieces(Side::Red) > Board::kPiecesPerSide) {
         add_issue(issues, "board", "红方棋子数不能超过 6");
     }
-    if (board.count_pieces(Side::Blue) > Board::kChessCount) {
+    if (board.count_pieces(Side::Blue) > Board::kPiecesPerSide) {
         add_issue(issues, "board", "蓝方棋子数不能超过 6");
     }
 }
 
-}  // namespace
-
-// 布阵阶段已就位的一方的棋形必须自洽：正好 6 枚、编号 1..6 各一次、且都落在本方布阵区。
-// 不查会让残缺的布阵局面混过校验，读档后要么卡在布阵界面，要么进入不可能的棋形。
+// validate_board 已检查编号范围和重复。这里再核对数量和位置，防止带着残缺的布阵开局。
 void validate_ready_layout(std::vector<StateIssue>& issues, const GameState& state, Side side) {
-    const std::array<Pos, Board::kChessCount>& start = Board::start_positions(side);
-    std::array<bool, Board::kChessCount> seen{};
-    bool duplicate = false;
-    bool outside_region = false;
-    int count = 0;
-    for (std::size_t x = 0; x < Board::kSize; ++x) {
-        for (std::size_t y = 0; y < Board::kSize; ++y) {
-            const Piece& piece = state.board.at({x, y});
-            if (piece.side != side) {
-                continue;
-            }
-            ++count;
-            if (piece.id >= 1 && piece.id <= Board::kChessCount) {
-                const auto slot = static_cast<std::size_t>(piece.id) - 1;
-                if (seen[slot]) {
-                    duplicate = true;
-                }
-                seen[slot] = true;
-            }
-            bool in_region = false;
-            for (const Pos& cell : start) {
-                if (cell.x == x && cell.y == y) {
-                    in_region = true;
-                    break;
-                }
-            }
-            if (!in_region) {
-                outside_region = true;
-            }
+    if (state.board.count_pieces(side) != Board::kPiecesPerSide) {
+        add_issue(issues, "board", "布阵阶段已就位一方的棋子数量不正确");
+        return;
+    }
+    for (const Pos pos : Board::start_positions(side)) {
+        if (state.board.at(pos).side != side) {
+            add_issue(issues, "board", "布阵阶段已就位一方的棋子必须落在本方布阵区");
+            return;
         }
     }
-    if (count != Board::kChessCount) {
-        add_issue(issues, "board", "布阵阶段已就位一方的棋子必须正好 6 枚");
-    }
-    const bool complete_ids =
-        std::all_of(seen.begin(), seen.end(), [](bool present) { return present; });
-    if (duplicate || !complete_ids) {
-        add_issue(issues, "board", "布阵阶段已就位一方的棋子编号必须是 1..6 各一次");
-    }
-    if (outside_region) {
-        add_issue(issues, "board", "布阵阶段已就位一方的棋子必须落在本方布阵区");
-    }
 }
+
+}  // namespace
 
 std::vector<StateIssue> validate_state(const GameState& state) {
     std::vector<StateIssue> issues;

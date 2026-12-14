@@ -25,8 +25,10 @@ benchmark::MatchConfig make_config() {
     config.games = 4;
     config.ai_seed = 123;
     config.dice_seed = 456;
-    config.layouts_a = {benchmark::Layout{1, 2, 3, 4, 5, 6}, benchmark::Layout{6, 5, 4, 3, 2, 1}};
-    config.layouts_b = {benchmark::Layout{1, 2, 3, 4, 5, 6}, benchmark::Layout{6, 5, 4, 3, 2, 1}};
+    config.layouts_a = {core::Board::Layout{1, 2, 3, 4, 5, 6},
+                        core::Board::Layout{6, 5, 4, 3, 2, 1}};
+    config.layouts_b = {core::Board::Layout{1, 2, 3, 4, 5, 6},
+                        core::Board::Layout{6, 5, 4, 3, 2, 1}};
     config.max_plies = 160;
     return config;
 }
@@ -87,8 +89,9 @@ int main() {
 
     // 4. 布阵按玩家绑定：A、B 使用不同集合时，各自只轮换自己的集合。
     benchmark::MatchConfig bound = make_config();
-    bound.layouts_a = {benchmark::Layout{1, 2, 3, 4, 5, 6}, benchmark::Layout{6, 5, 4, 3, 2, 1}};
-    bound.layouts_b = {benchmark::Layout{2, 1, 4, 3, 6, 5}};
+    bound.layouts_a = {core::Board::Layout{1, 2, 3, 4, 5, 6},
+                       core::Board::Layout{6, 5, 4, 3, 2, 1}};
+    bound.layouts_b = {core::Board::Layout{2, 1, 4, 3, 6, 5}};
     const benchmark::MatchResult bound_result = benchmark::run_match(bound);
     expect(bound_result.errors == 0, "不同布阵集合不产生异常");
     for (const benchmark::GameRecord& game : bound_result.games) {
@@ -120,7 +123,7 @@ int main() {
     expect_invalid(bad, "拒绝空的 B 方布阵");
 
     bad = config;
-    bad.layouts_a = {benchmark::Layout{1, 1, 2, 3, 4, 5}};
+    bad.layouts_a = {core::Board::Layout{1, 1, 2, 3, 4, 5}};
     expect_invalid(bad, "拒绝重复编号的布阵");
 
     bad = config;

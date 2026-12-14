@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include <array>
 #include <cstdint>
 #include <random>
 
@@ -50,7 +49,7 @@ public:
     /// @throws std::logic_error 不在 LayOut 阶段、该方已提交过布阵
     /// @throws std::invalid_argument side 不是红蓝，或 layout 不是 1~6 的排列
     /// @note 双方都就绪后自动进入 ThrowingDice
-    void submit_layout(Side side, const std::array<int, Board::kChessCount>& layout);
+    void submit_layout(Side side, const Board::Layout& layout);
 
     /// @brief 从存档恢复整局状态。
     /// @param game_state 局面快照；拷贝进对局对象，调用方的局面不受影响

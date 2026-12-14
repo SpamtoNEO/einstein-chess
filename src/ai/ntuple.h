@@ -24,8 +24,8 @@ inline constexpr int kNtupleTupleSize = 4;
 /// @brief tuple 数量。
 inline constexpr int kNtupleTupleCount = 8;
 
-/// @brief 单格状态数：0 空，己方 1..kChessCount，对方 1..kChessCount 加偏移。
-inline constexpr int kNtupleStateCount = 1 + 2 * core::Board::kChessCount;
+/// @brief 单格状态数：0 空，己方 1..kPiecesPerSide，对方 1..kPiecesPerSide 加偏移。
+inline constexpr int kNtupleStateCount = 1 + 2 * core::Board::kPiecesPerSide;
 
 /// @brief 单个 tuple 的查找表大小（kNtupleStateCount ^ kNtupleTupleSize）。
 inline constexpr int kNtupleTableSize = [] {

@@ -17,15 +17,18 @@ namespace core {
 /// @brief 5x5 棋盘：按 [x][y] 存放棋子，行列下标即 Pos.x / Pos.y，不做转置。
 class Board {
 public:
-    static constexpr int kChessCount{6};                     ///< 每方棋子数
+    static constexpr int kPiecesPerSide{6};                  ///< 每方棋子数
     static constexpr std::size_t kSize{5};                   ///< 棋盘边长（5x5）
     static constexpr std::size_t kCellCount{kSize * kSize};  ///< 棋盘格数（25）
 
+    /// @brief 一方的布阵，下标对应初始区的格子，值为棋子编号。
+    using Layout = std::array<int, kPiecesPerSide>;
+
     /// @brief 红方初始区坐标，按布阵落位顺序排列：layout[i] 落在第 i 个格子。
-    inline static constexpr std::array<Pos, kChessCount> kRedStartPositions{
+    inline static constexpr std::array<Pos, kPiecesPerSide> kRedStartPositions{
         {{0, 0}, {0, 1}, {0, 2}, {1, 0}, {1, 1}, {2, 0}}};
     /// @brief 蓝方初始区坐标，与红方关于棋盘中心对称，顺序同红方。
-    inline static constexpr std::array<Pos, kChessCount> kBlueStartPositions{
+    inline static constexpr std::array<Pos, kPiecesPerSide> kBlueStartPositions{
         {{4, 4}, {4, 3}, {4, 2}, {3, 4}, {3, 3}, {2, 4}}};
 
     /// @brief 构造空棋盘：25 格全部为 {Side::None, 0}。
@@ -50,7 +53,7 @@ public:
     /// @return 找到返回坐标，不在场上返回 std::nullopt
     [[nodiscard]] std::optional<Pos> find_piece(Side side, int id) const;
 
-    /// @brief 统计某方剩余棋子数。允许吃己方棋子，所以结果可能小于 kChessCount。
+    /// @brief 统计某方剩余棋子数。允许吃己方棋子，所以结果可能小于 kPiecesPerSide。
     [[nodiscard]] int count_pieces(Side side) const;
 
     /// @brief 一次扫盘同时统计双方剩余棋子数。
@@ -60,13 +63,16 @@ public:
     /// @brief 某方的初始区坐标表（按布阵落位顺序排列）。
     /// @param side 必须是红方或蓝方
     /// @throws std::invalid_argument side 为 Side::None
-    [[nodiscard]] static const std::array<Pos, kChessCount>& start_positions(Side side);
+    [[nodiscard]] static const std::array<Pos, kPiecesPerSide>& start_positions(Side side);
 
     /// @brief 查询某格在该方初始区中的落位序号。
     /// @param side 阵营；Side::None 一律返回空
     /// @param pos 棋盘坐标
-    /// @return 属于该方初始区时返回 0~kChessCount-1，否则返回 std::nullopt
+    /// @return 属于该方初始区时返回 0~kPiecesPerSide-1，否则返回 std::nullopt
     [[nodiscard]] static std::optional<int> start_index(Side side, Pos pos) noexcept;
+
+    /// @brief 布阵必须恰好包含每个合法编号一次。
+    [[nodiscard]] static bool is_valid_layout(const Layout& layout) noexcept;
 
     /// @brief 用给定排列在初始区布阵（布阵阶段调用）。
     ///
@@ -76,7 +82,7 @@ public:
     /// @param layout 必须是 1~6 的一个排列（不可缺号、不可重复）
     /// @throws std::invalid_argument side 非法，或 layout 不是合法排列
     /// @note 非法 layout 在清空之前就被拒绝，原棋盘保持不变。
-    void setup_custom(Side side, const std::array<int, kChessCount>& layout);
+    void setup_custom(Side side, const Layout& layout);
 
     /// @brief 生成供 CLI 文本界面打印的棋盘快照。
     /// @return 首行列号、每行行号 + 格子内容；空格为 " . "，棋子为 " R1" / " B3"

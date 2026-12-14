@@ -4,7 +4,6 @@
 /// 骰子是对局侧唯一的随机源；AI 的随机源由 ai::set_random_seed 单独播种。
 /// 这里只测对局对象自身，不经过存档或界面，避免确定性被别处的转换掩盖。
 
-#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -19,7 +18,7 @@ namespace {
 [[nodiscard]] core::Game make_ready_game(std::uint32_t seed) {
     core::Game game(seed);
     game.prepare_new_game(core::Side::Red);
-    const std::array<int, core::Board::kChessCount> layout{1, 2, 3, 4, 5, 6};
+    const core::Board::Layout layout{1, 2, 3, 4, 5, 6};
     game.submit_layout(core::Side::Red, layout);
     game.submit_layout(core::Side::Blue, layout);
     return game;

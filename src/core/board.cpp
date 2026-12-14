@@ -69,7 +69,7 @@ std::optional<Pos> Board::find_piece(Side side, int id) const {
     return std::nullopt;
 }
 
-// 只统计 side 匹配的格子；由于允许吃己方棋子，结果可能小于 kChessCount。
+// 只统计 side 匹配的格子；由于允许吃己方棋子，结果可能小于 kPiecesPerSide。
 // Side::None 不是一个可落子的阵营，按"没有棋子"返回 0，避免悄悄落到蓝方分支。
 int Board::count_pieces(Side side) const {
     if (side == Side::None) {
@@ -93,7 +93,7 @@ std::pair<int, int> Board::count_both_pieces() const {
     return {red, blue};
 }
 
-const std::array<Pos, Board::kChessCount>& Board::start_positions(Side side) {
+const std::array<Pos, Board::kPiecesPerSide>& Board::start_positions(Side side) {
     switch (side) {
         case Side::Red:
             return kRedStartPositions;
@@ -110,8 +110,7 @@ std::optional<int> Board::start_index(Side side, Pos pos) noexcept {
         return std::nullopt;
     }
 
-    const std::array<Pos, kChessCount>& positions =
-        side == Side::Red ? kRedStartPositions : kBlueStartPositions;
+    const auto& positions = start_positions(side);
     for (std::size_t i = 0; i < positions.size(); ++i) {
         if (positions[i] == pos) {
             return static_cast<int>(i);
@@ -120,19 +119,25 @@ std::optional<int> Board::start_index(Side side, Pos pos) noexcept {
     return std::nullopt;
 }
 
-void Board::setup_custom(Side side, const std::array<int, kChessCount>& layout) {
+bool Board::is_valid_layout(const Layout& layout) noexcept {
+    std::array<bool, kPiecesPerSide + 1> seen{};
+    for (const int id : layout) {
+        if (id < 1 || id > kPiecesPerSide || seen[static_cast<std::size_t>(id)]) {
+            return false;
+        }
+        seen[static_cast<std::size_t>(id)] = true;
+    }
+    return true;
+}
+
+void Board::setup_custom(Side side, const Layout& layout) {
     // 只接受红/蓝：None 与任何未来新增的枚举值都无法映射到实际布阵区。
     if (!is_playable_side(side)) {
         throw std::invalid_argument("side 必须是红方或蓝方");
     }
 
-    // layout 必须是 1~6 的排列：用 seen 数组同时检查越界（id <= 0 或 > 6）与重复。
-    std::array<bool, kChessCount> seen{};
-    for (int id : layout) {
-        if (id <= 0 || id > kChessCount || seen[id - 1]) {
-            throw std::invalid_argument("不合法的 layout");
-        }
-        seen[id - 1] = true;
+    if (!is_valid_layout(layout)) {
+        throw std::invalid_argument("不合法的 layout");
     }
 
     // 先清空该方棋子再写入，重复调用是“替换”。清空放在校验之后，
@@ -147,8 +152,8 @@ void Board::setup_custom(Side side, const std::array<int, kChessCount>& layout) 
     }
 
     // 落位顺序由 start_positions 的坐标表定义，布阵界面与棋盘共用同一份表。
-    const std::array<Pos, kChessCount>& start = start_positions(side);
-    for (int i = 0; i < kChessCount; ++i) {
+    const auto& start = start_positions(side);
+    for (std::size_t i = 0; i < layout.size(); ++i) {
         at(start[i]) = {side, layout[i]};
     }
 }

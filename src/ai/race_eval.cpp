@@ -22,7 +22,7 @@ namespace {
 
 // 竞速模型：单方 6 个编号，0=被吃，1..5=到目标角的距离+1。
 // 46656 = 6^6 个状态；表里存"按最小化期望到达时间走，第 t 回合获胜"的概率。
-constexpr int kPieceCount = core::Board::kChessCount;
+constexpr int kPieceCount = core::Board::kPiecesPerSide;
 constexpr int kRaceMaxStep = 19;
 constexpr int kRaceStateCount = 46656;
 constexpr std::array<int, 6> kPower6{1, 6, 36, 216, 1296, 7776};

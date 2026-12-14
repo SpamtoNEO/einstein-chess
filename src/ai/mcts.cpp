@@ -31,7 +31,6 @@ namespace ai::detail {
 
 namespace {
 
-constexpr int kDiceFaces = core::kDiceFaceCount;
 /// @brief 单次 playout 的选层上限，纯粹是防御性上界。
 ///
 /// 规则下每手至少移动一枚棋子，25 格棋盘不可能走出 128 层；设这个上界只是防止
@@ -126,17 +125,17 @@ int select_chance_child(MctsTree& tree, int index, std::mt19937& rng) {
     if (parent.winner != core::Side::None) {
         return -1;
     }
-    std::array<bool, kDiceFaces + 1> seen{};
+    std::array<bool, core::kDiceFaceCount + 1> seen{};
     for (const int child : node.children) {
         const int dice = tree.nodes[static_cast<std::size_t>(child)].dice;
-        if (dice >= 1 && dice <= kDiceFaces) {
+        if (dice >= 1 && dice <= core::kDiceFaceCount) {
             seen[static_cast<std::size_t>(dice)] = true;
         }
     }
 
-    std::array<int, kDiceFaces> missing{};
+    std::array<int, core::kDiceFaceCount> missing{};
     int missing_count = 0;
-    for (int dice = 1; dice <= kDiceFaces; ++dice) {
+    for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
         if (!seen[static_cast<std::size_t>(dice)]) {
             missing[static_cast<std::size_t>(missing_count)] = dice;
             ++missing_count;
@@ -154,7 +153,7 @@ int select_chance_child(MctsTree& tree, int index, std::mt19937& rng) {
         return child;
     }
 
-    std::uniform_int_distribution<int> pick(1, kDiceFaces);
+    std::uniform_int_distribution<int> pick(1, core::kDiceFaceCount);
     const int dice = pick(rng);
     for (const int child : node.children) {
         if (tree.nodes[static_cast<std::size_t>(child)].dice == dice) {

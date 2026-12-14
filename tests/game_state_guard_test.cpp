@@ -5,7 +5,6 @@
 /// 存档边界由 state_validation_test.cpp 覆盖；这里覆盖调用方绕开界面、直接驱动
 /// core 的路径。每条断言都配一次状态快照比较，避免“抛了异常但状态已被改坏”。
 
-#include <array>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -149,7 +148,7 @@ int main() {
         board.setup_custom(core::Side::Red, {6, 5, 4, 3, 2, 1});
         expect(board.count_pieces(core::Side::Red) == 6, "再次布阵后红方恰好 6 子");
         bool ids_ok = true;
-        for (int id = 1; id <= core::Board::kChessCount; ++id) {
+        for (int id = 1; id <= core::Board::kPiecesPerSide; ++id) {
             ids_ok = ids_ok && board.has_piece(core::Side::Red, id);
         }
         expect(ids_ok, "再次布阵后编号 1~6 各一枚");

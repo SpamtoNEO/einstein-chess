@@ -5,7 +5,6 @@
 /// 省略档位等于传 kDefaultLevel；显式档位必须真的走到对应实现；非法档位抛异常。
 
 #include <algorithm>
-#include <array>
 #include <cctype>
 #include <exception>
 #include <iostream>
@@ -232,7 +231,7 @@ int main() {
 
         auto sorted_layout = layout;
         std::sort(sorted_layout.begin(), sorted_layout.end());
-        const std::array<int, core::Board::kChessCount> expected_layout{1, 2, 3, 4, 5, 6};
+        const core::Board::Layout expected_layout{1, 2, 3, 4, 5, 6};
         expect(sorted_layout == expected_layout, "布阵是 1~6 的排列");
 
         ai::set_random_seed(777);
