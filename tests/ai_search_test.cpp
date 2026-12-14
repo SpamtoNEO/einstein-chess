@@ -137,7 +137,15 @@ int main() {
         expect(std::abs(ai::estimate_win_rate(blue_to_move) - 0.0) < 1e-6,
                "竞速：胜率跟随当前行棋方");
 
-        // 满盘时两边的分布都被截断，胜率仍必须落在 [0,1]。
+        // 蓝方下一手必进角。红方掷到 1~5 都能选 1 号抢先获胜，只有 6 点不行。
+        core::GameState split = make_thinking_state(core::Side::Red, 1);
+        put_piece(split, {3, 4}, core::Side::Red, 1);
+        put_piece(split, {2, 3}, core::Side::Red, 6);
+        put_piece(split, {1, 0}, core::Side::Blue, 1);
+        expect(std::abs(ai::estimate_win_rate(split) - 5.0 / 6.0) < 1e-6,
+               "竞速：按各骰点下的最优选择取平均");
+
+        // 多子局面的分布经过浮点累加，胜率仍应落在 [0,1]。
         core::GameState full = make_thinking_state(core::Side::Red, 1);
         full.board.setup_custom(core::Side::Red, {1, 2, 3, 4, 5, 6});
         full.board.setup_custom(core::Side::Blue, {1, 2, 3, 4, 5, 6});
