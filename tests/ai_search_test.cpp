@@ -76,6 +76,15 @@ void put(core::GameState& state, core::Pos pos, core::Side side, int id) {
     state.board.at(pos) = {side, id};
 }
 
+core::GameState budget_test_state() {
+    core::GameState state = base_state(core::Side::Red, 2);
+    put(state, {3, 3}, core::Side::Red, 1);
+    put(state, {2, 2}, core::Side::Red, 2);
+    put(state, {0, 4}, core::Side::Blue, 1);
+    put(state, {1, 4}, core::Side::Blue, 2);
+    return state;
+}
+
 core::Move choose(const core::GameState& state, int depth) {
     ai::PlayerConfig config;
     config.expectiminimax.max_depth = depth;
@@ -544,15 +553,13 @@ int main() {
 
     // 15. 迭代加深：预算充足时到达最大深度，并与固定深度结果一致。
     {
-        core::GameState state = base_state(core::Side::Red, 2);
-        put(state, {3, 3}, core::Side::Red, 1);
-        put(state, {2, 2}, core::Side::Red, 2);
-        put(state, {0, 4}, core::Side::Blue, 1);
-        put(state, {1, 4}, core::Side::Blue, 2);
+        const auto state = budget_test_state();
 
         ai::detail::SearchOptions options;
         options.min_depth = 1;
         options.max_depth = 4;
+        // 两项预算都为零时只搜固定深度，无法覆盖逐层加深。
+        options.node_budget = ai::kMaxNodeBudget;
         const ai::detail::SearchOutcome outcome = ai::detail::choose_expectiminimax(state, options);
         expect(outcome.stats.depth_reached == 4, "预算充足时到达最大深度");
         expect(outcome.stats.nodes > 0, "迭代加深统计到节点数");
@@ -566,11 +573,7 @@ int main() {
 
     // 16. 节点预算耗尽：停在较浅的完整层，仍返回合法着法。
     {
-        core::GameState state = base_state(core::Side::Red, 2);
-        put(state, {3, 3}, core::Side::Red, 1);
-        put(state, {2, 2}, core::Side::Red, 2);
-        put(state, {0, 4}, core::Side::Blue, 1);
-        put(state, {1, 4}, core::Side::Blue, 2);
+        const auto state = budget_test_state();
 
         ai::detail::SearchOptions options;
         options.min_depth = 1;
@@ -579,7 +582,10 @@ int main() {
         const ai::detail::SearchOutcome outcome = ai::detail::choose_expectiminimax(state, options);
         expect(outcome.stats.nodes <= 50, "节点数不超过预算");
         expect(outcome.stats.depth_reached < 6, "预算耗尽时达不到最大深度");
-        expect(outcome.stats.depth_reached >= 1, "预算耗尽时至少完成第一层");
+        expect(outcome.stats.depth_reached >= 1, "该局面的预算足以完成第一层");
+        expect(outcome.move ==
+                   ai::detail::choose_expectiminimax(state, outcome.stats.depth_reached, nullptr),
+               "未完成的搜索层不覆盖上一个完整深度的走法");
         expect(
             core::rules::check_move(state.rules_view(), outcome.move.from, outcome.move.to).empty(),
             "预算耗尽时返回合法着法");
@@ -587,11 +593,7 @@ int main() {
 
     // 17. 节点预算口径确定：同样输入两次调用得到同样的节点数与着法。
     {
-        core::GameState state = base_state(core::Side::Red, 2);
-        put(state, {3, 3}, core::Side::Red, 1);
-        put(state, {2, 2}, core::Side::Red, 2);
-        put(state, {0, 4}, core::Side::Blue, 1);
-        put(state, {1, 4}, core::Side::Blue, 2);
+        const auto state = budget_test_state();
 
         ai::detail::SearchOptions options;
         options.min_depth = 1;
@@ -627,11 +629,7 @@ int main() {
 
     // 19. 墙钟预算耗尽：标记被截断、仍返回合法着法，且节点预算为 0 时也会开启迭代加深。
     {
-        core::GameState state = base_state(core::Side::Red, 2);
-        put(state, {3, 3}, core::Side::Red, 1);
-        put(state, {2, 2}, core::Side::Red, 2);
-        put(state, {0, 4}, core::Side::Blue, 1);
-        put(state, {1, 4}, core::Side::Blue, 2);
+        const auto state = budget_test_state();
 
         ai::detail::SearchOptions options;
         options.min_depth = 1;
