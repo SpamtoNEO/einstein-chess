@@ -51,7 +51,7 @@ private:
     struct Key {
         std::array<std::uint8_t, core::Board::kCellCount> cells{};
         std::uint8_t side = 0;
-        /// 完整剩余深度；不能用 uint8_t 截断，否则 depth>=255 会撞键。
+        /// 不同剩余深度的估值不能混用，保留完整深度。
         std::uint32_t depth = 0;
     };
 

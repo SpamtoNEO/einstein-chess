@@ -1,19 +1,33 @@
 /// @file src/ai/ai_internal.h
-/// @brief AI 模块内部共享的随机引擎构造接口。
+/// @brief AI 模块共用的局面编码与同分着法选择。
 ///
 /// 决策的可复现性由“种子 + 局面”保证：每次决策都重新构造引擎，不保存搜索状态。
 
 #pragma once
 
+#include <cstdint>
 #include <random>
 #include <vector>
 
+#include "core/board.h"
 #include "core/game_state.h"
+#include "core/types.h"
 
 namespace ai::detail {
 
 /// @brief 搜索中判定两个分值是否同分的容差。
 inline constexpr double kMoveTieEpsilon = 1.0e-9;
+
+/// @brief 搜索用的棋格编码。空格为 0，红方保留原编号，蓝方加上每方棋子数。
+[[nodiscard]] inline std::uint8_t cell_code(const core::Piece& piece) noexcept {
+    if (piece.side == core::Side::Red) {
+        return static_cast<std::uint8_t>(piece.id);
+    }
+    if (piece.side == core::Side::Blue) {
+        return static_cast<std::uint8_t>(piece.id + core::Board::kPiecesPerSide);
+    }
+    return 0;
+}
 
 /// @brief 按当前种子与局面构造抽签引擎。
 /// @param state 当前对局状态

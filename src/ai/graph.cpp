@@ -37,14 +37,11 @@ namespace ai::detail {
 
 namespace {
 
-/// @brief 单格编码：0 空，1~6 红方 1~6，7~12 蓝方 1~6。
-using CellCode = std::uint8_t;
-
 /// @brief 决策局面的紧凑键；不包含 player1_side，因为它不影响走子与估值。
 struct StateKey {
-    std::array<CellCode, core::Board::kCellCount> cells{};
-    CellCode side = 0;
-    CellCode dice = 0;
+    std::array<std::uint8_t, core::Board::kCellCount> cells{};
+    std::uint8_t side = 0;
+    std::uint8_t dice = 0;
 };
 
 /// @brief 比较两个紧凑局面键。
@@ -81,32 +78,19 @@ struct GraphNode {
     double value = 0.0;           ///< 当前行棋方胜率
 };
 
-/// @brief 把单格编码成 0 空、己方 id、对方 id+6。
-CellCode cell_code(const core::Piece& piece) noexcept {
-    if (piece.side == core::Side::Red) {
-        return static_cast<CellCode>(piece.id);
-    }
-    if (piece.side == core::Side::Blue) {
-        return static_cast<CellCode>(piece.id + core::Board::kPiecesPerSide);
-    }
-    return 0;
-}
-
 StateKey make_key(const core::GameState& state) {
     StateKey key;
     std::size_t index = 0;
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
         for (std::size_t y = 0; y < core::Board::kSize; ++y) {
-            key.cells[index] = cell_code(state.board.at({x, y}));
-            ++index;
+            key.cells[index++] = detail::cell_code(state.board.at({x, y}));
         }
     }
-    key.side = static_cast<CellCode>(state.current_side);
-    key.dice = static_cast<CellCode>(state.current_dice.value_or(0));
+    key.side = static_cast<std::uint8_t>(state.current_side);
+    key.dice = static_cast<std::uint8_t>(state.current_dice.value_or(0));
     return key;
 }
 
-// Player1/Player2 的归属由 player1_side 决定，不能假设红方一定是 Player1。
 /// @brief 边界局面的当前行棋方胜率。
 double static_value(const core::GameState& state, const NtupleWeights* ntuple) {
     if (state.current_side == core::Side::None) {

@@ -3,21 +3,14 @@
 
 #include "transposition.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
+#include "ai_internal.h"
+#include "fnv1a.h"
+
 namespace ai::detail {
-namespace {
-
-constexpr std::uint64_t kFnvOffset = 14695981039346656037ULL;
-constexpr std::uint64_t kFnvPrime = 1099511628211ULL;
-
-void hash_byte(std::uint64_t& hash, std::uint8_t value) noexcept {
-    hash ^= value;
-    hash *= kFnvPrime;
-}
-
-}  // namespace
 
 TranspositionTable::TranspositionTable(std::size_t max_entries) : max_entries_(max_entries) {
     entries_.reserve(std::min<std::size_t>(max_entries_, 1U << 16U));
@@ -76,14 +69,7 @@ TranspositionTable::Key TranspositionTable::make_key(const core::GameState& stat
     std::size_t index = 0;
     for (std::size_t y = 0; y < core::Board::kSize; ++y) {
         for (std::size_t x = 0; x < core::Board::kSize; ++x) {
-            const core::Piece piece = state.board.at({x, y});
-            std::uint8_t code = 0;
-            if (piece.side == core::Side::Red) {
-                code = static_cast<std::uint8_t>(piece.id);
-            } else if (piece.side == core::Side::Blue) {
-                code = static_cast<std::uint8_t>(piece.id + core::Board::kPiecesPerSide);
-            }
-            key.cells[index++] = code;
+            key.cells[index++] = cell_code(state.board.at({x, y}));
         }
     }
     key.side = static_cast<std::uint8_t>(state.current_side);
@@ -92,15 +78,13 @@ TranspositionTable::Key TranspositionTable::make_key(const core::GameState& stat
 }
 
 std::size_t TranspositionTable::KeyHash::operator()(const Key& key) const noexcept {
-    std::uint64_t hash = kFnvOffset;
-    for (const std::uint8_t cell : key.cells) {
-        hash_byte(hash, cell);
-    }
-    hash_byte(hash, key.side);
+    Fnv1a64 hasher;
+    hasher.update(key.cells.data(), key.cells.size());
+    hasher.update(key.side);
     for (int shift = 0; shift < 32; shift += 8) {
-        hash_byte(hash, static_cast<std::uint8_t>((key.depth >> shift) & 0xFFU));
+        hasher.update(static_cast<std::uint8_t>(key.depth >> shift));
     }
-    return static_cast<std::size_t>(hash);
+    return static_cast<std::size_t>(hasher.value());
 }
 
 bool TranspositionTable::KeyEqual::operator()(const Key& a, const Key& b) const noexcept {
