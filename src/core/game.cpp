@@ -38,10 +38,6 @@ GameState settle_after_move(GameState next) {
 
 }  // namespace
 
-Phase thinking_phase_for(Side current, Side player1_side) noexcept {
-    return current == player1_side ? Phase::Player1Thinking : Phase::Player2Thinking;
-}
-
 Game::Game() : Game(std::random_device{}()) {
 }
 
@@ -110,14 +106,13 @@ void Game::roll_dice() {
     if (game_state_.phase != Phase::ThrowingDice) {
         throw std::logic_error("掷骰要求处于掷骰阶段");
     }
-    // 阶段正确不代表当前方有效；None/未知阵营无法决定进入哪一方的思考阶段。
     if (!is_playable_side(game_state_.current_side)) {
         throw std::logic_error("current_side 不是红方或蓝方，无法掷骰");
     }
     // std::uniform_int_distribution 的区间两端都包含，正好覆盖 1..kDiceFaceCount。
     game_state_.current_dice = draw_dice();
     ++roll_count_;
-    game_state_.phase = thinking_phase_for(game_state_.current_side, game_state_.player1_side);
+    game_state_.phase = Phase::Thinking;
 }
 
 GameState apply_move_and_settle(const GameState& state, Pos from, Pos to) {
@@ -136,11 +131,8 @@ GameState detail::apply_legal_move_and_settle(const GameState& state, const Move
 }
 
 void Game::make_move(Pos from, Pos to) {
-    // 走子只能发生在某一方的思考阶段。LayOut/ThrowingDice/GameOver 下若仍放行，
-    // 会绕过"先掷骰再走子"的状态机，甚至终局后继续改棋盘。
-    if (game_state_.phase != Phase::Player1Thinking &&
-        game_state_.phase != Phase::Player2Thinking) {
-        throw std::logic_error("走子要求处于某一方的思考阶段");
+    if (game_state_.phase != Phase::Thinking) {
+        throw std::logic_error("走子要求处于思考阶段");
     }
     if (!game_state_.current_dice.has_value()) {
         throw std::logic_error("思考阶段缺少骰子点数，不能走子");

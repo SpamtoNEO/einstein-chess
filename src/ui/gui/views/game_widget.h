@@ -118,8 +118,11 @@ private:
     void snapshot_scene() noexcept;
 
     /// @brief 本回合允许移动的己方棋子所在格，供棋盘画可动圈。
-    /// @return 阶段不是 Player1Thinking 时返回空
-    std::vector<core::Pos> get_selectable_positions() const;
+    /// @pre can_player_move() 为真
+    [[nodiscard]] std::vector<core::Pos> get_selectable_positions() const;
+
+    /// @brief 人类已掷骰且对局仍在进行，允许点击选子或落子。
+    [[nodiscard]] bool can_player_move() const;
     /// @brief 选中某枚棋子后它能落到的全部格子，供棋盘画可达圈。
     /// @param from 起点，调用方保证是当前可动棋子之一
     /// @return 从本回合合法走法中筛选出的落点，含己方棋子所在格

@@ -17,7 +17,6 @@ namespace test_support {
 /// @brief 构造一个正在思考的测试局面：红方为 player1，骰点已知。
 ///
 /// 双方布阵标志都置为已就绪；需要布阵阶段的用例应显式改回 LayOut 并调整标志。
-/// phase 与 current_side 保持一致，避免测试夹具自己制造非法阶段。
 /// @param current 当前行棋方
 /// @param dice 当前骰点
 /// @return 已设置 player1_side/current_side/phase/current_dice 的局面
@@ -25,8 +24,7 @@ namespace test_support {
     core::GameState state;
     state.player1_side = core::Side::Red;
     state.current_side = current;
-    state.phase =
-        (current == core::Side::Red) ? core::Phase::Player1Thinking : core::Phase::Player2Thinking;
+    state.phase = core::Phase::Thinking;
     state.current_dice = dice;
     state.player1_ready = true;
     state.player2_ready = true;

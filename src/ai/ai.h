@@ -172,7 +172,7 @@ void set_random_seed(unsigned int seed);
 /// @param state 当前对局状态，只读
 /// @param level AI 档位，默认 `kDefaultLevel`
 /// @return 一步合法走法；具体策略由 level 决定
-/// @throws std::invalid_argument phase 不是 `Player1Thinking` / `Player2Thinking`，
+/// @throws std::invalid_argument phase 不是 `Thinking`，
 ///         或 level 不是已定义的档位
 /// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）
 [[nodiscard]] core::Move decide_move(const core::GameState& state, Level level = kDefaultLevel);

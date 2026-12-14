@@ -148,8 +148,7 @@ int select_chance_child(MctsTree& tree, int index, std::mt19937& rng) {
         const int dice = missing[static_cast<std::size_t>(pick(rng))];
         core::GameState child_state = parent;
         child_state.current_dice = dice;
-        child_state.phase =
-            core::thinking_phase_for(child_state.current_side, child_state.player1_side);
+        child_state.phase = core::Phase::Thinking;
         const int child = tree.add(child_state, MctsNodeKind::Decision, index, {}, dice, 0.0);
         tree.nodes[static_cast<std::size_t>(index)].children.push_back(child);
         return child;

@@ -53,7 +53,7 @@ int main(int argc, char* argv[]) {
             state.board.at({4, 0}) = {core::Side::Blue, 1};
             state.player1_side = core::Side::Red;
             state.current_side = core::Side::Red;
-            state.phase = core::Phase::Player1Thinking;
+            state.phase = core::Phase::Thinking;
             state.current_dice = 1;
         }
         state.player1_ready = true;

@@ -66,7 +66,7 @@ core::GameState make_red_state(int dice) {
     core::GameState state;
     state.player1_side = core::Side::Red;
     state.current_side = core::Side::Red;
-    state.phase = core::Phase::Player1Thinking;
+    state.phase = core::Phase::Thinking;
     state.current_dice = dice;
     state.player1_ready = true;
     state.player2_ready = true;
@@ -80,7 +80,7 @@ core::GameState make_blue_state(int dice) {
     core::GameState state;
     state.player1_side = core::Side::Red;
     state.current_side = core::Side::Blue;
-    state.phase = core::Phase::Player2Thinking;
+    state.phase = core::Phase::Thinking;
     state.current_dice = dice;
     state.player1_ready = true;
     state.player2_ready = true;

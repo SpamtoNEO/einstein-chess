@@ -13,21 +13,12 @@
 
 namespace core {
 
-/// @brief 对局阶段。
-///
-/// 流转：LayOut（双方布阵）→ ThrowingDice（等待当前方掷骰）→ Player1Thinking / Player2Thinking
-/// （等待走子）→ 未分胜负回到 ThrowingDice，分出胜负进入 GameOver。
-///
-/// Player1/Player2 指“轮到哪一方”，与红蓝无关：Player1 是 player1_side 那一方
-/// （CLI/GUI 中即人类），Player2 是另一方。先手固定为红方，由 Game::check_both_ready 决定。
-/// 数值按声明顺序写入存档；只追加，不重排或删除已有值。
-enum class Phase : std::uint8_t {
-    LayOut,
-    ThrowingDice,
-    Player1Thinking,
-    Player2Thinking,
-    GameOver
-};
+/// @brief 布阵完成后交替掷骰和走子，任一方获胜后进入终局。
+/// @note Thinking 只表示骰点已确定。谁走由 current_side 决定。
+enum class Phase : std::uint8_t { LayOut = 0, ThrowingDice = 1, Thinking = 2, GameOver = 4 };
+
+/// @brief 存档和随机种子使用的阶段编码中，3 专指另一方已掷骰。
+inline constexpr int kOtherThinkingCode = 3;
 
 /// @brief 一局对局的完整快照，也是存档模块序列化的单位。
 /// @note 纯数据；单步规则在 core::rules，阶段流转在 core::Game，这里不复制规则。
@@ -40,6 +31,14 @@ struct GameState {
     Side winner{Side::None};            ///< 胜者；未分胜负为 None，仅 GameOver 阶段有意义
     bool player1_ready{false};          ///< player1_side 一方是否已提交布阵
     bool player2_ready{false};          ///< 另一方是否已提交布阵
+
+    /// @brief 存档和 AI 随机种子共用的稳定编码。思考方从两个阵营字段推导。
+    [[nodiscard]] int phase_code() const noexcept {
+        if (phase == Phase::Thinking && current_side != player1_side) {
+            return kOtherThinkingCode;
+        }
+        return static_cast<int>(phase);
+    }
 
     /// @brief 构造单步规则视图；不包含阶段、胜者与布阵标志。
     [[nodiscard]] rules::RulesView rules_view() const noexcept {

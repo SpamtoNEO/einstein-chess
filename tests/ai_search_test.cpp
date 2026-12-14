@@ -28,10 +28,13 @@
 #include "core/rules.h"
 #include "core/types.h"
 #include "core/validation.h"
+#include "game_fixture.h"
 #include "test_directory.h"
 #include "test_support.h"
 
 using test_support::expect;
+using test_support::make_thinking_state;
+using test_support::put_piece;
 
 namespace {
 
@@ -60,28 +63,12 @@ bool load_throws(const char* path) {
     }
 }
 
-core::GameState base_state(core::Side current, int dice) {
-    core::GameState state;
-    state.player1_side = core::Side::Red;
-    state.current_side = current;
-    state.phase =
-        (current == core::Side::Red) ? core::Phase::Player1Thinking : core::Phase::Player2Thinking;
-    state.current_dice = dice;
-    state.player1_ready = true;
-    state.player2_ready = true;
-    return state;
-}
-
-void put(core::GameState& state, core::Pos pos, core::Side side, int id) {
-    state.board.at(pos) = {side, id};
-}
-
 core::GameState budget_test_state() {
-    core::GameState state = base_state(core::Side::Red, 2);
-    put(state, {3, 3}, core::Side::Red, 1);
-    put(state, {2, 2}, core::Side::Red, 2);
-    put(state, {0, 4}, core::Side::Blue, 1);
-    put(state, {1, 4}, core::Side::Blue, 2);
+    core::GameState state = make_thinking_state(core::Side::Red, 2);
+    put_piece(state, {3, 3}, core::Side::Red, 1);
+    put_piece(state, {2, 2}, core::Side::Red, 2);
+    put_piece(state, {0, 4}, core::Side::Blue, 1);
+    put_piece(state, {1, 4}, core::Side::Blue, 2);
     return state;
 }
 
@@ -96,10 +83,10 @@ core::Move choose(const core::GameState& state, int depth) {
 int main() {
     // 1. 立即获胜：红方 (3,3) 一步进 (4,4)。
     {
-        core::GameState state = base_state(core::Side::Red, 1);
-        put(state, {3, 3}, core::Side::Red, 1);
-        put(state, {0, 4}, core::Side::Blue, 1);
-        put(state, {1, 4}, core::Side::Blue, 2);
+        core::GameState state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {3, 3}, core::Side::Red, 1);
+        put_piece(state, {0, 4}, core::Side::Blue, 1);
+        put_piece(state, {1, 4}, core::Side::Blue, 2);
         const core::Move move = choose(state, 2);
         const core::Move expected{{3, 3}, {4, 4}};
         expect(move == expected, "立即获胜的着法被选中");
@@ -109,9 +96,9 @@ int main() {
 
     // 2. 吃光对方：红方吃掉蓝方最后一枚棋子。
     {
-        core::GameState state = base_state(core::Side::Red, 1);
-        put(state, {2, 2}, core::Side::Red, 1);
-        put(state, {3, 3}, core::Side::Blue, 1);
+        core::GameState state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {2, 2}, core::Side::Red, 1);
+        put_piece(state, {3, 3}, core::Side::Blue, 1);
         const core::Move move = choose(state, 2);
         const core::Move expected{{2, 2}, {3, 3}};
         expect(move == expected, "吃光对方最后一枚棋子");
@@ -119,9 +106,9 @@ int main() {
 
     // 3. 阻止对方下一步获胜：蓝方 (1,1) 下一手可进 (0,0)，红方必须吃掉它。
     {
-        core::GameState state = base_state(core::Side::Red, 1);
-        put(state, {0, 0}, core::Side::Red, 1);
-        put(state, {1, 1}, core::Side::Blue, 1);
+        core::GameState state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {0, 0}, core::Side::Red, 1);
+        put_piece(state, {1, 1}, core::Side::Blue, 1);
         const core::Move move = choose(state, 2);
         const core::Move expected{{0, 0}, {1, 1}};
         expect(move == expected, "挡住对方下一步获胜");
@@ -129,35 +116,35 @@ int main() {
 
     // 4. 竞速评估：单子时 T 就是到目标角的距离，先手在等距时获胜。
     {
-        core::GameState red_fast = base_state(core::Side::Red, 1);
-        put(red_fast, {3, 4}, core::Side::Red, 1);   // 红 d1
-        put(red_fast, {4, 0}, core::Side::Blue, 1);  // 蓝 d4
+        core::GameState red_fast = make_thinking_state(core::Side::Red, 1);
+        put_piece(red_fast, {3, 4}, core::Side::Red, 1);   // 红 d1
+        put_piece(red_fast, {4, 0}, core::Side::Blue, 1);  // 蓝 d4
         expect(std::abs(ai::estimate_win_rate(red_fast) - 1.0) < 1e-6, "竞速：更近的一方胜");
 
-        core::GameState red_slow = base_state(core::Side::Red, 1);
-        put(red_slow, {1, 4}, core::Side::Red, 1);   // 红 d3
-        put(red_slow, {2, 0}, core::Side::Blue, 1);  // 蓝 d2
+        core::GameState red_slow = make_thinking_state(core::Side::Red, 1);
+        put_piece(red_slow, {1, 4}, core::Side::Red, 1);   // 红 d3
+        put_piece(red_slow, {2, 0}, core::Side::Blue, 1);  // 蓝 d2
         expect(std::abs(ai::estimate_win_rate(red_slow) - 0.0) < 1e-6, "竞速：更远的一方负");
 
-        core::GameState equal = base_state(core::Side::Red, 1);
-        put(equal, {2, 4}, core::Side::Red, 1);   // 红 d2
-        put(equal, {2, 0}, core::Side::Blue, 1);  // 蓝 d2
+        core::GameState equal = make_thinking_state(core::Side::Red, 1);
+        put_piece(equal, {2, 4}, core::Side::Red, 1);   // 红 d2
+        put_piece(equal, {2, 0}, core::Side::Blue, 1);  // 蓝 d2
         expect(std::abs(ai::estimate_win_rate(equal) - 1.0) < 1e-6, "竞速：等距时先手胜");
 
-        core::GameState blue_to_move = base_state(core::Side::Blue, 1);
-        put(blue_to_move, {3, 4}, core::Side::Red, 1);   // 红 d1
-        put(blue_to_move, {4, 0}, core::Side::Blue, 1);  // 蓝 d4
+        core::GameState blue_to_move = make_thinking_state(core::Side::Blue, 1);
+        put_piece(blue_to_move, {3, 4}, core::Side::Red, 1);   // 红 d1
+        put_piece(blue_to_move, {4, 0}, core::Side::Blue, 1);  // 蓝 d4
         expect(std::abs(ai::estimate_win_rate(blue_to_move) - 0.0) < 1e-6,
                "竞速：胜率跟随当前行棋方");
 
         // 满盘时两边的分布都被截断，胜率仍必须落在 [0,1]。
-        core::GameState full = base_state(core::Side::Red, 1);
+        core::GameState full = make_thinking_state(core::Side::Red, 1);
         full.board.setup_custom(core::Side::Red, {1, 2, 3, 4, 5, 6});
         full.board.setup_custom(core::Side::Blue, {1, 2, 3, 4, 5, 6});
         const double full_rate = ai::estimate_win_rate(full);
         expect(full_rate >= 0.0 && full_rate <= 1.0, "竞速：满盘胜率在 0 到 1 之间");
 
-        core::GameState sparse = base_state(core::Side::Blue, 1);
+        core::GameState sparse = make_thinking_state(core::Side::Blue, 1);
         sparse.board.setup_custom(core::Side::Red, {1, 4, 6, 2, 5, 3});
         sparse.board.setup_custom(core::Side::Blue, {6, 3, 1, 5, 2, 4});
         const double sparse_rate = ai::estimate_win_rate(sparse);
@@ -166,11 +153,11 @@ int main() {
 
     // 5. 送子：吃掉己方更靠前的 2 号，让 1 号直接进入 d1；竞速模型不扣"材料分"。
     {
-        core::GameState state = base_state(core::Side::Red, 1);
-        put(state, {2, 2}, core::Side::Red, 1);   // 红 1 号 d2
-        put(state, {3, 3}, core::Side::Red, 2);   // 红 2 号 d1
-        put(state, {2, 0}, core::Side::Blue, 1);  // 蓝 d2
-        put(state, {0, 2}, core::Side::Blue, 2);  // 蓝 d2
+        core::GameState state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {2, 2}, core::Side::Red, 1);   // 红 1 号 d2
+        put_piece(state, {3, 3}, core::Side::Red, 2);   // 红 2 号 d1
+        put_piece(state, {2, 0}, core::Side::Blue, 1);  // 蓝 d2
+        put_piece(state, {0, 2}, core::Side::Blue, 2);  // 蓝 d2
         const core::Move move = choose(state, 2);
         const core::Move expected{{2, 2}, {3, 3}};
         expect(move == expected, "可以吃己方棋子来改善竞速");
@@ -179,9 +166,9 @@ int main() {
     // 5b. 同分时优先推进：蓝 (3,3) d3、红 (4,0) d4，dice1；depth4 三个根着法
     //     都同分，但 (2,3)/(3,2) 不推进。先按走完距离过滤，再优先斜向。
     {
-        core::GameState state = base_state(core::Side::Blue, 1);
-        put(state, {3, 3}, core::Side::Blue, 1);
-        put(state, {4, 0}, core::Side::Red, 1);
+        core::GameState state = make_thinking_state(core::Side::Blue, 1);
+        put_piece(state, {3, 3}, core::Side::Blue, 1);
+        put_piece(state, {4, 0}, core::Side::Red, 1);
         ai::set_random_seed(123);
         const core::Move move = choose(state, 4);
         expect(move.to.x == 2 && move.to.y == 2, "同分时先推进再斜向");
@@ -189,11 +176,11 @@ int main() {
 
     // 6. 降级选子：掷 3 且只有 1、6 号，只能从这两个编号出发。
     {
-        core::GameState state = base_state(core::Side::Red, 3);
-        put(state, {0, 0}, core::Side::Red, 1);
-        put(state, {0, 1}, core::Side::Red, 6);
-        put(state, {4, 0}, core::Side::Blue, 1);
-        put(state, {0, 4}, core::Side::Blue, 2);
+        core::GameState state = make_thinking_state(core::Side::Red, 3);
+        put_piece(state, {0, 0}, core::Side::Red, 1);
+        put_piece(state, {0, 1}, core::Side::Red, 6);
+        put_piece(state, {4, 0}, core::Side::Blue, 1);
+        put_piece(state, {0, 4}, core::Side::Blue, 2);
         const core::Move move = choose(state, 2);
         const int id = state.board.at(move.from).id;
         expect(id == 1 || id == 6, "只动降级选子范围内的棋子");
@@ -203,11 +190,11 @@ int main() {
 
     // 7. Botzone 会把 player1_side 固定为红方；AI 必须按 current_side 行棋。
     {
-        core::GameState state = base_state(core::Side::Blue, 1);
+        core::GameState state = make_thinking_state(core::Side::Blue, 1);
         state.player1_side = core::Side::Red;
-        put(state, {4, 4}, core::Side::Blue, 1);
-        put(state, {0, 4}, core::Side::Red, 1);
-        put(state, {0, 3}, core::Side::Red, 2);
+        put_piece(state, {4, 4}, core::Side::Blue, 1);
+        put_piece(state, {0, 4}, core::Side::Red, 1);
+        put_piece(state, {0, 3}, core::Side::Red, 2);
         const core::Move move = choose(state, 2);
         const core::Pos blue_piece{4, 4};
         expect(move.from == blue_piece, "按 current_side 而非 player1_side 行棋");
@@ -217,13 +204,13 @@ int main() {
 
     // 8. 固定种子 + 固定深度可复现。
     {
-        core::GameState state = base_state(core::Side::Red, 1);
-        put(state, {0, 0}, core::Side::Red, 1);
-        put(state, {0, 1}, core::Side::Red, 2);
-        put(state, {2, 2}, core::Side::Red, 6);
-        put(state, {4, 4}, core::Side::Blue, 1);
-        put(state, {4, 3}, core::Side::Blue, 2);
-        put(state, {2, 4}, core::Side::Blue, 6);
+        core::GameState state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {0, 0}, core::Side::Red, 1);
+        put_piece(state, {0, 1}, core::Side::Red, 2);
+        put_piece(state, {2, 2}, core::Side::Red, 6);
+        put_piece(state, {4, 4}, core::Side::Blue, 1);
+        put_piece(state, {4, 3}, core::Side::Blue, 2);
+        put_piece(state, {2, 4}, core::Side::Blue, 6);
         ai::set_random_seed(2026);
         const core::Move first = choose(state, 3);
         ai::set_random_seed(2026);
@@ -233,10 +220,10 @@ int main() {
 
     // 8b. MCTS 固定配置可复现，并且不会放过对方的进角威胁。
     {
-        core::GameState state = base_state(core::Side::Red, 1);
-        put(state, {0, 0}, core::Side::Red, 1);
-        put(state, {1, 1}, core::Side::Blue, 1);
-        put(state, {4, 4}, core::Side::Blue, 2);
+        core::GameState state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {0, 0}, core::Side::Red, 1);
+        put_piece(state, {1, 1}, core::Side::Blue, 1);
+        put_piece(state, {4, 4}, core::Side::Blue, 2);
         ai::PlayerConfig config;
         config.search = ai::SearchKind::Mcts;
         config.mcts.playouts = 400;
@@ -253,9 +240,9 @@ int main() {
 
     // 9. 只有一个合法着法时直接返回（红方在 (4,3) 只能进 (4,4)）。
     {
-        core::GameState state = base_state(core::Side::Red, 1);
-        put(state, {4, 3}, core::Side::Red, 1);
-        put(state, {0, 4}, core::Side::Blue, 1);
+        core::GameState state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {4, 3}, core::Side::Red, 1);
+        put_piece(state, {0, 4}, core::Side::Blue, 1);
         const core::Move move = choose(state, 1);
         const core::Move expected{{4, 3}, {4, 4}};
         expect(move == expected, "唯一合法着法直接返回");
@@ -272,10 +259,10 @@ int main() {
         }
         expect(phase_threw, "非思考阶段被拒绝");
 
-        core::GameState no_dice = base_state(core::Side::Red, 1);
+        core::GameState no_dice = make_thinking_state(core::Side::Red, 1);
         no_dice.current_dice = std::nullopt;
-        put(no_dice, {0, 0}, core::Side::Red, 1);
-        put(no_dice, {4, 4}, core::Side::Blue, 1);
+        put_piece(no_dice, {0, 0}, core::Side::Red, 1);
+        put_piece(no_dice, {4, 4}, core::Side::Blue, 1);
         bool no_move_threw = false;
         try {
             [[maybe_unused]] const core::Move ignored = ai::decide_move(no_dice);
@@ -309,8 +296,7 @@ int main() {
                 game.roll_dice();
                 continue;
             }
-            if (state.phase != core::Phase::Player1Thinking &&
-                state.phase != core::Phase::Player2Thinking) {
+            if (state.phase != core::Phase::Thinking) {
                 okay = false;
                 break;
             }
@@ -351,10 +337,10 @@ int main() {
         ai::detail::NtupleWeights weights;
         weights.save(kNtuplePath);
 
-        core::GameState ntuple_state = base_state(core::Side::Red, 1);
-        put(ntuple_state, {0, 0}, core::Side::Red, 1);
-        put(ntuple_state, {2, 2}, core::Side::Red, 2);
-        put(ntuple_state, {4, 4}, core::Side::Blue, 1);
+        core::GameState ntuple_state = make_thinking_state(core::Side::Red, 1);
+        put_piece(ntuple_state, {0, 0}, core::Side::Red, 1);
+        put_piece(ntuple_state, {2, 2}, core::Side::Red, 2);
+        put_piece(ntuple_state, {4, 4}, core::Side::Blue, 1);
 
         const ai::detail::NtupleWeights loaded = ai::detail::NtupleWeights::load(kNtuplePath);
         expect(loaded.tuples().size() == ai::detail::kNtupleTupleCount, "n-tuple 布局数量往返一致");
@@ -457,9 +443,9 @@ int main() {
 
     // 13. 有界图搜索：小预算下仍应找到立即获胜，并在固定种子下复现。
     {
-        core::GameState state = base_state(core::Side::Red, 1);
-        put(state, {3, 3}, core::Side::Red, 1);
-        put(state, {0, 4}, core::Side::Blue, 1);
+        core::GameState state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {3, 3}, core::Side::Red, 1);
+        put_piece(state, {0, 4}, core::Side::Blue, 1);
 
         ai::PlayerConfig config;
         config.search = ai::SearchKind::Graph;
@@ -476,9 +462,9 @@ int main() {
 
     // 14. 置换表只缓存机会节点：键含深度与行棋方，不含骰点。
     {
-        core::GameState state = base_state(core::Side::Red, 1);
-        put(state, {3, 3}, core::Side::Red, 1);
-        put(state, {0, 4}, core::Side::Blue, 1);
+        core::GameState state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {3, 3}, core::Side::Red, 1);
+        put_piece(state, {0, 4}, core::Side::Blue, 1);
 
         ai::detail::TranspositionTable table(2);
         table.store(state, 3, 0.25);
@@ -490,7 +476,6 @@ int main() {
 
         core::GameState other_side = state;
         other_side.current_side = core::Side::Blue;
-        other_side.phase = core::Phase::Player2Thinking;
         expect(!table.lookup(other_side, 3, value), "置换表不命中不同行棋方");
 
         // 骰点不参与机会节点键：同一棋盘/行棋方/深度应复用。
@@ -513,9 +498,9 @@ int main() {
 
     // 14b. 深度键必须完整：255/256/270 不能互相覆盖或命中。
     {
-        core::GameState state = base_state(core::Side::Red, 1);
-        put(state, {3, 3}, core::Side::Red, 1);
-        put(state, {0, 4}, core::Side::Blue, 1);
+        core::GameState state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {3, 3}, core::Side::Red, 1);
+        put_piece(state, {0, 4}, core::Side::Blue, 1);
 
         ai::detail::TranspositionTable table;
         double value = 0.0;
@@ -532,9 +517,9 @@ int main() {
 
     // 14c. 真实搜索命中：第二次调用必须命中，且与无表结果一致。
     {
-        core::GameState state = base_state(core::Side::Red, 1);
-        put(state, {3, 3}, core::Side::Red, 1);
-        put(state, {0, 4}, core::Side::Blue, 1);
+        core::GameState state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {3, 3}, core::Side::Red, 1);
+        put_piece(state, {0, 4}, core::Side::Blue, 1);
 
         ai::detail::TranspositionTable table(4096);
         const double plain_value = ai::detail::search_chance_node(state, 3, core::Side::Red);

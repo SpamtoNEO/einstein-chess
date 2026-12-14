@@ -35,7 +35,7 @@ core::GameState make_full_state() {
     core::GameState state;
     state.player1_side = core::Side::Blue;
     state.current_side = core::Side::Red;
-    state.phase = core::Phase::Player2Thinking;
+    state.phase = core::Phase::Thinking;
     state.current_dice = 6;
     state.winner = core::Side::None;
     state.player1_ready = true;

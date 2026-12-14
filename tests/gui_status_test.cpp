@@ -147,7 +147,8 @@ int main(int argc, char** argv) {
             const auto updated = manager.load_game(std::string(storage::kSceneSlot));
             expect(saved && updated && updated->rng.seed == saved->rng.seed &&
                        updated->rng.rolls == 1 && updated->state.current_dice.has_value() &&
-                       updated->state.phase == core::Phase::Player1Thinking,
+                       updated->state.phase == core::Phase::Thinking &&
+                       updated->state.current_side == updated->state.player1_side,
                    "同一快照槽位更新为原种子的第一次掷骰和待走子局面");
         }
     }

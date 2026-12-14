@@ -45,7 +45,7 @@ core::GameState make_opening_state() {
     core::GameState state;
     state.player1_side = core::Side::Red;
     state.current_side = core::Side::Red;
-    state.phase = core::Phase::Player1Thinking;
+    state.phase = core::Phase::Thinking;
     state.current_dice = 5;
     state.player1_ready = true;
     state.player2_ready = true;
@@ -69,7 +69,7 @@ core::GameState make_midgame_state() {
     core::GameState state;
     state.player1_side = core::Side::Red;
     state.current_side = core::Side::Red;
-    state.phase = core::Phase::Player1Thinking;
+    state.phase = core::Phase::Thinking;
     state.current_dice = 3;
     state.player1_ready = true;
     state.player2_ready = true;
@@ -90,7 +90,7 @@ core::GameState make_endgame_state() {
     core::GameState state;
     state.player1_side = core::Side::Red;
     state.current_side = core::Side::Red;
-    state.phase = core::Phase::Player1Thinking;
+    state.phase = core::Phase::Thinking;
     state.current_dice = 2;
     state.player1_ready = true;
     state.player2_ready = true;

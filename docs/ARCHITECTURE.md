@@ -35,6 +35,8 @@ CLI 用循环等待一整行输入。GUI 收到点击或计时事件才推进一
 
 [GameState](../src/core/game_state.h) 记录当前棋盘和阶段。`Player1` 指发起方，`Player2` 指另一方。
 在 GUI 和 CLI 中，人类总是 `Player1`。人类选蓝方时，红方电脑先手。
+`phase` 表示接下来要做什么，`current_side` 表示谁来做。进入 `Thinking` 后，
+比较 `current_side` 和 `player1_side` 就能决定等待玩家操作还是让电脑走子。
 
 ```text
 准备新局 → 布阵 → 等待掷骰 → 当前一方思考 → 落子
@@ -42,13 +44,12 @@ CLI 用循环等待一整行输入。GUI 收到点击或计时事件才推进一
 落子后无胜者 → 换边 → 等待掷骰
 ```
 
-| 阶段              | `current_side`                | `current_dice` | `winner` | 其他约束                                              |
-| ----------------- | ----------------------------- | -------------- | -------- | ----------------------------------------------------- |
-| `LayOut`          | `None`                        | 无             | `None`   | 双方不能同时就绪，允许空盘或部分棋子              |
-| `ThrowingDice`    | 红或蓝                        | 无             | `None`   | 双方各至少 1 子，棋盘不得已满足胜利条件               |
-| `Player1Thinking` | 等于 `player1_side`           | 1~6 必有       | `None`   | 同上                                                  |
-| `Player2Thinking` | 红或蓝且不等于 `player1_side` | 1~6 必有       | `None`   | 同上                                                  |
-| `GameOver`        | 任意（含 `None`）             | 无             | 红或蓝   | 不得双方皆空，`winner` 必须等于 `rules::check_winner` |
+| 阶段 | `current_side` | `current_dice` | `winner` | 其他约束 |
+| --- | --- | --- | --- | --- |
+| `LayOut` | `None` | 无 | `None` | 双方不能同时就绪，允许空盘或部分棋子 |
+| `ThrowingDice` | 红或蓝 | 无 | `None` | 双方各至少 1 子，棋盘不得已满足胜利条件 |
+| `Thinking` | 红或蓝 | 必须有 1～6 的骰点 | `None` | 同上 |
+| `GameOver` | 任意（含 `None`） | 无 | 红或蓝 | 不得双方皆空，`winner` 必须等于 `rules::check_winner` |
 
 布阵结束后双方都应就绪。[局面校验](../src/core/validation.cpp)还检查棋子编号、阵营以及棋盘与胜负是否一致。
 `validate_state()` 列出发现的问题，`require_valid_state()` 把这些问题合并成异常。

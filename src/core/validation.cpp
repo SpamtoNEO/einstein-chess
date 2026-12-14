@@ -24,12 +24,6 @@ bool is_known_side(Side side) {
     return side == Side::None || is_playable_side(side);
 }
 
-bool is_known_phase(Phase phase) {
-    return phase == Phase::LayOut || phase == Phase::ThrowingDice ||
-           phase == Phase::Player1Thinking || phase == Phase::Player2Thinking ||
-           phase == Phase::GameOver;
-}
-
 void add_issue(std::vector<StateIssue>& issues, std::string field, std::string message) {
     issues.push_back(StateIssue{std::move(field), std::move(message)});
 }
@@ -130,9 +124,6 @@ std::vector<StateIssue> validate_state(const GameState& state) {
     std::vector<StateIssue> issues;
 
     // 1. 先检查枚举值域，避免后面把越界值当作已知阵营使用。
-    if (!is_known_phase(state.phase)) {
-        add_issue(issues, "phase", "阶段值不在枚举范围内");
-    }
     if (!is_known_side(state.player1_side)) {
         add_issue(issues, "player1_side", "发起方阵营不在枚举范围内");
     } else if (!is_playable_side(state.player1_side)) {
@@ -146,9 +137,6 @@ std::vector<StateIssue> validate_state(const GameState& state) {
     }
 
     // 2. 阶段与 current_side / current_dice 的对应关系。
-    const bool thinking =
-        state.phase == Phase::Player1Thinking || state.phase == Phase::Player2Thinking;
-
     switch (state.phase) {
         case Phase::LayOut:
             // 布阵阶段没有行棋方；双方都已就绪会让对局永远停在布阵界面。
@@ -167,23 +155,16 @@ std::vector<StateIssue> validate_state(const GameState& state) {
             }
             break;
         case Phase::ThrowingDice:
+        case Phase::Thinking:
             if (!is_playable_side(state.current_side)) {
-                add_issue(issues, "current_side", "掷骰阶段必须有且只有红/蓝当前方");
-            }
-            break;
-        case Phase::Player1Thinking:
-            if (state.current_side != state.player1_side) {
-                add_issue(issues, "current_side", "Player1Thinking 阶段必须轮到 player1_side");
-            }
-            break;
-        case Phase::Player2Thinking:
-            if (!is_playable_side(state.current_side) || state.current_side == state.player1_side) {
-                add_issue(issues, "current_side",
-                          "Player2Thinking 阶段必须轮到另一方可实际行棋的阵营");
+                add_issue(issues, "current_side", "掷骰和思考阶段必须指定当前行棋方");
             }
             break;
         case Phase::GameOver:
             // 终局 current_side 只作展示用途，允许 None。
+            break;
+        default:
+            add_issue(issues, "phase", "阶段值不在枚举范围内");
             break;
     }
 
@@ -198,10 +179,10 @@ std::vector<StateIssue> validate_state(const GameState& state) {
         if (dice < 1 || dice > kDiceFaceCount) {
             add_issue(issues, "current_dice", "骰子点数超出合法范围");
         }
-        if (!thinking) {
+        if (state.phase != Phase::Thinking) {
             add_issue(issues, "current_dice", "只有思考阶段可以携带骰子点数");
         }
-    } else if (thinking) {
+    } else if (state.phase == Phase::Thinking) {
         add_issue(issues, "current_dice", "思考阶段必须有骰子点数");
     }
 

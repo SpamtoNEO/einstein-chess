@@ -440,8 +440,9 @@ int main() {
         state = game.get_state();
         expect(state.current_dice && *state.current_dice >= 1 && *state.current_dice <= 6,
                "掷骰结果为 1~6");
-        expect(state.phase == core::Phase::Player2Thinking,
-               "我方为蓝方时红方掷骰进入 Player2Thinking");
+        expect(state.phase == core::Phase::Thinking && state.current_side == core::Side::Red &&
+                   state.current_side != state.player1_side,
+               "发起方执蓝时，红方掷骰后仍由红方走子");
     }
     {
         core::Game game;

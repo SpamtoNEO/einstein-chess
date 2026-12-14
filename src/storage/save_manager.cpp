@@ -153,9 +153,9 @@ std::uint64_t parse_checked_unsigned(const std::string& token, const std::string
 
     // 第一行：标量头部，空格分隔，顺序见 `docs/SAVE_FORMAT.md`。
     oss << static_cast<int>(state.player1_side) << ' ' << static_cast<int>(state.current_side)
-        << ' ' << static_cast<int>(state.phase) << ' ' << state.current_dice.value_or(kNoDice)
-        << ' ' << static_cast<int>(state.winner) << ' ' << static_cast<int>(state.player1_ready)
-        << ' ' << static_cast<int>(state.player2_ready) << ' ' << static_cast<int>(level) << ' '
+        << ' ' << state.phase_code() << ' ' << state.current_dice.value_or(kNoDice) << ' '
+        << static_cast<int>(state.winner) << ' ' << static_cast<int>(state.player1_ready) << ' '
+        << static_cast<int>(state.player2_ready) << ' ' << static_cast<int>(level) << ' '
         << rng.seed << ' ' << rng.rolls << '\n';
 
     // 第二行：只有棋盘，格间一个空格、行尾不留空格。
@@ -246,20 +246,21 @@ SavedGame deserialize(const std::string& data) {
         }
         return static_cast<core::Side>(raw);
     };
-    const auto checked_phase = [](int raw) {
-        if (raw < 0 || raw > 4) {
-            throw std::runtime_error("反序列化失败: 对局阶段 " + std::to_string(raw) +
-                                     " 不在可选范围内");
-        }
-        return static_cast<core::Phase>(raw);
-    };
     if (dice != kNoDice && (dice < 1 || dice > core::kDiceFaceCount)) {
         throw std::runtime_error("反序列化失败: 骰子点数 " + std::to_string(dice) + " 越界");
     }
 
-    state.player1_side = checked_side(p1_side, "先手方");
+    state.player1_side = checked_side(p1_side, "发起方");
     state.current_side = checked_side(cur_side, "当前行动方");
-    state.phase = checked_phase(phase);
+    if (phase < 0 || phase > static_cast<int>(core::Phase::GameOver)) {
+        throw std::runtime_error("反序列化失败: 对局阶段 " + std::to_string(phase) +
+                                 " 不在可选范围内");
+    }
+    state.phase =
+        phase == core::kOtherThinkingCode ? core::Phase::Thinking : static_cast<core::Phase>(phase);
+    if (state.phase_code() != phase) {
+        throw std::runtime_error("反序列化失败: 思考方与当前行棋方不一致");
+    }
     state.winner = checked_side(winner, "胜者");
     state.player1_ready = static_cast<bool>(p1_ready);
     state.player2_ready = static_cast<bool>(p2_ready);

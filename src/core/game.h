@@ -60,8 +60,7 @@ public:
 
     /// @brief 掷骰子并进入对应方的走子阶段。
     /// @throws std::logic_error 当前不在 ThrowingDice 阶段，或 current_side 无效
-    /// @note 点数在 1..kDiceFaceCount 均匀分布；进入 Player1Thinking 还是 Player2Thinking 取决于
-    ///       current_side 是否等于 player1_side，与红蓝无关
+    /// @note 点数在 1..kDiceFaceCount 均匀分布。掷骰后当前方不变，进入 Thinking。
     void roll_dice();
 
     /// @brief 走一步棋，并完成判胜、换手、清骰等结算。
@@ -103,15 +102,8 @@ private:
     std::uint64_t roll_count_{};  ///< 已掷次数，读档时用于推进到同一骰序位置
 };
 
-/// @brief 当前行棋方对应的思考阶段。
-/// @param current 当前行棋方；调用方应保证是红方或蓝方
-/// @param player1_side 玩家 1 的阵营
-/// @return 当前行棋方是玩家 1 时返回 Player1Thinking，否则返回 Player2Thinking
-/// @note 这是“行棋方 → 阶段”的唯一映射；Game 与搜索模拟共用，避免三份拷贝。
-[[nodiscard]] Phase thinking_phase_for(Side current, Side player1_side) noexcept;
-
 /// @brief 在 state 的副本上走子并完成结算，返回新状态。
-/// @pre `state.phase` 是 `Player1Thinking` 或 `Player2Thinking`，且 `state.current_dice` 有值。
+/// @pre `state.phase` 是 `Thinking`，且 `state.current_dice` 有值。
 /// @throws std::invalid_argument 阶段/骰子/走法非法（原因来自 rules::check_move）
 /// @note 带校验的公共入口；“走子 → 判胜 → 未分胜负则换手并回到 ThrowingDice → 清骰”
 ///       的唯一实现是 game.cpp 的 settle_after_move，AI 热路径走 core::detail 入口。

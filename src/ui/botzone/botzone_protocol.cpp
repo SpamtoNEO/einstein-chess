@@ -229,15 +229,12 @@ json handle_request(const json& input) {
         return output;
     }
 
-    // 协议只给"颜色 + 棋盘 + 骰子"，这里拼出 ai::decide_move 所需的最小
-    // GameState：player1_side 固定写红方（decide_move 并不关心它），
-    // current_side 才是真正要决策的一方。phase 必须与当前方一致，不能一律
-    // 写成 Player1Thinking，否则蓝方会构造出自相矛盾的思考阶段。
+    // 平台请求直接给出行棋方和骰点，发起方固定记为红方。
     const bool is_red = resolve_color(latest_req) == kBotzoneRedPlayer;
     core::GameState state;
     state.player1_side = core::Side::Red;
     state.current_side = is_red ? core::Side::Red : core::Side::Blue;
-    state.phase = is_red ? core::Phase::Player1Thinking : core::Phase::Player2Thinking;
+    state.phase = core::Phase::Thinking;
     state.player1_ready = true;
     state.player2_ready = true;
 

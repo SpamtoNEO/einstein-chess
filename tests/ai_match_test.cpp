@@ -145,7 +145,7 @@ int main() {
     win_in_one.board.at(core::Pos{2, 2}) = core::Piece{core::Side::Blue, 6};
     win_in_one.player1_side = core::Side::Red;
     win_in_one.current_side = core::Side::Red;
-    win_in_one.phase = core::thinking_phase_for(core::Side::Red, core::Side::Red);
+    win_in_one.phase = core::Phase::Thinking;
     win_in_one.current_dice = 1;
     win_in_one.player1_ready = true;
     win_in_one.player2_ready = true;

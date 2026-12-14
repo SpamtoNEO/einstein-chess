@@ -6,8 +6,7 @@
 /// 每格是 `.`（空）或 `[rb][1-6]`（如 `r1`、`b6`）；骰点是 1~6。
 /// 例：`red;r1,.,.,.,.,.,.,b6,.,.,...,r4,b2;4`（中间省略的格都是 `.`）。
 ///
-/// 这些行只描述"轮到谁、棋盘什么样、掷出几点"，不描述阶段：加载后阶段由
-/// `core::thinking_phase_for` 决定，双方布阵标记都视为已完成。
+/// 加载后双方均已布阵，局面处在掷骰后等待走子的 Thinking 阶段。
 
 #pragma once
 
@@ -138,7 +137,7 @@ namespace benchmark {
     state.board = board;
     state.player1_side = core::Side::Red;
     state.current_side = side;
-    state.phase = core::thinking_phase_for(side, state.player1_side);
+    state.phase = core::Phase::Thinking;
     state.current_dice = dice_text[0] - '0';
     state.winner = core::Side::None;
     state.player1_ready = true;

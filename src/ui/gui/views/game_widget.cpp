@@ -291,18 +291,20 @@ void GameWidget::add_history_log(const QString& text, bool is_player) {
     history_list_->scrollToBottom();
 }
 
+bool GameWidget::can_player_move() const {
+    const auto& state = game_.get_state();
+    return !game_aborted_ && state.phase == core::Phase::Thinking &&
+           state.current_side == state.player1_side;
+}
+
 void GameWidget::on_cell_clicked(core::Pos pos) {
-    if (game_aborted_) {
+    if (!can_player_move()) {
         return;
     }
     // 保留落子前的棋盘，历史记录需要知道被吃的是哪枚棋子。
     const auto state = game_.get_state();
     // 格宽取整后可能剩下几像素，点击边缘留白时不能访问棋盘。
     if (pos.x >= core::Board::kSize || pos.y >= core::Board::kSize) {
-        return;
-    }
-    // 只接受“人类 + 轮到人类走子”的点击；Player1 指发起方而非红方，人类执蓝时同样成立。
-    if (state.current_side != state.player1_side || state.phase != core::Phase::Player1Thinking) {
         return;
     }
 
@@ -414,16 +416,15 @@ void GameWidget::handle_ai_turn() {
     if (game_aborted_) {
         return;
     }
-    // 回调期间局面可能已变（返回主页、重开、读档、已分胜负），所以每次重读局面，
-    // 按“阶段 + 当前方”推进；读档直接落在 Player2Thinking 时也靠这里继续。
+    // 回调前可能读入了另一局，重新核对行棋方和阶段。
     const auto& state = game_.get_state();
-    if (state.phase == core::Phase::GameOver || state.current_side == state.player1_side) {
+    if (state.current_side == state.player1_side) {
         return;
     }
 
     switch (state.phase) {
         case core::Phase::LayOut:
-        case core::Phase::Player1Thinking:
+        case core::Phase::GameOver:
             return;
         case core::Phase::ThrowingDice:
             try {
@@ -435,24 +436,20 @@ void GameWidget::handle_ai_turn() {
             }
             update_ui();
             snapshot_scene();
-            // 掷骰后稍等再要着法，让提示可见；重入时落到 Player2Thinking 分支。
+            // 掷骰后稍等，让玩家看到点数。下一次回调直接走子。
             ai_timer_.start(think_delay_ms_);
             return;
-        case core::Phase::Player2Thinking:
-            // 骰子已就绪，落到下面走子。
+        case core::Phase::Thinking:
+            // 读入电脑已掷骰的存档时也从这里继续。
             break;
-        case core::Phase::GameOver:
-            // 开头已判过，这里只为让 switch 覆盖全部枚举值。
-            return;
     }
 
     // AI 或 core 抛异常说明局面/搜索有问题，不能当成“放弃回合”；中止本局并保留原局面。
     try {
-        auto move = ai::decide_move(game_.get_state(), ai_level_);
+        const core::Move move = ai::decide_move(state, ai_level_);
 
         // 落子前算好日志（落子后读不到被吃的棋子），但先不写列表，避免失败时留下假记录。
-        const QString log =
-            format_move(QStringLiteral("电脑"), game_.get_state(), move.from, move.to);
+        const QString log = format_move(QStringLiteral("电脑"), state, move.from, move.to);
 
         game_.make_move(move.from, move.to);
         add_history_log(log, false);
@@ -478,8 +475,7 @@ void GameWidget::update_ui() {
     std::vector<core::Pos> selectable_pos;
     std::vector<core::Pos> reachable_pos;
 
-    if (!game_aborted_ && state.current_side == state.player1_side &&
-        state.phase == core::Phase::Player1Thinking) {
+    if (can_player_move()) {
         if (!selected_pos_) {
             // 未选中：标出本回合可动的棋子。
             selectable_pos = get_selectable_positions();
@@ -549,15 +545,11 @@ void GameWidget::update_status(const core::GameState& state) {
 std::vector<core::Pos> GameWidget::get_selectable_positions() const {
     std::vector<core::Pos> positions;
     const auto& state = game_.get_state();
-    // LayOut / ThrowingDice 没有“可动棋子”的概念。
-    if (state.phase != core::Phase::Player1Thinking) {
-        return positions;
-    }
 
     // 规则给编号、界面要坐标，逐枚反查；查不到说明已被吃或不属于人类，跳过即可。
-    auto selectable_ids = core::rules::get_selectable_ids(state.rules_view());
+    const auto selectable_ids = core::rules::get_selectable_ids(state.rules_view());
     for (int id : selectable_ids) {
-        auto pos = state.board.find_piece(state.player1_side, id);
+        const auto pos = state.board.find_piece(state.player1_side, id);
         if (pos) {
             positions.push_back(*pos);
         }

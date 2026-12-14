@@ -48,7 +48,7 @@ std::atomic<std::uint32_t> g_seed{std::random_device{}()};
 std::uint64_t hash_state(const core::GameState& state) {
     detail::Fnv1a64 hasher;
     hasher.update(static_cast<std::uint8_t>(state.current_side));
-    hasher.update(static_cast<std::uint8_t>(state.phase));
+    hasher.update(static_cast<std::uint8_t>(state.phase_code()));
     hasher.update(static_cast<std::uint8_t>(state.current_dice.value_or(0)));
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
         for (std::size_t y = 0; y < core::Board::kSize; ++y) {
@@ -123,8 +123,7 @@ bool token_equals(std::string_view lhs, std::string_view rhs) {
 // 所有档位共用的前置检查：走子只在“某一方思考中”的阶段有语义，放在分发之前，
 // 保证切换档位不改变调用方看到的错误行为。
 void require_thinking_phase(const core::GameState& state) {
-    if (state.phase != core::Phase::Player1Thinking &&
-        state.phase != core::Phase::Player2Thinking) {
+    if (state.phase != core::Phase::Thinking) {
         throw std::invalid_argument("现在还不能移动");
     }
 }

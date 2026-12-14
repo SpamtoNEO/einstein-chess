@@ -146,8 +146,7 @@ struct MatchResult {
         }
     } else {
         for (const core::GameState& start : config.starts) {
-            if (start.phase != core::Phase::Player1Thinking &&
-                start.phase != core::Phase::Player2Thinking) {
+            if (start.phase != core::Phase::Thinking) {
                 throw std::invalid_argument("起始局面必须处于走子阶段");
             }
             if (!start.current_dice.has_value()) {
@@ -215,8 +214,7 @@ struct MatchResult {
             try {
                 if (state.phase == core::Phase::ThrowingDice) {
                     game.roll_dice();
-                } else if (state.phase != core::Phase::Player1Thinking &&
-                           state.phase != core::Phase::Player2Thinking) {
+                } else if (state.phase != core::Phase::Thinking) {
                     aborted = true;
                     error = "当前阶段既不是掷骰也不是走子";
                     break;

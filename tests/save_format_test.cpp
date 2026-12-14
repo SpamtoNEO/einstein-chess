@@ -36,6 +36,14 @@ int main() {
                saved->rng.seed == 42 && saved->rng.rolls == 3,
            "正常样本能按存档字段顺序读回");
 
+    // 同样是红方行棋，发起方改成蓝方后，存档应记录另一方思考。
+    write_raw(db, "2 1 3 1 0 1 1 1 42 3\n" + board);
+    const auto other = manager.load_game("slot");
+    expect(other && other->state.phase == core::Phase::Thinking &&
+               other->state.current_side == core::Side::Red &&
+               other->state.player1_side == core::Side::Blue && other->state.phase_code() == 3,
+           "读入另一方思考编码后保留发起方与行棋方");
+
     const auto reject = [&](const char* reason, const std::string& data) {
         write_raw(db, data);
         try {
@@ -48,7 +56,8 @@ int main() {
 
     reject("思考阶段缺少骰子", "1 1 2 -1 0 1 1 1 42 3\n" + board);
     reject("掷骰阶段已有骰点", "1 1 1 1 0 1 1 1 42 3\n" + board);
-    reject("思考方与阶段错位", "1 1 3 1 0 1 1 1 42 3\n" + board);
+    reject("轮到发起方却写成另一方思考", "1 1 3 1 0 1 1 1 42 3\n" + board);
+    reject("轮到另一方却写成发起方思考", "2 1 2 1 0 1 1 1 42 3\n" + board);
     reject("当前方缺失", "1 0 2 1 0 1 1 1 42 3\n" + board);
     reject("对局开始后仍有一方未就绪", "1 1 2 1 0 1 0 1 42 3\n" + board);
     reject("骰子越界", "1 1 2 7 0 1 1 1 42 3\n" + board);

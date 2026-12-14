@@ -33,8 +33,7 @@ int main(int argc, char** argv) {
     const core::GameState thinking = make_ai_thinking_state();
 
     {
-        // 载入的存档停在 Player2Thinking：handle_ai_turn 必须接着把这一手走完，
-        // 而不是只处理 ThrowingDice 后把界面留在“正在思考”。
+        // 电脑已经掷骰，载入后应直接走子。
         gui::GameWidget widget;
         widget.set_action_delays(1, 1, 1);
         widget.resize(900, 700);
@@ -47,7 +46,7 @@ int main(int argc, char** argv) {
 
         expect(test_support::wait_until([&] { return history != nullptr && history->count() == 1; },
                                         3000, "载入后 AI 完成该回合"),
-               "载入 Player2Thinking 存档后 AI 补完该回合");
+               "载入电脑已掷骰的存档后 AI 补完该回合");
         expect(test_support::wait_until(
                    [&] { return has_label(widget, QString::fromUtf8("轮到你了")); }, 3000,
                    "状态文案回到人类回合"),

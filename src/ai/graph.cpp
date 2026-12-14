@@ -186,8 +186,7 @@ void build_graph(const core::GameState& root, std::size_t budget, const NtupleWe
             for (int dice = 1; dice <= kDiceFaces; ++dice) {
                 core::GameState with_dice = child;
                 with_dice.current_dice = dice;
-                with_dice.phase =
-                    core::thinking_phase_for(with_dice.current_side, with_dice.player1_side);
+                with_dice.phase = core::Phase::Thinking;
                 const int child_index = add_node(with_dice, budget, nodes, index);
                 const std::size_t slot = static_cast<std::size_t>(dice - 1);
                 edge.children[slot] = child_index;

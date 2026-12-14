@@ -29,7 +29,7 @@ core::GameState make_thinking_state() {
     core::GameState state;
     state.player1_side = core::Side::Red;
     state.current_side = core::Side::Red;
-    state.phase = core::Phase::Player1Thinking;
+    state.phase = core::Phase::Thinking;
     state.current_dice = 3;
     state.player1_ready = true;
     state.player2_ready = true;
@@ -128,19 +128,20 @@ int main() {
         expect_issue(state, "current_side", "掷骰阶段缺少当前方被拒绝");
     }
 
-    // 4. Player1Thinking 必须轮到 player1_side。
+    // 4. 思考阶段允许任一实际阵营走子。
     {
         core::GameState state = make_thinking_state();
         state.current_side = core::Side::Blue;
-        expect_issue(state, "current_side", "Player1Thinking 落到对方被拒绝");
+        expect_valid(state, "发起方是红方时允许蓝方思考");
+        state.current_side = core::Side::None;
+        expect_issue(state, "current_side", "思考阶段缺少当前方被拒绝");
     }
 
-    // 5. Player2Thinking 必须轮到另一方，不能又轮到 player1_side。
+    // 5. 存档中的另一方思考编码不属于内存阶段。
     {
         core::GameState state = make_thinking_state();
-        state.phase = core::Phase::Player2Thinking;
-        state.current_side = core::Side::Red;
-        expect_issue(state, "current_side", "Player2Thinking 落到我方被拒绝");
+        state.phase = static_cast<core::Phase>(core::kOtherThinkingCode);
+        expect_issue(state, "phase", "拒绝未定义的阶段值");
     }
 
     // 6. 思考阶段不能缺骰子；非思考阶段不能带骰子。
@@ -248,8 +249,7 @@ int main() {
     // 12. require_valid_state 的异常路径确实会被触发。
     {
         core::GameState state = make_thinking_state();
-        state.phase = core::Phase::Player2Thinking;
-        state.current_side = core::Side::Red;
+        state.current_dice.reset();
         bool threw = false;
         try {
             core::require_valid_state(state);
