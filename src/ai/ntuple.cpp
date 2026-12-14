@@ -35,10 +35,7 @@ constexpr std::uint8_t cell_index(int x, int y) {
                                      static_cast<std::size_t>(y));
 }
 
-// 8 个 tuple 的布局。覆盖全部 kCellCount 格，并优先覆盖目标角、中心、起点与两条对角线。
-// 布局一旦写进权重文件就固定，不能在不升版本时改。
-// 第 6 组末格原为 (4,4)，与第 1 组重复，导致 (4,0) 始终没有任何 tuple 覆盖；
-// 这里换为 (4,0)，让 25 个格子全部进至少一个 tuple。
+// 这些 tuple 覆盖整个棋盘。分组和组内顺序共同决定权重下标，必须与权重文件一致。
 constexpr std::array<NtupleTuple, kNtupleTupleCount> kTuples{{
     NtupleTuple{{cell_index(4, 4), cell_index(4, 3), cell_index(3, 4), cell_index(3, 3)}},
     NtupleTuple{{cell_index(2, 2), cell_index(2, 3), cell_index(3, 2), cell_index(3, 3)}},

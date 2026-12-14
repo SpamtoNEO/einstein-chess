@@ -151,11 +151,8 @@ double chance_node_impl(const core::GameState& state, int depth, core::Side root
         return cached;
     }
 
-    // 骰子对双方公开，但当前方要先知道点数才能选子，因此 CHANCE 在走子节点之前。
-    //
-    // 六个骰面共用同一批可动棋子：某枚棋子的某一步着法，在任何骰面下都通向同一个子局面，
-    // 值也就相同。逐骰面展开会把这些子局面重复搜（开局约 1.8 倍、中局约 4.8 倍），
-    // 所以先按棋子算一次最优值，再按骰面在这些值里取极值——结果与逐骰面展开逐位一致。
+    // 行棋方看到骰点后再选子。不同点数若允许同一着法，走完后的局面相同。
+    // 因此先为每枚可动棋子搜索一次最优走法，再按各骰点的可选编号取最优值。
     const core::Side mover = state.current_side;
     const bool maximizing = (mover == root);
     const auto alive = [&](int id) { return state.board.has_piece(mover, id); };

@@ -171,8 +171,8 @@ int select_decision_child(const MctsTree& tree, int index, core::Side root, doub
         return -1;
     }
 
-    // 未访问节点也按 PUCT 选：先验高的先展开。纯随机展开会让好着法排到后面，
-    // 在小预算下尤其明显（先验来自叶评估，见 expand_decision）。
+    // 先让每个子节点都被访问一次。父节点尚未被访问时 log(1) 为 0，
+    // 所有候选同分，按生成顺序选第一个。此后未访问的候选按先验排序。
     std::vector<int> unvisited;
     for (const int child : node.children) {
         if (tree.nodes[static_cast<std::size_t>(child)].visits == 0) {

@@ -96,11 +96,11 @@ struct GraphConfig {
     int max_nodes = 50000;
 };
 
-/// @brief 参数上限：depth 再高也没有收益，且能挡住 6^depth 的乘法溢出。
+/// @brief 配置允许的最大搜索深度，限制递归层数。
 inline constexpr int kMaxSearchDepth = 32;
-/// @brief 节点预算上限：10 亿节点在本项目的局面规模下相当于"不限"，同时挡住计数溢出。
+/// @brief 配置允许的最大节点预算。
 inline constexpr long long kMaxNodeBudget = 1'000'000'000LL;
-/// @brief 墙钟预算上限：一天。够用，且离 time_point 的表示范围还有极大余量。
+/// @brief 墙钟预算最多一天，避免把过大的毫秒数加到当前时间上。
 inline constexpr long long kMaxTimeBudgetMs = 86'400'000LL;
 
 /// @brief 一次决策的完整配置：搜索算法、评估函数与各自参数。
@@ -129,14 +129,12 @@ struct PlayerConfig {
     if (search.max_depth < 1 || search.min_depth < 1 || search.min_depth > search.max_depth) {
         return false;
     }
-    // 加上限：深度再高也没有收益，而且能挡住乘法与时间换算的溢出（深度按 6^d 增长）。
     if (search.max_depth > kMaxSearchDepth) {
         return false;
     }
     if (search.node_budget < 0 || search.node_budget > kMaxNodeBudget) {
         return false;
     }
-    // 时间预算上限取一天：再大的值没有意义，也能避免 steady_clock 加法的溢出。
     if (search.time_budget_ms < 0 || search.time_budget_ms > kMaxTimeBudgetMs) {
         return false;
     }

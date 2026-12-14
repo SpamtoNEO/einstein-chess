@@ -15,20 +15,20 @@ class TranspositionTable;
 
 /// @brief 一次搜索的深度与预算。
 ///
-/// 两个预算都为 0 时是固定深度搜索；任一为正时从 `min_depth` 起逐层加深，任一层没搜完
-/// 就退回上一层的结果。节点预算保证可复现，墙钟预算只保证不超时。
+/// 两项预算均为 0 时只搜 max_depth。启用任一预算后逐层加深，优先采用最后一层完整结果。
+/// 仅按节点数限制时，中断点可复现。时间按一定节点间隔检查，实际用时可能超过预算。
 struct SearchOptions {
     int min_depth = 1;             ///< 迭代加深的起始深度
     int max_depth = 5;             ///< 固定深度，或迭代加深的上限
     long long node_budget = 0;     ///< 节点预算；<=0 表示不限
-    long long time_budget_ms = 0;  ///< 墙钟预算（从进入搜索起算）；<=0 表示不限
+    long long time_budget_ms = 0;  ///< 墙钟预算（毫秒），<=0 表示不限
 };
 
 /// @brief 一次决策的搜索统计。只读输出，不参与决策。
 struct SearchStats {
     long long nodes = 0;            ///< 实际进入搜索的节点数（预算按这个口径计）
     long long chance_nodes = 0;     ///< 其中的机会节点数，单独暴露供诊断
-    int depth_reached = 0;          ///< 完整搜完的最深层数；0 表示连起始深度都没搜完
+    int depth_reached = 0;          ///< 完整搜完的最深层数。唯一着法或首层未完成时为 0
     std::size_t tt_full_skips = 0;  ///< 置换表因表满放弃写入的次数
     bool time_aborted = false;      ///< 本次决策是否被墙钟预算截断
 };
