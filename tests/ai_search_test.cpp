@@ -142,8 +142,16 @@ int main() {
         put_piece(split, {3, 4}, core::Side::Red, 1);
         put_piece(split, {2, 3}, core::Side::Red, 6);
         put_piece(split, {1, 0}, core::Side::Blue, 1);
-        expect(std::abs(ai::estimate_win_rate(split) - 5.0 / 6.0) < 1e-6,
+        expect(std::abs(ai::estimate_win_rate(split) - 5.0 / 6.0) < 1e-12,
                "竞速：按各骰点下的最优选择取平均");
+
+        // 蓝方两子距目标 1 步和 3 步，最迟第 3 手到达。红方也要 3 手，竞速模型下蓝先手必胜。
+        core::GameState blue_first = make_thinking_state(core::Side::Blue, 1);
+        put_piece(blue_first, {1, 1}, core::Side::Red, 1);
+        put_piece(blue_first, {0, 1}, core::Side::Blue, 1);
+        put_piece(blue_first, {0, 3}, core::Side::Blue, 6);
+        expect(std::abs(ai::estimate_win_rate(blue_first) - 1.0) < 1e-12,
+               "竞速：多子先手必胜时累计概率接近 1");
 
         // 多子局面的分布经过浮点累加，胜率仍应落在 [0,1]。
         core::GameState full = make_thinking_state(core::Side::Red, 1);

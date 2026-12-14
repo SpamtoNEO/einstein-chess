@@ -42,7 +42,7 @@ constexpr int kRaceStateCount = kPlaceValues.back() * kStatesPerPiece;
 // 在竞速模型中每步都让一枚棋子靠近一格。最迟所有棋子都只差一步时，下一步必胜。
 constexpr int kRaceMaxStep = core::Board::kPiecesPerSide * (kMaxDistance - 1) + 1;
 
-using RaceDistribution = std::array<float, kRaceMaxStep + 1>;
+using RaceDistribution = std::array<double, kRaceMaxStep + 1>;
 using RaceTable = std::vector<RaceDistribution>;
 
 // 双方各自按竞速表编码成下标；只使用几何距离，不看占位。
@@ -84,20 +84,19 @@ RaceTable build_race_table() {
     RaceTable table(kRaceStateCount);
     std::vector<double> expected_time(kRaceStateCount, 0.0);
     RaceDigits digits{};
-    std::array<double, kRaceMaxStep + 1> tmp{};
 
     for (int code = 1; code < kRaceStateCount; ++code) {
         for (std::size_t i = 0; i < digits.size(); ++i) {
             digits[i] = (code / kPlaceValues[i]) % kStatesPerPiece;
         }
 
+        auto& distribution = table[static_cast<std::size_t>(code)];
         // 任意一枚棋子已经在目标角，这一方已经赢了。
         if (std::find(digits.begin(), digits.end(), 1) != digits.end()) {
-            table[static_cast<std::size_t>(code)][0] = 1.0F;
+            distribution[0] = 1.0;
             continue;
         }
 
-        tmp.fill(0.0);
         double total_expected = 0.0;
         for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
             const auto ids = core::rules::selectable_ids_for(
@@ -120,32 +119,25 @@ RaceTable build_race_table() {
             if (best_next == -1) {
                 continue;
             }
-            for (int step = 1; step <= kRaceMaxStep; ++step) {
-                tmp[static_cast<std::size_t>(step)] +=
-                    table[static_cast<std::size_t>(best_next)][static_cast<std::size_t>(step - 1)];
+            const auto& next_distribution = table[static_cast<std::size_t>(best_next)];
+            for (std::size_t step = 1; step < distribution.size(); ++step) {
+                distribution[step] += next_distribution[step - 1];
             }
             total_expected += best_expected + 1.0;
         }
 
         double mass = 0.0;
-        for (int step = 1; step <= kRaceMaxStep; ++step) {
-            const double value =
-                tmp[static_cast<std::size_t>(step)] / static_cast<double>(core::kDiceFaceCount);
-            table[static_cast<std::size_t>(code)][static_cast<std::size_t>(step)] =
-                static_cast<float>(value);
-            mass += value;
+        for (double& probability : distribution) {
+            probability /= core::kDiceFaceCount;
+            mass += probability;
         }
-        // 完整分布的概率和应为 1。归一化用来减小此前各行转成 float 后累积的舍入误差。
+        // 完整分布的概率和应为 1，按行归一化以减小累计舍入误差。
         if (mass > 0.0) {
-            for (int step = 1; step <= kRaceMaxStep; ++step) {
-                table[static_cast<std::size_t>(code)][static_cast<std::size_t>(step)] =
-                    static_cast<float>(
-                        table[static_cast<std::size_t>(code)][static_cast<std::size_t>(step)] /
-                        mass);
+            for (double& probability : distribution) {
+                probability /= mass;
             }
         }
-        expected_time[static_cast<std::size_t>(code)] =
-            total_expected / static_cast<double>(core::kDiceFaceCount);
+        expected_time[static_cast<std::size_t>(code)] = total_expected / core::kDiceFaceCount;
     }
     return table;
 }
@@ -183,14 +175,14 @@ double win_rate(const core::GameState& state, core::Side root) {
     const int mover_state = mover == core::Side::Red ? codes.red : codes.blue;
     const int opponent_state = mover == core::Side::Red ? codes.blue : codes.red;
     const RaceTable& table = race_table();
+    const auto& mover_times = table[static_cast<std::size_t>(mover_state)];
+    const auto& opponent_times = table[static_cast<std::size_t>(opponent_state)];
 
     double cumulative = 0.0;
     double mover_win = 0.0;
-    for (int step = 0; step <= kRaceMaxStep; ++step) {
-        cumulative += table[static_cast<std::size_t>(mover_state)][static_cast<std::size_t>(step)];
-        mover_win +=
-            cumulative *
-            table[static_cast<std::size_t>(opponent_state)][static_cast<std::size_t>(step)];
+    for (std::size_t step = 0; step < mover_times.size(); ++step) {
+        cumulative += mover_times[step];
+        mover_win += cumulative * opponent_times[step];
     }
     // 浮点累加的舍入可能轻微越界，夹到 [0,1] 后再转成胜负评估。
     mover_win = std::clamp(mover_win, 0.0, 1.0);
