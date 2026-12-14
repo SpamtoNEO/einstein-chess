@@ -3,6 +3,7 @@
 
 #include "rules.h"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstddef>
@@ -47,20 +48,22 @@ bool is_forward_step(Side side, int dx, int dy) noexcept {
     return false;
 }
 
+// 内部保留两个候选位置，空位为 -1。对外列出可选棋子时才去掉空位。
+std::array<int, kMaxSelectablePieces> selectable_slots(const RulesView& view) {
+    return selectable_ids_for(view.dice.value_or(0),
+                              [&](int id) { return view.board.has_piece(view.side, id); });
+}
+
+bool is_selectable(const RulesView& view, int id) {
+    const auto ids = selectable_slots(view);
+    return id > 0 && std::find(ids.begin(), ids.end(), id) != ids.end();
+}
+
 }  // namespace
 
 std::vector<int> get_selectable_ids(const RulesView& view) {
-    // 还没掷骰就没有可动棋子；返回空集合即可，调用方无需特判。
-    if (!view.dice) {
-        return {};
-    }
-    const int dice = *view.dice;
-    const Side side = view.side;
-
-    const auto ids =
-        selectable_ids_for(dice, [&](int id) { return view.board.has_piece(side, id); });
     std::vector<int> result;
-    for (int id : ids) {
+    for (int id : selectable_slots(view)) {
         if (id != -1) {
             result.push_back(id);
         }
@@ -80,20 +83,12 @@ std::string check_move(const RulesView& view, Pos from, Pos to) {
         return "起点不是己方棋子";
     }
 
-    auto selectable = get_selectable_ids(view);
-    bool is_selected = false;
-    for (int id : selectable) {
-        if (id == piece.id) {
-            is_selected = true;
-            break;
-        }
-    }
-    if (!is_selected) {
+    if (!is_selectable(view, piece.id)) {
         return "该棋子不可被移动";
     }
 
-    int dx = static_cast<int>(to.x) - static_cast<int>(from.x);
-    int dy = static_cast<int>(to.y) - static_cast<int>(from.y);
+    const int dx = static_cast<int>(to.x) - static_cast<int>(from.x);
+    const int dy = static_cast<int>(to.y) - static_cast<int>(from.y);
 
     // 每步只能走一格，且方向必须朝向对方半场；dx/dy 同时为 0 也会被这里拒绝。
     if (!is_forward_step(view.side, dx, dy)) {
@@ -116,13 +111,11 @@ void LegalMoveList::push(const Move& move) noexcept {
 LegalMoveList collect_legal_moves(const RulesView& view) {
     LegalMoveList moves;
     const auto* steps = steps_for(view.side);
-    if (steps == nullptr || !view.dice) {
+    if (steps == nullptr) {
         return moves;
     }
 
-    const auto ids =
-        selectable_ids_for(*view.dice, [&](int id) { return view.board.has_piece(view.side, id); });
-    for (int id : ids) {
+    for (int id : selectable_slots(view)) {
         if (id == -1) {
             continue;
         }
@@ -152,7 +145,7 @@ void apply_move(Board& board, const RulesView& view, const Move& move) {
     if (&view.board != &board) {
         throw std::invalid_argument("执行着法时棋盘与视图不是同一份状态");
     }
-    std::string err = check_move(view, move.from, move.to);
+    const std::string err = check_move(view, move.from, move.to);
     if (!err.empty()) {
         throw std::invalid_argument(err);
     }
@@ -174,13 +167,7 @@ void apply_legal_move(Board& board, const RulesView& view, const Move& move) {
     const Piece piece = board.at(move.from);
     assert(piece.side == view.side);
 
-    const auto ids =
-        selectable_ids_for(*view.dice, [&](int id) { return board.has_piece(view.side, id); });
-    bool selected = false;
-    for (int id : ids) {
-        selected = selected || id == piece.id;
-    }
-    assert(selected);
+    assert(is_selectable(view, piece.id));
 
     assert(is_forward_step(view.side, static_cast<int>(move.to.x) - static_cast<int>(move.from.x),
                            static_cast<int>(move.to.y) - static_cast<int>(move.from.y)));
