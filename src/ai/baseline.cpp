@@ -4,26 +4,26 @@
 #include "ai/baseline.h"
 
 #include <cstddef>
+#include <optional>
 #include <random>
 #include <stdexcept>
+#include <tuple>
 
 #include "ai/ai_internal.h"
 #include "ai/race_eval.h"
 #include "core/board.h"
+#include "core/dice.h"
+#include "core/game_detail.h"
 #include "core/rules.h"
 
 namespace ai::detail {
 namespace {
 
-core::Side opponent_of(core::Side side) {
-    return side == core::Side::Red ? core::Side::Blue : core::Side::Red;
-}
-
 /// @brief 某一方离目标角最近的那枚子，防守策略用它判断“领跑子会不会被吃”。
 struct Leader {
     bool found = false;
     core::Pos pos{};
-    int distance = 99;
+    int distance = static_cast<int>(core::Board::kSize);
 };
 
 Leader leader_of(const core::Board& board, core::Side side) {
@@ -45,45 +45,31 @@ Leader leader_of(const core::Board& board, core::Side side) {
     return info;
 }
 
-/// @brief 对手在六个骰面上“能立刻赢”与“能吃掉我方领跑子”的面数。
+/// @brief 对手能进角、能吃掉我方领跑子的骰面数。
 struct Threat {
-    int win_faces = 0;
+    int goal_faces = 0;
     int capture_faces = 0;
 };
 
 Threat count_threats(const core::Board& board, core::Side opp, const Leader& leader) {
     Threat threat;
-    for (int dice = 1; dice <= 6; ++dice) {
+    for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
         const core::rules::RulesView view{board, opp, dice};
         const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(view);
-        bool win = false;
+        bool can_reach_goal = false;
         bool capture = false;
         for (std::size_t i = 0; i < moves.size(); ++i) {
             if (distance_to_goal(moves[i].to, opp) == 0) {
-                win = true;
+                can_reach_goal = true;
             }
             if (leader.found && moves[i].to == leader.pos) {
                 capture = true;
             }
         }
-        threat.win_faces += win ? 1 : 0;
+        threat.goal_faces += can_reach_goal ? 1 : 0;
         threat.capture_faces += capture ? 1 : 0;
     }
     return threat;
-}
-
-/// @brief 把一步棋落到副本棋盘上，得到“轮到对手、骰点未知”的局面。
-///
-/// `apply_move` 要求传入的 `RulesView` 引用的就是被改写的棋盘，所以先复制局面，
-/// 再用副本自己的棋盘构造视图。
-core::GameState child_after(const core::GameState& state, const core::Move& move) {
-    core::GameState child = state;
-    const core::rules::RulesView view{child.board, child.current_side,
-                                      child.current_dice.value_or(0)};
-    core::rules::apply_move(child.board, view, move);
-    child.current_side = opponent_of(state.current_side);
-    child.current_dice.reset();
-    return child;
 }
 
 }  // namespace
@@ -109,20 +95,14 @@ core::Move choose_greedy_move(const core::GameState& state) {
         return moves[0];
     }
     const core::Side me = state.current_side;
-    const core::Side opp = opponent_of(me);
     double best_value = -1.0;
     core::Move best_move = moves[0];
     for (std::size_t i = 0; i < moves.size(); ++i) {
-        // 能一步进角就直接走，不让竞速表去近似一个已经结束的局面。
-        if (distance_to_goal(moves[i].to, me) == 0) {
+        const auto child = core::detail::apply_legal_move_and_settle(state, moves[i]);
+        if (child.winner == me) {
             return moves[i];
         }
-        const core::GameState child = child_after(state, moves[i]);
-        // 吃光对手同样立刻结束：竞速表不含吃子，看不到这类胜利。
-        if (child.board.count_pieces(opp) == 0) {
-            return moves[i];
-        }
-        const double value = 1.0 - win_rate(child, child.current_side);
+        const double value = win_rate(child, me);
         if (value > best_value) {
             best_value = value;
             best_move = moves[i];
@@ -138,26 +118,21 @@ core::Move choose_defense_move(const core::GameState& state) {
         throw std::invalid_argument("局面没有合法着法可走");
     }
     const core::Side me = state.current_side;
-    const core::Side opp = opponent_of(me);
-    int best_cost = 1 << 30;
+    const core::Side opp = core::opposite_side(me);
+    std::optional<std::tuple<bool, int, int, int>> best_cost;
     core::Move best_move = moves[0];
     for (std::size_t i = 0; i < moves.size(); ++i) {
-        const core::GameState after_state = child_after(state, moves[i]);
-        // 吃光对手直接获胜；竞速表只算谁先到角，看不出这类胜利。
-        if (after_state.board.count_pieces(opp) == 0) {
+        const auto after_state = core::detail::apply_legal_move_and_settle(state, moves[i]);
+        // 同时存在两种获胜方式时，优先吃光对手。
+        if (after_state.winner == me && after_state.board.count_pieces(opp) == 0) {
             return moves[i];
         }
         const Leader leader = leader_of(after_state.board, me);
         const Threat threat = count_threats(after_state.board, opp, leader);
-        // 权重让“对手能赢”压过一切，“能吃领跑子”压过推进距离。
-        int cost = threat.win_faces * 1000 + threat.capture_faces * 50;
-        if (distance_to_goal(moves[i].to, me) == 0) {
-            cost -= 100000;
-        }
-        if (leader.found) {
-            cost += leader.distance;
-        }
-        if (cost < best_cost) {
+        // 从左到右依次比较。能进角获胜时，优先于任何防守选择。
+        const auto cost = std::make_tuple(after_state.winner != me, threat.goal_faces,
+                                          threat.capture_faces, leader.distance);
+        if (!best_cost || cost < *best_cost) {
             best_cost = cost;
             best_move = moves[i];
         }

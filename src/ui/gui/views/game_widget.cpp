@@ -157,7 +157,7 @@ void GameWidget::start_new_game(core::Side human_side,
     core::Game next;
     next.prepare_new_game(human_side);
     next.submit_layout(human_side, human_layout);
-    const auto ai_side = human_side == core::Side::Red ? core::Side::Blue : core::Side::Red;
+    const core::Side ai_side = core::opposite_side(human_side);
     next.submit_layout(ai_side, ai::decide_layout());
     enter_game(std::move(next), ai_level);
 }

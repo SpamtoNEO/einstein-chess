@@ -50,6 +50,24 @@ inline bool operator!=(const Move& a, const Move& b) {
 /// 数值按声明顺序写入存档；只追加，不重排或删除已有值。
 enum class Side : std::uint8_t { None, Red, Blue };
 
+/// @brief 只有红方和蓝方可以布阵或走子。
+[[nodiscard]] constexpr bool is_playable_side(Side side) noexcept {
+    return side == Side::Red || side == Side::Blue;
+}
+
+/// @brief 交换红蓝双方。未指定或无效的阵营没有对手，返回 None。
+[[nodiscard]] constexpr Side opposite_side(Side side) noexcept {
+    switch (side) {
+        case Side::Red:
+            return Side::Blue;
+        case Side::Blue:
+            return Side::Red;
+        case Side::None:
+            return Side::None;
+    }
+    return Side::None;
+}
+
 /// @brief 棋盘上单个格子的内容。
 /// @note 空格统一写成 {Side::None, 0}；读 id 之前必须先判断 side，否则会把 0 当成编号。
 struct Piece {

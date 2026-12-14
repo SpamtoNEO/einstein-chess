@@ -180,7 +180,7 @@ struct MatchResult {
         ai::set_random_seed(ai_seed);
 
         const core::Side a_side = (index % 2 == 0) ? core::Side::Red : core::Side::Blue;
-        const core::Side b_side = (a_side == core::Side::Red) ? core::Side::Blue : core::Side::Red;
+        const core::Side b_side = core::opposite_side(a_side);
 
         // 复用 core::Game 的门面：布阵、掷骰、走子结算与阶段校验都走同一份实现。
         core::Game game(dice_seed);

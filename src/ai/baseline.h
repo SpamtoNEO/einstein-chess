@@ -22,7 +22,7 @@ namespace ai::detail {
 /// @return 选中的着法；无合法着法时抛出 `std::invalid_argument`
 [[nodiscard]] core::Move choose_greedy_move(const core::GameState& state);
 
-/// @brief 防守：先判立即胜，再最小化对手六个骰面里“能立刻赢”与“能吃我方领跑子”的面数，
+/// @brief 防守：先判立即胜，再最小化对手六个骰面里“能进角”与“能吃我方领跑子”的面数，
 ///        最后比领跑子到目标角的距离。
 /// @param state 轮到当前行棋方走子、骰点已定的局面
 /// @return 选中的着法；无合法着法时抛出 `std::invalid_argument`

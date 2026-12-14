@@ -21,11 +21,7 @@ namespace {
 
 // 阵营值域（含 None）。
 bool is_known_side(Side side) {
-    return side == Side::None || side == Side::Red || side == Side::Blue;
-}
-
-bool is_playable_side(Side side) {
-    return side == Side::Red || side == Side::Blue;
+    return side == Side::None || is_playable_side(side);
 }
 
 bool is_known_phase(Phase phase) {
@@ -85,10 +81,6 @@ void validate_board(std::vector<StateIssue>& issues, const Board& board) {
 
 // 布阵阶段已就位的一方的棋形必须自洽：正好 6 枚、编号 1..6 各一次、且都落在本方布阵区。
 // 不查会让残缺的布阵局面混过校验，读档后要么卡在布阵界面，要么进入不可能的棋形。
-[[nodiscard]] Side opposite_side(Side side) {
-    return side == Side::Red ? Side::Blue : Side::Red;
-}
-
 void validate_ready_layout(std::vector<StateIssue>& issues, const GameState& state, Side side) {
     const std::array<Pos, Board::kChessCount>& start = Board::start_positions(side);
     std::array<bool, Board::kChessCount> seen{};

@@ -27,11 +27,7 @@ namespace {
 GameState settle_after_move(GameState next) {
     next.winner = rules::check_winner(next.board);
     if (next.winner == Side::None) {
-        if (next.current_side == Side::Red) {
-            next.current_side = Side::Blue;
-        } else {
-            next.current_side = Side::Red;
-        }
+        next.current_side = opposite_side(next.current_side);
         next.phase = Phase::ThrowingDice;
     } else {
         next.phase = Phase::GameOver;
@@ -55,7 +51,7 @@ Game::Game(std::uint32_t seed) : gen_(seed), seed_(seed) {
 void Game::prepare_new_game(Side player1_side) {
     // 发起方必须是实际可下棋的一方；允许 None 会让后续 submit_layout 把
     // 所有提交都记到 player2_ready，游戏永远停在 LayOut。
-    if (player1_side != Side::Red && player1_side != Side::Blue) {
+    if (!is_playable_side(player1_side)) {
         throw std::invalid_argument("player1_side 必须是红方或蓝方");
     }
     // 校验通过后再重置，失败时保留旧局（强异常保证）。
@@ -72,10 +68,10 @@ void Game::submit_layout(Side side, const std::array<int, Board::kChessCount>& l
     if (game_state_.phase != Phase::LayOut) {
         throw std::logic_error("提交布阵要求处于布阵阶段");
     }
-    if (game_state_.player1_side != Side::Red && game_state_.player1_side != Side::Blue) {
+    if (!is_playable_side(game_state_.player1_side)) {
         throw std::logic_error("player1_side 尚未设置，无法记录布阵方");
     }
-    if (side != Side::Red && side != Side::Blue) {
+    if (!is_playable_side(side)) {
         throw std::invalid_argument("布阵方必须是红方或蓝方");
     }
 
@@ -115,7 +111,7 @@ void Game::roll_dice() {
         throw std::logic_error("掷骰要求处于掷骰阶段");
     }
     // 阶段正确不代表当前方有效；None/未知阵营无法决定进入哪一方的思考阶段。
-    if (game_state_.current_side != Side::Red && game_state_.current_side != Side::Blue) {
+    if (!is_playable_side(game_state_.current_side)) {
         throw std::logic_error("current_side 不是红方或蓝方，无法掷骰");
     }
     // std::uniform_int_distribution 的区间两端都包含，正好覆盖 1..kDiceFaceCount。
@@ -149,7 +145,7 @@ void Game::make_move(Pos from, Pos to) {
     if (!game_state_.current_dice.has_value()) {
         throw std::logic_error("思考阶段缺少骰子点数，不能走子");
     }
-    if (game_state_.current_side != Side::Red && game_state_.current_side != Side::Blue) {
+    if (!is_playable_side(game_state_.current_side)) {
         throw std::logic_error("current_side 不是红方或蓝方，不能走子");
     }
     // 结算顺序只在 settle_after_move 中维护一份，校验版与 AI 热路径共用。

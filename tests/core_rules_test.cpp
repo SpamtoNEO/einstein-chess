@@ -69,6 +69,11 @@ void expect_movegen_order(const core::GameState& state, std::string_view what) {
 }  // namespace
 
 int main() {
+    static_assert(core::opposite_side(core::Side::Red) == core::Side::Blue);
+    static_assert(core::opposite_side(core::Side::Blue) == core::Side::Red);
+    static_assert(core::opposite_side(core::Side::None) == core::Side::None);
+    static_assert(!core::is_playable_side(core::Side::None));
+
     // 1. 合法着法枚举与暴力扫描逐项一致（红方 / 蓝方、各个骰子点数）。
     {
         core::GameState red = test_support::make_thinking_state(core::Side::Red, 1);

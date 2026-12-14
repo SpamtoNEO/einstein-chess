@@ -371,7 +371,6 @@ int main(int argc, char* argv[]) {
         // player1 = 人类，player2 = AI；这一角色由 prepare_new_game 的参数
         // 固定下来，与红蓝无关。红色先手由 check_both_ready 保证。
         core::Side player1_side{core::Side::None};
-        core::Side player2_side{core::Side::None};
         while (true) {
             std::cout << "请选择你方颜色 (1. 红色, 2. 蓝色；红色先手) : ";
 
@@ -382,21 +381,19 @@ int main(int argc, char* argv[]) {
             }
 
             if (color_str == "1") {
-                std::cout << "你选择了红方\n\n";
-                game.prepare_new_game(core::Side::Red);
                 player1_side = core::Side::Red;
-                player2_side = core::Side::Blue;
                 break;
             } else if (color_str == "2") {
-                std::cout << "你选择了蓝方\n\n";
-                game.prepare_new_game(core::Side::Blue);
                 player1_side = core::Side::Blue;
-                player2_side = core::Side::Red;
                 break;
             } else {
                 std::cout << "命令不合法\n\n";
             }
         }
+
+        std::cout << "你选择了" << core::side_name(player1_side) << "\n\n";
+        game.prepare_new_game(player1_side);
+        const core::Side player2_side = core::opposite_side(player1_side);
 
         // 人类手动布阵，电脑使用固定布阵。双方就绪后由红方先掷骰。
         std::cout << "【布阵阶段】\n";

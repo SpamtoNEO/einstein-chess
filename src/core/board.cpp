@@ -106,7 +106,7 @@ const std::array<Pos, Board::kChessCount>& Board::start_positions(Side side) {
 }
 
 std::optional<int> Board::start_index(Side side, Pos pos) noexcept {
-    if (side != Side::Red && side != Side::Blue) {
+    if (!is_playable_side(side)) {
         return std::nullopt;
     }
 
@@ -122,7 +122,7 @@ std::optional<int> Board::start_index(Side side, Pos pos) noexcept {
 
 void Board::setup_custom(Side side, const std::array<int, kChessCount>& layout) {
     // 只接受红/蓝：None 与任何未来新增的枚举值都无法映射到实际布阵区。
-    if (side != Side::Red && side != Side::Blue) {
+    if (!is_playable_side(side)) {
         throw std::invalid_argument("side 必须是红方或蓝方");
     }
 
