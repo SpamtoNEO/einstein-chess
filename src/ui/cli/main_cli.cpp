@@ -90,16 +90,16 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, ai::Level a
     std::cout << "本局随机种子: " << game.seed() << "（可用 --seed " << game.seed()
               << " 复现）\n\n";
 
-    while (game.get_state().phase != core::Phase::GameOver) {
+    // 引用跟随 Game 更新，掷骰和落子后读到的都是最新局面。
+    const core::GameState& state = game.get_state();
+    while (state.phase != core::Phase::GameOver) {
         // 每轮开头重绘棋盘：玩家能直接看到上一手（或读档）后的局面。
         std::cout << "【当前棋盘】\n";
-        std::cout << game.get_state().board.to_string() << "\n";
+        std::cout << state.board.to_string() << "\n";
 
-        // 用 player1_side 区分"人类 / AI"而不是红蓝：
-        // CLI 里玩家固定是 player1，选蓝方时 player1_side 就是 Blue。
-        auto current_side = game.get_state().current_side;
-        if (current_side == game.get_state().player1_side) {
-            if (game.get_state().phase == core::Phase::ThrowingDice) {
+        // 人类玩家是发起方，可以执红也可以执蓝。
+        if (state.current_side == state.player1_side) {
+            if (state.phase == core::Phase::ThrowingDice) {
                 // 人类回合开始：先等一次回车再掷骰；这里同时兼作 save / exit 入口。
                 std::cout << "轮到你了，按回车掷骰子…";
                 std::string pause;
@@ -109,7 +109,7 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, ai::Level a
                 }
 
                 if (pause == "save") {
-                    if (!save(save_manager, game.get_state(), ai_level, game.rng_state())) {
+                    if (!save(save_manager, state, ai_level, game.rng_state())) {
                         return;
                     }
                     // 回到循环开头重新提示掷骰。
@@ -128,16 +128,14 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, ai::Level a
                     std::cout << "本局已中止，返回主菜单。\n";
                     return;
                 }
-                // roll_dice 成功返回后 current_dice 必定有值，可以安全解引用。
-                std::cout << "你掷出了: " << *game.get_state().current_dice << "\n";
-            } else if (game.get_state().current_dice.has_value()) {
-                // 读档可能停在人类思考阶段，此时不会走上面的掷骰分支；补印骰点，
-                // 否则玩家只能从可选编号反推。
-                std::cout << "你掷出了: " << *game.get_state().current_dice << "\n";
+            }
+            // 读档时可能已经掷过骰子，沿用存档中的点数。
+            if (state.current_dice) {
+                std::cout << "你掷出了: " << *state.current_dice << "\n";
             }
             // 输入走法。合法性（边界、方向、归属、骰子限制）全部交给
             // Game::make_move → rules，失败只打印原因，不改状态也不换手。
-            auto selectable = core::rules::get_selectable_ids(game.get_state().rules_view());
+            const auto selectable = core::rules::get_selectable_ids(state.rules_view());
             while (true) {
                 std::cout << "可选棋子编号: ";
                 for (int id : selectable) {
@@ -153,7 +151,7 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, ai::Level a
 
                 // save / exit 在等待走子时同样可用。
                 if (move_input == "save") {
-                    if (!save(save_manager, game.get_state(), ai_level, game.rng_state())) {
+                    if (!save(save_manager, state, ai_level, game.rng_state())) {
                         return;
                     }
                     continue;
@@ -185,16 +183,14 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, ai::Level a
             // 不被部分修改。
             try {
                 // 补上掷骰这一步，与人类回合保持相同的阶段流转。
-                if (game.get_state().phase == core::Phase::ThrowingDice) {
+                if (state.phase == core::Phase::ThrowingDice) {
                     game.roll_dice();
                 }
 
-                // make_move 结束时会把 current_dice 复位为空 optional，所以必须在走子
-                // 之前先把点数存到局部变量；走子之后再解引用 *current_dice 是未定义行为
-                // （Release 下只是恰好能从残留存储里读到旧点数，看起来“正常”）。
-                const int ai_dice = game.get_state().current_dice.value_or(0);
+                // 落子会清空骰点，先留一份用于显示。
+                const int ai_dice = state.current_dice.value_or(0);
 
-                core::Move move = ai::decide_move(game.get_state(), ai_level);
+                const core::Move move = ai::decide_move(state, ai_level);
                 game.make_move(move.from, move.to);
 
                 std::cout << "电脑掷出了: " << ai_dice << "，从 (" << move.from.x << ","
@@ -207,7 +203,7 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, ai::Level a
 
             // 停一下，让玩家看清 AI 这一手再进入下一轮；若这一手已经分出胜负，
             // 直接交给循环外的终局展示，省掉这次回车。
-            if (game.get_state().phase == core::Phase::GameOver) {
+            if (state.phase == core::Phase::GameOver) {
                 break;
             }
 
@@ -222,9 +218,8 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, ai::Level a
 
     // 对局结束：展示终局棋盘与获胜方，等回车后由调用方回主菜单。
     std::cout << "【游戏已结束】\n";
-    std::cout << game.get_state().board.to_string() << "\n";
-    auto winner = game.get_state().winner;
-    std::cout << core::side_name(winner) << " 获胜\n";
+    std::cout << state.board.to_string() << "\n";
+    std::cout << core::side_name(state.winner) << " 获胜\n";
     std::cout << "按回车返回主菜单…";
     std::string pause;
     // 忽略返回值：EOF 时直接返回主菜单，不会卡住。
@@ -326,7 +321,7 @@ int main(int argc, char* argv[]) {
             // 打印具体原因后回主菜单，不能把异常吞成一句"无效的选择"。
             try {
                 const auto& slot = saves[static_cast<std::size_t>(*save_number - 1)];
-                auto saved = save_manager->load_game(slot);
+                const auto saved = save_manager->load_game(slot);
                 if (saved) {
                     game.load_game(saved->state);
                     // 随机流来自存档：只有还原种子与已掷次数，续玩才会走出与存档前

@@ -32,7 +32,7 @@ SaveLoadDialog::SaveLoadDialog(DialogMode mode, QWidget* parent) : QDialog(paren
     // 临时对象只为拿一次列表；数据库打不开时异常从构造函数抛给调用方，
     // 因此调用方必须把“构造 + exec”整体放进 try。
     storage::SaveManager save_manager(storage::kDefaultDbPath);
-    auto saves = save_manager.list_saves();
+    const auto saves = save_manager.list_saves();
 
     if (mode_ == DialogMode::Save) {
         // 保存模式：名称输入框在上，列表在下，列表只作参考。

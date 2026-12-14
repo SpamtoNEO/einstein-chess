@@ -107,7 +107,7 @@ void BoardWidget::paintEvent(QPaintEvent*) {
     // 第二层：红/蓝初始区。先把区域格子拼成一条路径再 simplified()，
     // 得到的是“并集的外轮廓”——相邻格共享的边被合并掉，既不会重复叠色，
     // 也不会在区域内部画出多余的描边。格子表来自 core::Board，顺序变了这里自动跟随。
-    auto draw_zone = [&](const auto& cells, QRgb rgb) {
+    const auto draw_zone = [&](const auto& cells, QRgb rgb) {
         QPainterPath path;
         for (const core::Pos& cell : cells) {
             path.addRect(cell_rect(geometry, cell));
@@ -146,7 +146,7 @@ void BoardWidget::paintEvent(QPaintEvent*) {
     // 第四层：棋子。按行、列顺序遍历，棋子彼此不重叠，所以绘制顺序不影响遮挡关系。
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
         for (std::size_t y = 0; y < core::Board::kSize; ++y) {
-            auto piece = current_state_.board.at({x, y});
+            const auto& piece = current_state_.board.at({x, y});
             if (piece.side == core::Side::None) {
                 continue;
             }
@@ -186,7 +186,7 @@ void BoardWidget::paintEvent(QPaintEvent*) {
     }
 
     // 第五层：高亮。矩形与棋子共用 piece_rect_at，只在这里按类型做外扩。
-    auto rect_for = [&](core::Pos pos) {
+    const auto rect_for = [&](core::Pos pos) {
         return piece_rect_at(offset_x, offset_y, cell_size, static_cast<int>(pos.x),
                              static_cast<int>(pos.y));
     };
