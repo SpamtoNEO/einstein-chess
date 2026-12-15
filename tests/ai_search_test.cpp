@@ -272,6 +272,18 @@ int main() {
                "MCTS 能重新探索竞速评分为零的两条必胜路线");
     }
 
+    // 蓝方走到 (2,0) 或 (2,1) 都会被红方直接吃掉。双方只剩一子，六个骰面等效。
+    {
+        auto state = make_thinking_state(core::Side::Blue, 4);
+        put_piece(state, {3, 1}, core::Side::Blue, 6);
+        put_piece(state, {1, 0}, core::Side::Red, 1);
+        const auto before = state;
+        ai::set_random_seed(2026);
+        const core::Move move = ai::decide_move(state, ai::Level::Mcts);
+        expect(move == core::Move{{3, 1}, {3, 0}}, "MCTS 蓝方沿横向避开下一手被吃");
+        expect(test_support::same_state(state, before), "MCTS 模拟结束后保留原局面和骰点");
+    }
+
     // 9. 只有一个合法着法时直接返回（红方在 (4,3) 只能进 (4,4)）。
     {
         core::GameState state = make_thinking_state(core::Side::Red, 1);
