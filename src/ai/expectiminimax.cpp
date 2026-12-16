@@ -7,9 +7,9 @@
 #include "expectiminimax.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <limits>
-#include <random>
 #include <stdexcept>
 #include <vector>
 
@@ -30,7 +30,7 @@ namespace ai::detail {
 namespace {
 
 // 终局值略高于/低于任何 [0,1] 的胜率，并让"更早获胜/更晚失败"更优。
-constexpr double kTerminalEpsilon = 1.0e-6;
+constexpr double kTerminalDepthBonus = 1.0e-6;
 
 // 每 kTimeCheckMask + 1 个节点检查一次时间，避免每个节点都读时钟。
 constexpr long long kTimeCheckMask = 255;
@@ -80,9 +80,9 @@ double terminal_value(core::Side winner, core::Side root, int depth) {
     }
     // 加/减 depth 让"更早获胜"优于"更晚获胜"，"更晚失败"优于"更早失败"。
     if (winner == root) {
-        return 1.0 + kTerminalEpsilon * static_cast<double>(depth);
+        return 1.0 + kTerminalDepthBonus * static_cast<double>(depth);
     }
-    return -kTerminalEpsilon * static_cast<double>(depth);
+    return -kTerminalDepthBonus * static_cast<double>(depth);
 }
 
 double chance_node_impl(const core::GameState& state, int depth, core::Side root,
@@ -266,8 +266,8 @@ SearchOutcome choose_expectiminimax(const core::GameState& state, const SearchOp
 
     // 固定深度模式只跑一轮；迭代加深模式逐层加深，只有完整搜完的层才覆盖结果。
     for (int depth = min_depth; depth <= max_depth; ++depth) {
-        double best = -std::numeric_limits<double>::infinity();
-        std::vector<core::Move> best_moves;
+        std::vector<ScoredMove> scores;
+        scores.reserve(moves.size());
         bool complete = true;
 
         for (const core::Move& move : moves) {
@@ -283,26 +283,19 @@ SearchOutcome choose_expectiminimax(const core::GameState& state, const SearchOp
                 }
             }
 
-            if (best_moves.empty() || value > best + kMoveTieEpsilon) {
-                best = value;
-                best_moves.clear();
-                best_moves.push_back(move);
-            } else if (value > best - kMoveTieEpsilon) {
-                best_moves.push_back(move);
-            }
+            scores.push_back({move, value});
         }
 
         if (!complete) {
             // 本层没搜完：丢弃，回退到上一次完整的结果；若连起始层都没完成，
             // 只在已经完整算过的候选着法中选择。
-            if (!best_moves.empty() && outcome.stats.depth_reached == 0) {
-                outcome.move = pick_tied_move(state, best_moves, root);
+            if (!scores.empty() && outcome.stats.depth_reached == 0) {
+                outcome.move = pick_best_move(state, scores);
             }
             break;
         }
 
-        // 竞速评估只返回胜率，必胜/必败时大量着法同分；统一按同一套同分偏好选一个。
-        outcome.move = pick_tied_move(state, best_moves, root);
+        outcome.move = pick_best_move(state, scores);
         outcome.stats.depth_reached = depth;
         if (!limited) {
             break;

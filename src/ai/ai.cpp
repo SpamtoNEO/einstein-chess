@@ -16,6 +16,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "ai_internal.h"
@@ -87,33 +88,32 @@ std::optional<core::Move> direct_move(const core::GameState& state,
     return std::nullopt;
 }
 
-core::Move pick_tied_move(const core::GameState& state, const std::vector<core::Move>& moves,
-                          core::Side root) {
-    // 调用方保证 scores 里至少有一个最优着法；空表时返回默认着法而不是对 size()-1
-    // 取模（那是未定义行为）。
+core::Move pick_best_move(const core::GameState& state, const std::vector<ScoredMove>& moves) {
     if (moves.empty()) {
-        return core::Move{};
+        throw std::invalid_argument("没有已评分的着法");
     }
-    int best_distance = std::numeric_limits<int>::max();
-    for (const core::Move& move : moves) {
-        best_distance = std::min(best_distance, distance_to_goal(move.to, root));
+    double best = moves.front().score;
+    for (const auto& candidate : moves) {
+        best = std::max(best, candidate.score);
     }
 
-    std::vector<core::Move> closest;
-    for (const core::Move& move : moves) {
-        if (distance_to_goal(move.to, root) == best_distance) {
-            closest.push_back(move);
+    std::pair<int, bool> best_rank{std::numeric_limits<int>::max(), true};
+    std::vector<core::Move> candidates;
+    for (const auto& [move, score] : moves) {
+        if (!tied_score(score, best)) {
+            continue;
+        }
+        const bool diagonal = move.from.x != move.to.x && move.from.y != move.to.y;
+        const std::pair rank{distance_to_goal(move.to, state.current_side), !diagonal};
+        if (rank < best_rank) {
+            best_rank = rank;
+            candidates.clear();
+        }
+        if (rank == best_rank) {
+            candidates.push_back(move);
         }
     }
 
-    std::vector<core::Move> diagonal;
-    for (const core::Move& move : closest) {
-        if (move.from.x != move.to.x && move.from.y != move.to.y) {
-            diagonal.push_back(move);
-        }
-    }
-
-    const std::vector<core::Move>& candidates = diagonal.empty() ? closest : diagonal;
     std::mt19937 gen = make_engine(state);
     std::uniform_int_distribution<std::size_t> dist(0, candidates.size() - 1);
     return candidates[dist(gen)];

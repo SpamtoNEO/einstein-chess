@@ -15,7 +15,6 @@
 #include <functional>
 #include <limits>
 #include <queue>
-#include <random>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -258,21 +257,12 @@ core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
         return moves[0];
     }
 
-    double best = -std::numeric_limits<double>::infinity();
-    std::vector<core::Move> best_moves;
+    std::vector<ScoredMove> scores;
+    scores.reserve(root.edges.size());
     for (const MoveEdge& edge : root.edges) {
-        const double value = move_value(edge, nodes, values, ntuple);
-        if (best_moves.empty() || value > best + kMoveTieEpsilon) {
-            best = value;
-            best_moves.clear();
-            best_moves.push_back(edge.move);
-        } else if (value > best - kMoveTieEpsilon) {
-            best_moves.push_back(edge.move);
-        }
+        scores.push_back({edge.move, move_value(edge, nodes, values, ntuple)});
     }
-
-    // 与 Expectiminimax 共用同一套同分处理，避免两处偏好漂移。
-    return pick_tied_move(state, best_moves, state.current_side);
+    return pick_best_move(state, scores);
 }
 
 }  // namespace ai::detail

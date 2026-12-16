@@ -13,6 +13,7 @@
 #include <limits>
 #include <memory_resource>
 #include <random>
+#include <tuple>
 #include <vector>
 
 #include "ai_internal.h"
@@ -29,7 +30,6 @@ namespace {
 
 // 一手包括选步和为下一方掷骰。通常先分出胜负，达到上限才补做估值。
 constexpr int kMaxPlies = 64;
-constexpr double kTieTolerance = 1.0e-12;
 using DiceFaces = std::bitset<core::kDiceFaceCount>;
 
 // 树里只记录规则层生成的合法坐标。走棋时还原成 core::Move。
@@ -168,35 +168,29 @@ DecisionNode& Search::roll_dice(MoveBranch& branch, core::GameState& state) {
 }
 
 MoveBranch& select_move(DecisionNode& node, bool our_turn, double exploration, std::mt19937& rng) {
-    std::array<MoveBranch*, core::rules::kMaxLegalMoves> ties{};
-    std::size_t count = 0;
     // 先试完所有走法，静态分为零的走法也有机会。此后探索奖励只与访问次数有关。
-    if (static_cast<std::size_t>(node.visits) < node.moves.size()) {
-        double top = 0.0;
-        for (const auto& move : node.moves) {
-            if (move.visits == 0) {
-                top = std::max(top, move.order_score);
-            }
-        }
-        for (auto& move : node.moves) {
-            if (move.visits == 0 && move.order_score >= top - kTieTolerance) {
-                ties[count++] = &move;
-            }
-        }
-    } else {
-        const double log_parent = std::log(static_cast<double>(node.visits));
-        double best = -std::numeric_limits<double>::infinity();
-        for (auto& move : node.moves) {
+    const bool try_new = static_cast<std::size_t>(node.visits) < node.moves.size();
+    const double log_parent = try_new ? 0.0 : std::log(static_cast<double>(node.visits));
+    std::array<double, core::rules::kMaxLegalMoves> scores{};
+    double best = -std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < node.moves.size(); ++i) {
+        const auto& move = node.moves[i];
+        if (try_new) {
+            scores[i] =
+                move.visits == 0 ? move.order_score : -std::numeric_limits<double>::infinity();
+        } else {
             const double mean = move.value / move.visits;
             const double bonus = exploration * std::sqrt(log_parent / move.visits);
-            const double score = (our_turn ? mean : -mean) + bonus;
-            if (score > best + kTieTolerance) {
-                best = score;
-                count = 1;
-                ties[0] = &move;
-            } else if (score > best - kTieTolerance) {
-                ties[count++] = &move;
-            }
+            scores[i] = (our_turn ? mean : -mean) + bonus;
+        }
+        best = std::max(best, scores[i]);
+    }
+
+    std::array<MoveBranch*, core::rules::kMaxLegalMoves> ties{};
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < node.moves.size(); ++i) {
+        if (tied_score(scores[i], best)) {
+            ties[count++] = &node.moves[i];
         }
     }
     std::uniform_int_distribution<std::size_t> pick(0, count - 1);
@@ -235,22 +229,18 @@ double Search::simulate(DecisionNode& node, const core::GameState& state, int re
 
 // 最终选步不再加探索奖励。同访问次数比较平均收益，再相同则保留生成顺序。
 core::Move most_visited_move(const DecisionNode& root) {
-    core::Move best{};
-    int best_visits = 0;
-    double best_value = 0.0;
-    for (const auto& candidate : root.moves) {
-        if (candidate.visits == 0) {
-            continue;
-        }
-        const double mean = candidate.value / candidate.visits;
-        if (candidate.visits > best_visits ||
-            (candidate.visits == best_visits && mean > best_value + kTieTolerance)) {
-            best = candidate.move.unpack();
-            best_visits = candidate.visits;
-            best_value = mean;
+    // 至少已模拟一次。访问次数相同时，累计收益最高的走法平均收益也最高。
+    const auto best = std::max_element(
+        root.moves.begin(), root.moves.end(), [](const MoveBranch& a, const MoveBranch& b) {
+            return std::tie(a.visits, a.value) < std::tie(b.visits, b.value);
+        });
+    const double best_mean = best->value / best->visits;
+    for (auto it = root.moves.begin(); it != best; ++it) {
+        if (it->visits == best->visits && tied_score(it->value / it->visits, best_mean)) {
+            return it->move.unpack();
         }
     }
-    return best;
+    return best->move.unpack();
 }
 
 }  // namespace

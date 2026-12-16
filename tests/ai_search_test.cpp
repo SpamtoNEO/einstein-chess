@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "ai/ai.h"
+#include "ai/ai_internal.h"
 #include "ai/expectiminimax.h"
 #include "ai/fnv1a.h"
 #include "ai/ntuple.h"
@@ -177,6 +178,25 @@ int main() {
         const core::Move move = choose(state, 2);
         const core::Move expected{{2, 2}, {3, 3}};
         expect(move == expected, "可以吃己方棋子来改善竞速");
+    }
+
+    // 两段相邻分差都在容差内，最低分与最高分的差距却已超出容差。
+    {
+        constexpr double gap = ai::detail::kMoveTieEpsilon;
+        const double outside = std::nextafter(gap, 1.0);
+        expect(ai::detail::tied_score(0.0, gap) && ai::detail::tied_score(-gap, 0.0),
+               "分差恰好等于容差时并列");
+        expect(!ai::detail::tied_score(0.0, outside), "刚超过容差时不再并列");
+
+        auto state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {2, 1}, core::Side::Red, 1);
+        put_piece(state, {4, 3}, core::Side::Blue, 1);
+        const ai::detail::ScoredMove low{{{2, 1}, {3, 2}}, 0.0};
+        const ai::detail::ScoredMove middle{{{2, 1}, {2, 2}}, 0.75 * gap};
+        const ai::detail::ScoredMove high{{{2, 1}, {3, 1}}, 1.5 * gap};
+        expect(ai::detail::pick_best_move(state, {low, middle, high}) == middle.move &&
+                   ai::detail::pick_best_move(state, {middle, high, low}) == middle.move,
+               "最高分和中间分并列，低分斜走不能入选，调整枚举顺序不改变优先级");
     }
 
     // 5b. 同分时优先推进：蓝 (3,3) d3、红 (4,0) d4，dice1；depth4 三个根着法

@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <random>
@@ -17,8 +18,13 @@
 
 namespace ai::detail {
 
-/// @brief 搜索中判定两个分值是否同分的容差。
-inline constexpr double kMoveTieEpsilon = 1.0e-9;
+/// @brief 与最高分相差不超过此值就算并列。只影响选步，不修改搜索回传的分数。
+inline constexpr double kMoveTieEpsilon = 1.0e-12;
+
+/// @brief 先求最高分，再逐一比较，避免依次比较相邻分数时扩大并列范围。
+[[nodiscard]] inline bool tied_score(double score, double best) noexcept {
+    return score == best || std::abs(score - best) <= kMoveTieEpsilon;
+}
 
 /// @brief 搜索用的棋格编码。空格为 0，红方保留原编号，蓝方加上每方棋子数。
 [[nodiscard]] inline std::uint8_t cell_code(const core::Piece& piece) noexcept {
@@ -41,12 +47,13 @@ inline constexpr double kMoveTieEpsilon = 1.0e-9;
 [[nodiscard]] std::optional<core::Move> direct_move(const core::GameState& state,
                                                     const core::rules::LegalMoveList& moves);
 
-/// @brief 在完全同分的着法中按“更接近目标 → 斜向 → 固定种子随机”选一个。
-/// @param state 当前对局状态，用于构造随机引擎
-/// @param moves 已判定为最优的着法，必须非空
-/// @param root 进行选择的一方
-/// @return 从 moves 中选出的着法
-[[nodiscard]] core::Move pick_tied_move(const core::GameState& state,
-                                        const std::vector<core::Move>& moves, core::Side root);
+struct ScoredMove {
+    core::Move move;
+    double score;
+};
+
+/// @brief 期望搜索和图搜索从已算完的根着法中选最高分，并列时依次看距离、斜向和固定种子抽签。
+[[nodiscard]] core::Move pick_best_move(const core::GameState& state,
+                                        const std::vector<ScoredMove>& moves);
 
 }  // namespace ai::detail
