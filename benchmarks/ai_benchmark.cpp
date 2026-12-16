@@ -144,8 +144,8 @@ struct Options {
 void print_usage(std::ostream& out) {
     out << "用法: einstein_benchmark [选项]\n"
         << "\n"
-        << "  --depth <1-" << kMaxDepth << ">     每个局面使用的搜索深度（默认 " << kSearchDepth
-        << "）\n"
+        << "  --depth <0-" << kMaxDepth << ">     最大搜索深度（默认 " << kSearchDepth
+        << "，有预算时 0 表示不限深度）\n"
         << "  --min-depth <1-" << kMaxDepth
         << ">  迭代加深的起始深度（默认 1；仅当预算 >0 时生效）\n"
         << "  --node-budget <整数>  一次决策的节点预算，0 表示不限（默认 0）\n"
@@ -203,8 +203,8 @@ constexpr std::array<parse::OptionSpec, 7> kOptionSpecs{{
         }
         if (name == "--depth") {
             int depth = 0;
-            if (!parse_int(value, depth) || depth < 1 || depth > kMaxDepth) {
-                error = "--depth 必须在 1 到 " + std::to_string(kMaxDepth) + " 之间";
+            if (!parse_int(value, depth) || depth < 0 || depth > kMaxDepth) {
+                error = "--depth 必须在 0 到 " + std::to_string(kMaxDepth) + " 之间";
                 return std::nullopt;
             }
             options.depth = depth;
@@ -247,6 +247,10 @@ constexpr std::array<parse::OptionSpec, 7> kOptionSpecs{{
             continue;
         }
         error = "未知参数: " + std::string(name) + "（可用: " + args.usage() + "）";
+        return std::nullopt;
+    }
+    if (options.depth == 0 && options.node_budget == 0 && options.time_budget_ms == 0) {
+        error = "--depth 0 必须设置节点或时间预算";
         return std::nullopt;
     }
     return options;

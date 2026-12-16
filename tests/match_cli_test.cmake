@@ -46,9 +46,15 @@ expect_contains(help "${MATCH_STDOUT}" "--layouts-a")
 expect_contains(help "${MATCH_STDOUT}" "--report")
 
 # 2) 参数越界必须退出码 2，并在 stderr 里点出参数名与允许范围。
-run_match_tool(bad-param 2 --param-a depth=0 --param-b depth=2 --games 2)
+run_match_tool(bad-param 2 --param-a depth=-1 --param-b depth=2 --games 2)
 expect_contains(bad-param "${MATCH_STDERR}" "depth")
 expect_contains(bad-param "${MATCH_STDERR}" "超出范围")
+
+run_match_tool(no-budget 2 --param-a depth=0 --games 2)
+expect_contains(no-budget "${MATCH_STDERR}" "预算")
+run_match_tool(no-depth-limit 0 --param-a depth=0 --param-a min_depth=4 --param-a node_budget=5000
+    --param-b depth=2 --games 2)
+expect_contains(no-depth-limit "${MATCH_STDOUT}" "id=4..*,nodes=5000")
 
 run_match_tool(depth-order 2 --param-a depth=1 --param-a min_depth=2)
 expect_contains(depth-order "${MATCH_STDERR}" "min_depth")

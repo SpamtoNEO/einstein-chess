@@ -201,7 +201,7 @@ void apply_endgame(ai::PlayerConfig& config, double value) {
 /// @brief 可覆盖参数表；键名全局唯一，改这里即改命令行契约。
 inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     {"endgame", std::nullopt, true, 0.0, 1.0, &apply_endgame},
-    {"depth", ai::SearchKind::Expectiminimax, true, 1.0, 16.0, &apply_depth},
+    {"depth", ai::SearchKind::Expectiminimax, true, 0.0, 16.0, &apply_depth},
     {"min_depth", ai::SearchKind::Expectiminimax, true, 1.0, 16.0, &apply_min_depth},
     {"node_budget", ai::SearchKind::Expectiminimax, true, 0.0,
      static_cast<double>(ai::kMaxNodeBudget), &apply_node_budget},
@@ -468,6 +468,7 @@ void print_usage(std::ostream& out) {
         << "  --help                          显示本说明\n"
         << "\n"
         << "默认 A=" << describe_player(defaults.a) << ", B=" << describe_player(defaults.b) << "\n"
+        << "期望搜索设有节点或时间预算时，depth=0 表示不限深度。\n"
         << "每局记录双方 layout id 与每手耗时；单步耗时只在 decide_move 前后计时。\n"
         << "同一配对组的两局共用骰序与 (A, B) 布阵，并交换红蓝；A 方在偶数局执红。\n";
 }
@@ -642,8 +643,10 @@ void print_usage(std::ostream& out) {
     }
     for (const auto* player : {&options.a, &options.b}) {
         const std::string side = player == &options.a ? "A" : "B";
-        if (player->expectiminimax.min_depth > player->expectiminimax.max_depth) {
-            error = side + " 方 min_depth 不能超过 depth";
+        const auto& search = player->expectiminimax;
+        if (!search.valid_depth()) {
+            error = side + (search.max_depth == 0 ? " 方 depth=0 时必须设置节点或时间预算"
+                                                  : " 方 min_depth 不能超过 depth");
             return std::nullopt;
         }
         if (player->mcts.exploration <= 0.0) {
@@ -670,9 +673,13 @@ void print_usage(std::ostream& out) {
         case ai::SearchKind::Random:
             break;
         case ai::SearchKind::Expectiminimax:
-            if (config.expectiminimax.node_budget > 0 || config.expectiminimax.time_budget_ms > 0) {
-                out << "(id=" << config.expectiminimax.min_depth << ".."
-                    << config.expectiminimax.max_depth;
+            if (config.expectiminimax.has_budget()) {
+                out << "(id=" << config.expectiminimax.min_depth << "..";
+                if (config.expectiminimax.max_depth == 0) {
+                    out << '*';
+                } else {
+                    out << config.expectiminimax.max_depth;
+                }
                 if (config.expectiminimax.node_budget > 0) {
                     out << ",nodes=" << config.expectiminimax.node_budget;
                 }
