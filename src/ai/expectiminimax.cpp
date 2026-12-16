@@ -158,26 +158,16 @@ double chance_node_impl(const core::GameState& state, int depth, core::Side root
     const auto alive = [&](int id) { return state.board.has_piece(mover, id); };
     constexpr double kInfinity = std::numeric_limits<double>::infinity();
 
-    std::array<bool, core::Board::kPiecesPerSide + 1> needed{};
     std::array<double, core::Board::kPiecesPerSide + 1> piece_value{};
-    for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
-        for (int id : core::rules::selectable_ids_for(dice, alive)) {
-            if (id > 0) {
-                needed[static_cast<std::size_t>(id)] = true;
-            }
-        }
-    }
-
-    core::rules::RulesView view = state.rules_view();
     core::GameState with_dice = state;
+    with_dice.phase = core::Phase::Thinking;
     for (int id = 1; id <= core::Board::kPiecesPerSide; ++id) {
-        if (!needed[static_cast<std::size_t>(id)]) {
+        if (!alive(id)) {
             continue;
         }
-        // 骰点设成该子编号时，可选集合恰好只含这枚棋子。
-        view.dice = id;
+        // 每枚存活棋子都有对应的骰面，掷中该编号时只能走它。
         with_dice.current_dice = id;
-        const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(view);
+        const auto moves = core::rules::collect_legal_moves(with_dice.rules_view());
         double best = maximizing ? -kInfinity : kInfinity;
         for (const core::Move& move : moves) {
             const core::GameState child =
@@ -196,8 +186,6 @@ double chance_node_impl(const core::GameState& state, int depth, core::Side root
         piece_value[static_cast<std::size_t>(id)] = best;
     }
 
-    // 某个骰面下一枚棋子都动不了时，逐骰面展开会退化为静态评估，这里保持同样口径。
-    const double fallback = leaf_value(state, root, ntuple);
     double sum = 0.0;
     for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
         double face = maximizing ? -kInfinity : kInfinity;
@@ -208,10 +196,8 @@ double chance_node_impl(const core::GameState& state, int depth, core::Side root
             const double value = piece_value[static_cast<std::size_t>(id)];
             face = maximizing ? std::max(face, value) : std::min(face, value);
         }
-        sum += (face == kInfinity || face == -kInfinity) ? fallback : face;
-        if (ctx.aborted) {
-            return 0.0;
-        }
+        // 和走子节点一样，只有在该骰面无棋可走时才做静态评估。
+        sum += (face == kInfinity || face == -kInfinity) ? leaf_value(state, root, ntuple) : face;
     }
     const double value = sum / static_cast<double>(core::kDiceFaceCount);
     if (tt != nullptr) {

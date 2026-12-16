@@ -24,6 +24,7 @@
 #include "ai/ntuple.h"
 #include "ai/transposition.h"
 #include "core/board.h"
+#include "core/dice.h"
 #include "core/game.h"
 #include "core/game_state.h"
 #include "core/rules.h"
@@ -617,6 +618,28 @@ int main() {
                "置换表深度 256 独立");
         expect(table.lookup(state, 270, value) && std::fabs(value - 0.270) < 1e-12,
                "置换表深度 270 独立");
+    }
+
+    // 掷出 2 或 3 都能选红 1 和红 4。按棋子去重后，这两个骰面仍要各算一次。
+    {
+        auto state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {3, 3}, core::Side::Red, 1);
+        put_piece(state, {0, 2}, core::Side::Red, 4);
+        put_piece(state, {1, 1}, core::Side::Blue, 1);
+        state.phase = core::Phase::ThrowingDice;
+        state.current_dice.reset();
+        for (const auto root : {core::Side::Red, core::Side::Blue}) {
+            double sum = 0.0;
+            auto rolled = state;
+            rolled.phase = core::Phase::Thinking;
+            for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
+                rolled.current_dice = dice;
+                sum += ai::detail::search_move_node(rolled, 2, root);
+            }
+            const double value = ai::detail::search_chance_node(state, 2, root);
+            expect(std::abs(value - sum / core::kDiceFaceCount) < 1e-12,
+                   "按棋子去重与逐骰搜索的平均分一致");
+        }
     }
 
     // 14c. 真实搜索命中：第二次调用必须命中，且与无表结果一致。
