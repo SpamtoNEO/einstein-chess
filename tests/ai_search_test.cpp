@@ -22,6 +22,7 @@
 #include "ai/expectiminimax.h"
 #include "ai/fnv1a.h"
 #include "ai/ntuple.h"
+#include "ai/race_eval.h"
 #include "ai/transposition.h"
 #include "core/board.h"
 #include "core/dice.h"
@@ -174,6 +175,28 @@ int main() {
         sparse.board.setup_custom(core::Side::Blue, {6, 3, 1, 5, 2, 4});
         const double sparse_rate = ai::estimate_win_rate(sparse);
         expect(sparse_rate >= 0.0 && sparse_rate <= 1.0, "竞速：蓝方先手胜率在 0 到 1 之间");
+    }
+
+    // 同一起点可以平移、吃己方或吃对方。再让蓝方应一步，检查分支之间互不影响。
+    {
+        auto state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {2, 2}, core::Side::Red, 1);
+        put_piece(state, {2, 3}, core::Side::Red, 6);
+        put_piece(state, {3, 3}, core::Side::Blue, 1);
+        put_piece(state, {3, 4}, core::Side::Blue, 6);
+        const ai::detail::RaceCodes codes(state.board);
+        for (const auto& move : core::rules::collect_legal_moves(state.rules_view())) {
+            const auto next = codes.after(state.board, move);
+            auto child = core::apply_move_and_settle(state, move.from, move.to);
+            expect(next == ai::detail::RaceCodes(child.board), "红方落子后竞速下标与重算一致");
+            child.phase = core::Phase::Thinking;
+            child.current_dice = 6;
+            for (const auto& reply : core::rules::collect_legal_moves(child.rules_view())) {
+                const auto result = next.after(child.board, reply);
+                const auto end = core::apply_move_and_settle(child, reply.from, reply.to);
+                expect(result == ai::detail::RaceCodes(end.board), "蓝方应手后竞速下标与重算一致");
+            }
+        }
     }
 
     // 5. 送子：吃掉己方更靠前的 2 号，让 1 号直接进入 d1；竞速模型不扣"材料分"。

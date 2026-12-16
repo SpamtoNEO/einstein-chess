@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "core/board.h"
 #include "core/game_state.h"
 #include "core/types.h"
 
@@ -13,6 +14,26 @@ namespace ai::detail {
 /// @param side 棋子所属方
 /// @return 红方到右下角、蓝方到左上角的最少步数
 [[nodiscard]] int distance_to_goal(core::Pos pos, core::Side side);
+
+/// @brief 双方的竞速表下标。搜索从根局面计算一次，之后只更新走子涉及的编号。
+class RaceCodes {
+public:
+    explicit RaceCodes(const core::Board& board);
+
+    /// @brief 在落子前的棋盘上，根据合法着法推算新下标。
+    [[nodiscard]] RaceCodes after(const core::Board& board, const core::Move& move) const;
+
+    /// @brief 用当前下标评估胜率，state 必须与下标对应。
+    [[nodiscard]] double win_rate(const core::GameState& state, core::Side root) const;
+
+    [[nodiscard]] bool operator==(const RaceCodes& other) const noexcept {
+        return red_ == other.red_ && blue_ == other.blue_;
+    }
+
+private:
+    int red_ = 0;
+    int blue_ = 0;
+};
 
 /// @brief 双方都按竞速表独立推进时的胜率。
 /// @param state 当前对局状态
