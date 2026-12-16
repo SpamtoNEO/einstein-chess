@@ -199,12 +199,13 @@ SearchValue chance_node_impl(const core::GameState& state, int depth, core::Side
     // 竞速表只看各编号到目标角的距离。走到空格且距离不变时，不同棋子也能共用评分。
     std::optional<SearchValue> unchanged;
     for (int id = 1; id <= core::Board::kPiecesPerSide; ++id) {
-        if (!state.board.has_piece(mover, id)) {
+        const auto from = state.board.find_piece(mover, id);
+        if (!from) {
             continue;
         }
         // 每枚存活棋子都有对应的骰面，掷中该编号时只能走它。
         with_dice.current_dice = id;
-        const auto moves = core::rules::collect_legal_moves(with_dice.rules_view());
+        const auto moves = core::rules::collect_moves_from(mover, *from);
         // 走近一步只会改变当前棋子的距离，因此每枚棋子单独保存这份评分。
         std::optional<SearchValue> closer;
         const auto score_move = [&](const core::Move& move) {

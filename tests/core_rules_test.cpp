@@ -101,6 +101,23 @@ int main() {
         }
     }
 
+    // 骰点命中一枚在场棋子时，已知起点的枚举应给出相同的走法和顺序。
+    for (const auto side : {core::Side::Red, core::Side::Blue}) {
+        for (std::size_t x = 0; x < core::Board::kSize; ++x) {
+            for (std::size_t y = 0; y < core::Board::kSize; ++y) {
+                auto state = test_support::make_thinking_state(side, 1);
+                test_support::put_piece(state, {x, y}, side, 1);
+                const auto direct = core::rules::collect_moves_from(side, {x, y});
+                const auto expected = test_reference::legal_moves_ordered(state);
+                expect(std::equal(direct.begin(), direct.end(), expected.begin(), expected.end()),
+                       "已知起点时方向、边界与枚举顺序一致");
+            }
+        }
+    }
+    expect(core::rules::collect_moves_from(core::Side::None, {2, 2}).empty(), "无阵营时没有走法");
+    expect(core::rules::collect_moves_from(core::Side::Blue, {core::Board::kSize, 1}).empty(),
+           "起点在棋盘外时没有走法");
+
     // 2. 未掷骰 / 行棋方为 None 时没有合法着法。
     {
         core::GameState no_dice = test_support::make_thinking_state(core::Side::Red, 1);

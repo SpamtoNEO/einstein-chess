@@ -105,16 +105,33 @@ std::string check_move(const RulesView& view, Pos from, Pos to) {
     return "";
 }
 
-void LegalMoveList::push(const Move& move) noexcept {
-    assert(count_ < static_cast<std::size_t>(kMaxLegalMoves));
-    moves_[count_] = move;
-    ++count_;
+void LegalMoveList::append_from(Side side, Pos from) noexcept {
+    const auto* steps = steps_for(side);
+    if (steps == nullptr || from.x >= Board::kSize || from.y >= Board::kSize) {
+        return;
+    }
+    for (const auto& step : *steps) {
+        const int nx = static_cast<int>(from.x) + step.first;
+        const int ny = static_cast<int>(from.y) + step.second;
+        // 先把负坐标挡掉，避免负 int 转 size_t 后再依赖上界判断。
+        if (nx < 0 || ny < 0 || nx >= static_cast<int>(Board::kSize) ||
+            ny >= static_cast<int>(Board::kSize)) {
+            continue;
+        }
+        assert(count_ < moves_.size());
+        moves_[count_++] = {from, {static_cast<std::size_t>(nx), static_cast<std::size_t>(ny)}};
+    }
+}
+
+LegalMoveList collect_moves_from(Side side, Pos from) {
+    LegalMoveList moves;
+    moves.append_from(side, from);
+    return moves;
 }
 
 LegalMoveList collect_legal_moves(const RulesView& view) {
     LegalMoveList moves;
-    const auto* steps = steps_for(view.side);
-    if (steps == nullptr) {
+    if (!is_playable_side(view.side)) {
         return moves;
     }
 
@@ -122,20 +139,8 @@ LegalMoveList collect_legal_moves(const RulesView& view) {
         if (id == -1) {
             continue;
         }
-        const auto from = view.board.find_piece(view.side, id);
-        if (!from) {
-            continue;
-        }
-        for (const auto& step : *steps) {
-            const int nx = static_cast<int>(from->x) + step.first;
-            const int ny = static_cast<int>(from->y) + step.second;
-            // 先把负坐标挡掉，避免负 int 转 size_t 后再依赖 is_in_bounds 的上界判断。
-            if (nx < 0 || ny < 0 || nx >= static_cast<int>(core::Board::kSize) ||
-                ny >= static_cast<int>(core::Board::kSize)) {
-                continue;
-            }
-            const Pos to{static_cast<std::size_t>(nx), static_cast<std::size_t>(ny)};
-            moves.push({*from, to});
+        if (const auto from = view.board.find_piece(view.side, id)) {
+            moves.append_from(view.side, *from);
         }
     }
     return moves;

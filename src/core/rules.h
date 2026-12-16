@@ -110,9 +110,10 @@ public:
 
 private:
     friend LegalMoveList collect_legal_moves(const RulesView& view);
+    friend LegalMoveList collect_moves_from(Side side, Pos from);
 
-    /// @brief 追加一个已确认合法的着法；调用方保证 count_ < kMaxLegalMoves。
-    void push(const Move& move) noexcept;
+    /// @brief 按方向表顺序追加一枚棋子的所有走法。
+    void append_from(Side side, Pos from) noexcept;
 
     std::array<Move, kMaxLegalMoves> moves_{};
     std::size_t count_{};
@@ -123,6 +124,10 @@ private:
 /// @return 固定容量列表；未掷骰、行棋方无效或当前方没有棋子时为空
 /// @note 不校验阶段；顺序契约见 LegalMoveList。
 [[nodiscard]] LegalMoveList collect_legal_moves(const RulesView& view);
+
+/// @brief 枚举指定阵营从某格出发的走法，仅检查方向和边界。
+/// @note 调用方已确认该格有可选棋子。按骰点选子请用 collect_legal_moves。
+[[nodiscard]] LegalMoveList collect_moves_from(Side side, Pos from);
 
 /// @brief 执行一步已经校验过的走子：落点被覆盖（即吃子），起点清空。
 /// @param board 要被修改的棋盘
