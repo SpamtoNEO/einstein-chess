@@ -44,7 +44,8 @@ cmake --build build --parallel 8
 ./build/bin/einstein_gui    # 或 ./build/bin/einstein_cli
 ```
 
-按机器负载调整并行度。构建完成后用 `ctest --test-dir build --output-on-failure` 跑测试。
+构建时会自动生成四子残局表。复制桌面程序时请带上可执行文件旁的 `data/` 目录。
+构建完成后用 `ctest --test-dir build --output-on-failure` 跑测试。
 只需要单个程序或没有 Qt6 时，见[构建说明](docs/BUILD.md)。
 
 ## 📚 阅读指南
@@ -76,7 +77,7 @@ cmake --build build --parallel 8
 │       └── botzone/      # Botzone 协议适配
 ├── tests/                # CTest 用例、固定输入与共享测试头
 ├── benchmarks/           # 单步耗时测量与 AI 换边配对比赛
-├── tools/                # n-tuple 权重训练器与仓库自检
+├── tools/                # 四子表生成器、n-tuple 权重训练器与仓库自检
 ├── third_party/          # SQLite amalgamation 与 nlohmann/json 单头文件
 ├── CMakeLists.txt        # C++17、统一 -Werror、产物输出到 build/bin
 ├── LICENSE

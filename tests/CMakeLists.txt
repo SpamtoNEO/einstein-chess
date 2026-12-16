@@ -67,6 +67,10 @@ add_executable(test_ai_search ai_search_test.cpp)
 target_link_libraries(test_ai_search PRIVATE einstein_ai einstein_warnings)
 einstein_add_test(ai_search test_ai_search TIMEOUT 120 LABEL ai)
 
+add_executable(test_endgame endgame_test.cpp)
+target_link_libraries(test_endgame PRIVATE einstein_ai einstein_warnings)
+einstein_add_test(endgame test_endgame LABEL ai)
+
 add_executable(test_fnv1a fnv1a_test.cpp)
 target_include_directories(test_fnv1a PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(test_fnv1a PRIVATE einstein_warnings)
@@ -86,6 +90,11 @@ add_executable(test_ai_match ai_match_test.cpp)
 target_include_directories(test_ai_match PRIVATE ${PROJECT_SOURCE_DIR}/benchmarks)
 target_link_libraries(test_ai_match PRIVATE einstein_ai einstein_core einstein_warnings)
 einstein_add_test(ai_match test_ai_match TIMEOUT 30 LABEL ai)
+
+# 单独构建这些用例时也要准备桌面档使用的四子表。
+foreach(target IN ITEMS test_endgame test_ai_search test_ai_level test_ai_match)
+    add_dependencies(${target} einstein_endgame_table)
+endforeach()
 
 # 训练器测试只跑极小样本，检查参数是否生效和输出文件是否安全。
 foreach(name IN ITEMS ntuple_train_depth ntuple_train_validation)
@@ -137,6 +146,7 @@ if(EINSTEIN_BUILD_GUI)
                       RESOURCE_LOCK qt_gui)
 
     add_executable(test_gui_game_widget gui_game_widget_test.cpp)
+    add_dependencies(test_gui_game_widget einstein_endgame_table)
     target_link_libraries(test_gui_game_widget PRIVATE einstein_gui_lib einstein_warnings)
     einstein_add_test(gui_game_widget test_gui_game_widget
                       TIMEOUT 60 LABEL gui

@@ -314,6 +314,7 @@ int main(int argc, char** argv) {
         core::require_valid_state(endgame);
 
         ai::PlayerConfig config;
+        config.use_endgame_table = false;  // 基准测量期望搜索本身，包括残局用例。
         config.search = ai::SearchKind::Expectiminimax;
         config.expectiminimax.max_depth = parsed->depth;
         config.expectiminimax.min_depth = parsed->min_depth;

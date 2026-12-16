@@ -48,8 +48,8 @@ cmake --build build-bench --target einstein_benchmark --parallel 8
 ### 每手延迟
 
 对四种合法局面各测 `--repeats` 次（默认 20），先跑一次 warmup，再用 `std::chrono::steady_clock` 记录每次
-`ai::decide_move(state, config)` 的墙钟耗时；基准显式设置深度，不受 `ExpectiminimaxConfig`
-当前默认值影响：
+`ai::decide_move(state, config)` 的墙钟耗时。基准显式设置深度并关闭四子表，方便和旧数据比较。
+其中的残局用例仍测量搜索本身。
 
 - **opening**：6v6 初始布阵，骰点 5，恰好选中 5 号，只有一枚可选子；
 - **fallback**：双方去掉 5 号后掷出 5，4/6 两枚都可选，分支因子最大；

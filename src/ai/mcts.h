@@ -9,6 +9,7 @@
 #include "ai.h"
 #include "core/game_state.h"
 #include "core/types.h"
+#include "endgame.h"
 
 namespace ai::detail {
 
@@ -18,9 +19,11 @@ class NtupleWeights;
 /// @param state 当前对局状态
 /// @param config 模拟次数、截断时的补搜深度与探索系数
 /// @param ntuple 用于走法排序和截断估值的可选权重，留空时用竞速表
+/// @param probe 当前盘面的剩余棋子计数，留空时不查四子表
 /// @return 一步合法走法
 /// @throws std::invalid_argument 枚举不到任何合法着法
 [[nodiscard]] core::Move choose_mcts(const core::GameState& state, const MctsConfig& config,
-                                     const NtupleWeights* ntuple = nullptr);
+                                     const NtupleWeights* ntuple = nullptr,
+                                     endgame::Probe probe = {});
 
 }  // namespace ai::detail

@@ -8,6 +8,7 @@
 #include "config.h"
 #include "core/game_state.h"
 #include "core/types.h"
+#include "endgame.h"
 
 namespace ai::detail {
 
@@ -36,10 +37,11 @@ struct SearchOutcome {
 /// @param ntuple 可选的 n-tuple 叶节点评估；为空时用竞速表
 /// @param tt 机会节点置换表；Expectiminimax 生产路径总是传入，MCTS 叶节点修正传空表示
 ///           本次叶搜索不另建表（不是用户可选项）
+/// @param probe 启用四子表时传入当前局面的棋子计数
 /// @return root 视角的局面值
 [[nodiscard]] double search_move_node(const core::GameState& state, int depth, core::Side root,
                                       const NtupleWeights* ntuple = nullptr,
-                                      TranspositionTable* tt = nullptr);
+                                      TranspositionTable* tt = nullptr, endgame::Probe probe = {});
 
 /// @brief 掷骰节点的期望值，对 1..kDiceFaceCount 点等概率求平均。
 /// @param state 当前对局状态
@@ -48,20 +50,24 @@ struct SearchOutcome {
 /// @param ntuple 可选的 n-tuple 叶节点评估；为空时用竞速表
 /// @param tt 机会节点置换表；Expectiminimax 生产路径总是传入，MCTS 叶节点修正传空表示
 ///           本次叶搜索不另建表（不是用户可选项）
+/// @param probe 启用四子表时传入当前局面的棋子计数
 /// @return root 视角的局面值
 [[nodiscard]] double search_chance_node(const core::GameState& state, int depth, core::Side root,
                                         const NtupleWeights* ntuple = nullptr,
-                                        TranspositionTable* tt = nullptr);
+                                        TranspositionTable* tt = nullptr,
+                                        endgame::Probe probe = {});
 
 /// @brief 按深度与预算为当前回合方选择一步走法。
 /// @param state 当前对局状态
 /// @param options 深度与预算；两个预算都 <=0 时为固定深度搜索
 /// @param ntuple 可选的 n-tuple 叶节点评估；为空时用竞速表
+/// @param probe 当前盘面的剩余棋子计数，留空时不查四子表
 /// @return 选定的着法与本次搜索统计
 /// @throws std::invalid_argument 枚举不到任何合法着法
 [[nodiscard]] SearchOutcome choose_expectiminimax(const core::GameState& state,
                                                   const ExpectiminimaxConfig& options,
-                                                  const NtupleWeights* ntuple = nullptr);
+                                                  const NtupleWeights* ntuple = nullptr,
+                                                  endgame::Probe probe = {});
 
 /// @brief 固定深度版的便捷入口，等价于只设 `max_depth` 的 `ExpectiminimaxConfig`。
 /// @param state 当前对局状态

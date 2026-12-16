@@ -27,6 +27,7 @@
 #include "core/rules.h"
 #include "core/types.h"
 #include "core/validation.h"
+#include "endgame.h"
 #include "expectiminimax.h"
 #include "fnv1a.h"
 #include "graph.h"
@@ -311,6 +312,20 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config)
         throw std::invalid_argument("不支持的 AI 搜索/评估组合");
     }
 
+    const detail::NtupleWeights* weights = nullptr;
+    if (config.eval == EvalKind::Ntuple) {
+        const auto path = config.weights_path.empty() ? detail::default_ntuple_weights_path()
+                                                      : std::string(config.weights_path);
+        weights = &detail::cached_ntuple_weights(path);
+    }
+    detail::endgame::Probe probe;
+    if (config.endgame_enabled()) {
+        probe = detail::endgame::Probe(state.board);
+        if (probe.covered()) {
+            return detail::endgame::choose_move(state);
+        }
+    }
+
     switch (config.search) {
         case SearchKind::Random:
             return detail::choose_random_move(state);
@@ -319,35 +334,11 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config)
         case SearchKind::Defense:
             return detail::choose_defense_move(state);
         case SearchKind::Expectiminimax:
-            if (config.eval == EvalKind::Race) {
-                return detail::choose_expectiminimax(state, config.expectiminimax, nullptr).move;
-            } else {
-                const std::string path = config.weights_path.empty()
-                                             ? detail::default_ntuple_weights_path()
-                                             : std::string(config.weights_path);
-                const detail::NtupleWeights& weights = detail::cached_ntuple_weights(path);
-                return detail::choose_expectiminimax(state, config.expectiminimax, &weights).move;
-            }
+            return detail::choose_expectiminimax(state, config.expectiminimax, weights, probe).move;
         case SearchKind::Mcts:
-            if (config.eval == EvalKind::Race) {
-                return detail::choose_mcts(state, config.mcts);
-            } else {
-                const std::string path = config.weights_path.empty()
-                                             ? detail::default_ntuple_weights_path()
-                                             : std::string(config.weights_path);
-                const detail::NtupleWeights& weights = detail::cached_ntuple_weights(path);
-                return detail::choose_mcts(state, config.mcts, &weights);
-            }
+            return detail::choose_mcts(state, config.mcts, weights, probe);
         case SearchKind::Graph:
-            if (config.eval == EvalKind::Race) {
-                return detail::choose_graph(state, config.graph);
-            } else {
-                const std::string path = config.weights_path.empty()
-                                             ? detail::default_ntuple_weights_path()
-                                             : std::string(config.weights_path);
-                const detail::NtupleWeights& weights = detail::cached_ntuple_weights(path);
-                return detail::choose_graph(state, config.graph, &weights);
-            }
+            return detail::choose_graph(state, config.graph, weights, probe);
         default:
             throw std::invalid_argument("未知的 AI 搜索算法");
     }

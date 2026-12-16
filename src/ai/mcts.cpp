@@ -97,7 +97,8 @@ struct Search {
 
     DecisionNode& expand(const core::GameState& state, const core::rules::LegalMoveList& moves);
     DecisionNode& roll_dice(MoveBranch& branch, core::GameState& state);
-    double simulate(DecisionNode& node, const core::GameState& state, int remaining);
+    double simulate(DecisionNode& node, const core::GameState& state, int remaining,
+                    endgame::Probe probe);
 };
 
 DecisionNode& Search::expand(const core::GameState& state,
@@ -198,10 +199,12 @@ MoveBranch& select_move(DecisionNode& node, bool our_turn, double exploration, s
 }
 
 // 局面只随本次模拟前进。树保存走法和统计，递归返回时沿原路累计收益。
-double Search::simulate(DecisionNode& node, const core::GameState& state, int remaining) {
+double Search::simulate(DecisionNode& node, const core::GameState& state, int remaining,
+                        endgame::Probe probe) {
     if (remaining == 0) {
         const int depth = config.leaf_search_depth;
-        return depth <= 0 ? position_value(state) : search_move_node(state, depth, root, ntuple);
+        return depth <= 0 ? position_value(state)
+                          : search_move_node(state, depth, root, ntuple, nullptr, probe);
     }
     // 双方能直接获胜时都走胜着，累计收益仍从根方看。
     if (node.win_index >= 0) {
@@ -213,13 +216,18 @@ double Search::simulate(DecisionNode& node, const core::GameState& state, int re
         return value;
     }
     auto& branch = select_move(node, state.current_side == root, config.exploration, rng);
-    auto next = core::detail::apply_legal_move_and_settle(state, branch.move.unpack());
+    const auto move = branch.move.unpack();
+    auto next = core::detail::apply_legal_move_and_settle(state, move);
+    const auto child_probe = probe.after(state.board, move);
     double value = 0.0;
-    if (next.winner == core::Side::None) {
-        auto& child = roll_dice(branch, next);
-        value = simulate(child, next, remaining - 1);
-    } else {
+    if (next.winner != core::Side::None) {
         value = next.winner == root ? 1.0 : 0.0;
+    } else if (child_probe.covered()) {
+        // 直接回传根方胜率，不再为下一手抽骰子。
+        value = endgame::table().win_rate(next, root);
+    } else {
+        auto& child = roll_dice(branch, next);
+        value = simulate(child, next, remaining - 1, child_probe);
     }
     ++node.visits;
     ++branch.visits;
@@ -246,7 +254,7 @@ core::Move most_visited_move(const DecisionNode& root) {
 }  // namespace
 
 core::Move choose_mcts(const core::GameState& state, const MctsConfig& config,
-                       const NtupleWeights* ntuple) {
+                       const NtupleWeights* ntuple, endgame::Probe probe) {
     const auto moves = core::rules::collect_legal_moves(state.rules_view());
     if (const auto move = direct_move(state, moves)) {
         return *move;
@@ -256,7 +264,7 @@ core::Move choose_mcts(const core::GameState& state, const MctsConfig& config,
     Search search(state, config, ntuple);
     auto& root_node = search.expand(state, moves);
     for (int playout = 0; playout < playouts; ++playout) {
-        search.simulate(root_node, state, kMaxPlies);
+        search.simulate(root_node, state, kMaxPlies, probe);
     }
     return most_visited_move(root_node);
 }

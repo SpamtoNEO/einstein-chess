@@ -103,6 +103,12 @@ inline constexpr long long kMaxNodeBudget = 1'000'000'000LL;
 /// @brief 墙钟预算最多一天，避免把过大的毫秒数加到当前时间上。
 inline constexpr long long kMaxTimeBudgetMs = 86'400'000LL;
 
+/// @brief 只有搜索算法会展开后继局面，三个基线策略保持原有选步规则。
+[[nodiscard]] constexpr bool supports_endgame(SearchKind search) noexcept {
+    return search == SearchKind::Expectiminimax || search == SearchKind::Mcts ||
+           search == SearchKind::Graph;
+}
+
 /// @brief 一次决策的完整配置：搜索算法、评估函数与各自参数。
 ///
 /// `weights_path` 为空时使用 `default_ntuple_weights_path()`；只有 `eval == Ntuple`
@@ -116,6 +122,11 @@ struct PlayerConfig {
     MctsConfig mcts{};
     std::string_view weights_path{};
     GraphConfig graph{};
+    bool use_endgame_table = true;  ///< 三种搜索默认查四子表，基线策略忽略此项。
+
+    [[nodiscard]] constexpr bool endgame_enabled() const noexcept {
+        return use_endgame_table && supports_endgame(search);
+    }
 };
 
 /// @brief 判断组合是否受支持。

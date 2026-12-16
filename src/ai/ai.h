@@ -62,6 +62,7 @@ inline constexpr auto kBotzoneConfig = [] {
     config.expectiminimax.max_depth = 8;
     config.expectiminimax.min_depth = 4;
     config.expectiminimax.time_budget_ms = 800;
+    config.use_endgame_table = false;  // 单文件提交不依赖外部四子表。
     return config;
 }();
 
@@ -167,7 +168,7 @@ void set_random_seed(unsigned int seed);
 /// @param config 组合配置；`Random` 只能与 `Race` 组合
 /// @return 一步合法走法
 /// @throws std::invalid_argument 组合非法、阶段不对或没有合法着法
-/// @throws std::runtime_error 需要 n-tuple 但权重文件缺失、格式不符或校验失败
+/// @throws std::runtime_error 所需的四子表或 n-tuple 权重缺失、格式不符或校验失败
 /// @note 这是唯一的组合入口；`decide_move(Level)` 只是查预设后转调本函数。
 [[nodiscard]] core::Move decide_move(const core::GameState& state, const PlayerConfig& config);
 

@@ -71,6 +71,7 @@ struct MoveEdge {
 /// @brief 图节点。
 struct GraphNode {
     core::GameState state;        ///< 决策局面
+    endgame::Probe probe;         ///< 此局面剩余的棋子数，关表时留空
     bool expanded = false;        ///< 是否已生成全部着法
     std::vector<MoveEdge> edges;  ///< 合法着法及其骰点结果
     double value = 0.0;           ///< 当前行棋方胜率
@@ -99,7 +100,8 @@ double static_value(const core::GameState& state, const NtupleWeights* ntuple) {
 }
 
 /// @brief 向图里加节点；已存在返回旧下标，节点预算用尽返回 -1。
-int add_node(const core::GameState& state, std::size_t budget, std::vector<GraphNode>& nodes,
+int add_node(const core::GameState& state, endgame::Probe probe, std::size_t budget,
+             std::vector<GraphNode>& nodes,
              std::unordered_map<StateKey, int, StateKeyHash>& index) {
     const StateKey key = make_key(state);
     const auto found = index.find(key);
@@ -112,14 +114,15 @@ int add_node(const core::GameState& state, std::size_t budget, std::vector<Graph
     const int id = static_cast<int>(nodes.size());
     GraphNode node;
     node.state = state;
+    node.probe = probe;
     nodes.push_back(std::move(node));
     index.emplace(key, id);
     return id;
 }
 
 /// @brief 从根局面展开有界图；超出预算的边写入静态边界值。
-void build_graph(const core::GameState& root, std::size_t budget, const NtupleWeights* ntuple,
-                 std::vector<GraphNode>& nodes,
+void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t budget,
+                 const NtupleWeights* ntuple, std::vector<GraphNode>& nodes,
                  std::unordered_map<StateKey, int, StateKeyHash>& index) {
     nodes.clear();
     index.clear();
@@ -129,7 +132,7 @@ void build_graph(const core::GameState& root, std::size_t budget, const NtupleWe
     nodes.reserve(reserve_hint);
     index.reserve(reserve_hint);
 
-    const int root_index = add_node(root, budget, nodes, index);
+    const int root_index = add_node(root, probe, budget, nodes, index);
     if (root_index < 0) {
         return;
     }
@@ -145,6 +148,7 @@ void build_graph(const core::GameState& root, std::size_t budget, const NtupleWe
 
         nodes[static_cast<std::size_t>(node_index)].expanded = true;
         const core::GameState state = nodes[static_cast<std::size_t>(node_index)].state;
+        const auto parent_probe = nodes[static_cast<std::size_t>(node_index)].probe;
         const core::rules::LegalMoveList moves =
             core::rules::collect_legal_moves(state.rules_view());
         std::vector<MoveEdge> edges;
@@ -154,9 +158,13 @@ void build_graph(const core::GameState& root, std::size_t budget, const NtupleWe
             MoveEdge edge;
             edge.move = move;
             const core::GameState child = core::detail::apply_legal_move_and_settle(state, move);
-            if (child.winner != core::Side::None) {
-                // 终局没有下一个行棋方；对手胜率取 0（当前方赢）或 1（当前方输）。
-                const double opponent_win = child.winner == state.current_side ? 0.0 : 1.0;
+            const auto child_probe = parent_probe.after(state.board, move);
+            if (child.winner != core::Side::None || child_probe.covered()) {
+                // 边界值始终按对手视角保存。查表已对骰点取平均，无需再生成六个节点。
+                const double opponent_win =
+                    child.winner == core::Side::None
+                        ? endgame::table().win_rate(child, child.current_side)
+                        : (child.winner == state.current_side ? 0.0 : 1.0);
                 edge.boundary.fill(opponent_win);
                 edge.children.fill(-1);
                 edges.push_back(edge);
@@ -167,7 +175,7 @@ void build_graph(const core::GameState& root, std::size_t budget, const NtupleWe
                 core::GameState with_dice = child;
                 with_dice.current_dice = dice;
                 with_dice.phase = core::Phase::Thinking;
-                const int child_index = add_node(with_dice, budget, nodes, index);
+                const int child_index = add_node(with_dice, child_probe, budget, nodes, index);
                 const std::size_t slot = static_cast<std::size_t>(dice - 1);
                 edge.children[slot] = child_index;
                 if (child_index < 0) {
@@ -235,7 +243,7 @@ double move_value(const MoveEdge& edge, std::vector<GraphNode>& nodes, std::vect
 }  // namespace
 
 core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
-                        const NtupleWeights* ntuple) {
+                        const NtupleWeights* ntuple, endgame::Probe probe) {
     const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
     if (const auto move = direct_move(state, moves)) {
         return *move;
@@ -246,7 +254,7 @@ core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
 
     std::vector<GraphNode> nodes;
     std::unordered_map<StateKey, int, StateKeyHash> index;
-    build_graph(state, budget, ntuple, nodes, index);
+    build_graph(state, probe, budget, ntuple, nodes, index);
     if (nodes.empty()) {
         return moves[0];
     }

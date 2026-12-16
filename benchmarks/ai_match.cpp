@@ -5,6 +5,7 @@
 #include <iostream>
 #include <string>
 
+#include "ai/endgame.h"
 #include "match_options.h"
 #include "match_report.h"
 #include "match_runner.h"
@@ -32,6 +33,10 @@ int main(int argc, char** argv) {
             return 2;
         }
 
+        // 在赛前校验并加载，避免把一次性的读表开销计到先手的第一步。
+        if (config.a.endgame_enabled() || config.b.endgame_enabled()) {
+            (void)ai::detail::endgame::table();
+        }
         const benchmark::MatchResult result = benchmark::run_match(config);
         benchmark::report_match(*parsed, config, result);
         return result.errors == 0 ? 0 : 1;

@@ -74,8 +74,15 @@ core::GameState budget_test_state() {
     return state;
 }
 
+// 搜索本身的回归用例保留无表配置，避免小残局直接查表，绕过待测算法。
+ai::PlayerConfig without_table(ai::Level level) {
+    auto config = *ai::level_preset(level);
+    config.use_endgame_table = false;
+    return config;
+}
+
 core::Move choose(const core::GameState& state, int depth) {
-    ai::PlayerConfig config;
+    auto config = without_table(ai::Level::Search);
     config.expectiminimax.max_depth = depth;
     return ai::decide_move(state, config);
 }
@@ -261,8 +268,7 @@ int main() {
         put_piece(state, {0, 0}, core::Side::Red, 1);
         put_piece(state, {1, 1}, core::Side::Blue, 1);
         put_piece(state, {4, 4}, core::Side::Blue, 2);
-        ai::PlayerConfig config;
-        config.search = ai::SearchKind::Mcts;
+        auto config = without_table(ai::Level::Mcts);
         config.mcts.playouts = 400;
         config.mcts.leaf_search_depth = 1;
         ai::set_random_seed(2026);
@@ -280,15 +286,14 @@ int main() {
         core::GameState state = make_thinking_state(core::Side::Red, 1);
         put_piece(state, {0, 0}, core::Side::Red, 1);
         put_piece(state, {3, 4}, core::Side::Blue, 1);
-        ai::PlayerConfig config;
-        config.search = ai::SearchKind::Mcts;
+        auto config = without_table(ai::Level::Mcts);
         ai::set_random_seed(42);
 
         config.mcts.playouts = 1;
         const core::Move diagonal{{0, 0}, {1, 1}};
         expect(ai::decide_move(state, config) == diagonal, "MCTS 首次尝试竞速评分最高的走法");
 
-        const core::Move move = ai::decide_move(state, ai::Level::Mcts);
+        const core::Move move = ai::decide_move(state, without_table(ai::Level::Mcts));
         expect(move == core::Move{{0, 0}, {1, 0}} || move == core::Move{{0, 0}, {0, 1}},
                "MCTS 能重新探索竞速评分为零的两条必胜路线");
     }
@@ -300,7 +305,7 @@ int main() {
         put_piece(state, {1, 0}, core::Side::Red, 1);
         const auto before = state;
         ai::set_random_seed(2026);
-        const core::Move move = ai::decide_move(state, ai::Level::Mcts);
+        const core::Move move = ai::decide_move(state, without_table(ai::Level::Mcts));
         expect(move == core::Move{{3, 1}, {3, 0}}, "MCTS 蓝方沿横向避开下一手被吃");
         expect(test_support::same_state(state, before), "MCTS 模拟结束后保留原局面和骰点");
     }
@@ -310,8 +315,7 @@ int main() {
         auto state = make_thinking_state(core::Side::Red, 1);
         put_piece(state, {2, 0}, core::Side::Red, 1);
         put_piece(state, {3, 3}, core::Side::Blue, 1);
-        ai::PlayerConfig config;
-        config.search = ai::SearchKind::Mcts;
+        auto config = without_table(ai::Level::Mcts);
         config.mcts.playouts = 30;
         ai::set_random_seed(42);
         const core::Move move = ai::decide_move(state, config);
@@ -474,8 +478,7 @@ int main() {
         expect(load_throws(kNtuplePath), "n-tuple 加载拒绝校验和正确但含 NaN 的权重");
         write_bytes(kNtuplePath, valid_bytes);
 
-        ai::PlayerConfig config;
-        config.search = ai::SearchKind::Mcts;
+        auto config = without_table(ai::Level::Mcts);
         config.eval = ai::EvalKind::Ntuple;
         config.weights_path = kNtuplePath;
         config.mcts.playouts = 200;
@@ -488,7 +491,7 @@ int main() {
         expect(core::rules::check_move(ntuple_state.rules_view(), first.from, first.to).empty(),
                "n-tuple 档着法合法");
 
-        ai::PlayerConfig search_ntuple;
+        auto search_ntuple = without_table(ai::Level::Search);
         search_ntuple.eval = ai::EvalKind::Ntuple;
         search_ntuple.weights_path = kNtuplePath;
         search_ntuple.expectiminimax.max_depth = 2;
@@ -527,8 +530,7 @@ int main() {
         put_piece(state, {3, 3}, core::Side::Red, 1);
         put_piece(state, {0, 4}, core::Side::Blue, 1);
 
-        ai::PlayerConfig config;
-        config.search = ai::SearchKind::Graph;
+        auto config = without_table(ai::Level::Graph);
         config.graph.max_nodes = 2000;
         ai::set_random_seed(2026);
         const core::Move first = ai::decide_move(state, config);
@@ -547,8 +549,7 @@ int main() {
         put_piece(state, {2, 2}, core::Side::Red, 3);
         put_piece(state, {3, 2}, core::Side::Blue, 1);
 
-        ai::PlayerConfig config;
-        config.search = ai::SearchKind::Graph;
+        auto config = without_table(ai::Level::Graph);
         config.graph.max_nodes = 1;
         const core::Move win{{2, 2}, {3, 2}};
         expect(ai::decide_move(state, config) == win, "图搜索优先吃光对手，即使边界估值同分");
@@ -561,7 +562,7 @@ int main() {
         put_piece(state, {4, 3}, core::Side::Red, 1);
         put_piece(state, {4, 1}, core::Side::Red, 6);
 
-        const core::Move move = ai::decide_move(state, ai::Level::Graph);
+        const core::Move move = ai::decide_move(state, without_table(ai::Level::Graph));
         expect(move == core::Move{{4, 4}, {4, 3}}, "图搜索识别蓝方连续吃子的必胜路线");
     }
 

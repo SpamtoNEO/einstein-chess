@@ -6,6 +6,7 @@
 #include "config.h"
 #include "core/game_state.h"
 #include "core/types.h"
+#include "endgame.h"
 
 namespace ai::detail {
 
@@ -15,9 +16,11 @@ class NtupleWeights;
 /// @param state 当前对局状态
 /// @param config 图节点预算
 /// @param ntuple 可选的边界评估；为空时用竞速表
+/// @param probe 当前盘面的剩余棋子计数，留空时不查四子表
 /// @return 一步合法走法
 /// @throws std::invalid_argument 枚举不到任何合法着法
 [[nodiscard]] core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
-                                      const NtupleWeights* ntuple = nullptr);
+                                      const NtupleWeights* ntuple = nullptr,
+                                      endgame::Probe probe = {});
 
 }  // namespace ai::detail

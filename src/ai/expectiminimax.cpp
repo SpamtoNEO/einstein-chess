@@ -86,10 +86,12 @@ double terminal_value(core::Side winner, core::Side root, int depth) {
 }
 
 double chance_node_impl(const core::GameState& state, int depth, core::Side root,
-                        const NtupleWeights* ntuple, TranspositionTable* tt, SearchContext& ctx);
+                        const NtupleWeights* ntuple, TranspositionTable* tt, SearchContext& ctx,
+                        endgame::Probe probe);
 
 double move_node_impl(const core::GameState& state, int depth, core::Side root,
-                      const NtupleWeights* ntuple, TranspositionTable* tt, SearchContext& ctx) {
+                      const NtupleWeights* ntuple, TranspositionTable* tt, SearchContext& ctx,
+                      endgame::Probe probe) {
     ++ctx.nodes;
     if (ctx.should_stop()) {
         return 0.0;
@@ -116,7 +118,8 @@ double move_node_impl(const core::GameState& state, int depth, core::Side root,
         if (child.winner != core::Side::None) {
             value = terminal_value(child.winner, root, depth);
         } else {
-            value = chance_node_impl(child, depth - 1, root, ntuple, tt, ctx);
+            value = chance_node_impl(child, depth - 1, root, ntuple, tt, ctx,
+                                     probe.after(state.board, move));
         }
         if (ctx.aborted) {
             return 0.0;
@@ -131,13 +134,18 @@ double move_node_impl(const core::GameState& state, int depth, core::Side root,
 }
 
 double chance_node_impl(const core::GameState& state, int depth, core::Side root,
-                        const NtupleWeights* ntuple, TranspositionTable* tt, SearchContext& ctx) {
+                        const NtupleWeights* ntuple, TranspositionTable* tt, SearchContext& ctx,
+                        endgame::Probe probe) {
     // 机会节点另记一份：`nodes` 沿用"进入搜索的节点"口径（预算按它算，历史标定不必重算），
     // `chance_nodes` 单独计数，让"一步棋展开出多少机会节点"可以被观测。
     ++ctx.nodes;
     ++ctx.chance_nodes;
     if (ctx.should_stop()) {
         return 0.0;
+    }
+    // 骰点尚未揭晓，表中已包含六种结果的平均值。最后一层也优先用精确胜率。
+    if (probe.covered()) {
+        return endgame::table().win_rate(state, root);
     }
     if (depth <= 0) {
         return leaf_value(state, root, ntuple);
@@ -176,7 +184,8 @@ double chance_node_impl(const core::GameState& state, int depth, core::Side root
             if (child.winner != core::Side::None) {
                 value = terminal_value(child.winner, root, depth);
             } else {
-                value = chance_node_impl(child, depth - 1, root, ntuple, tt, ctx);
+                value = chance_node_impl(child, depth - 1, root, ntuple, tt, ctx,
+                                         probe.after(state.board, move));
             }
             if (ctx.aborted) {
                 return 0.0;
@@ -209,20 +218,21 @@ double chance_node_impl(const core::GameState& state, int depth, core::Side root
 }  // namespace
 
 double search_move_node(const core::GameState& state, int depth, core::Side root,
-                        const NtupleWeights* ntuple, TranspositionTable* tt) {
+                        const NtupleWeights* ntuple, TranspositionTable* tt, endgame::Probe probe) {
     SearchContext ctx;
-    return move_node_impl(state, depth, root, ntuple, tt, ctx);
+    return move_node_impl(state, depth, root, ntuple, tt, ctx, probe);
 }
 
 double search_chance_node(const core::GameState& state, int depth, core::Side root,
-                          const NtupleWeights* ntuple, TranspositionTable* tt) {
+                          const NtupleWeights* ntuple, TranspositionTable* tt,
+                          endgame::Probe probe) {
     SearchContext ctx;
-    return chance_node_impl(state, depth, root, ntuple, tt, ctx);
+    return chance_node_impl(state, depth, root, ntuple, tt, ctx, probe);
 }
 
 SearchOutcome choose_expectiminimax(const core::GameState& state,
                                     const ExpectiminimaxConfig& options,
-                                    const NtupleWeights* ntuple) {
+                                    const NtupleWeights* ntuple, endgame::Probe probe) {
     // 置换表是本次决策的局部缓存；不跨手复用，避免把上一局的深度/视角带进来。
     TranspositionTable table;
 
@@ -263,7 +273,8 @@ SearchOutcome choose_expectiminimax(const core::GameState& state,
             if (child.winner != core::Side::None) {
                 value = terminal_value(child.winner, root, depth);
             } else {
-                value = chance_node_impl(child, depth - 1, root, ntuple, &table, ctx);
+                value = chance_node_impl(child, depth - 1, root, ntuple, &table, ctx,
+                                         probe.after(state.board, move));
                 if (ctx.aborted) {
                     complete = false;
                     break;

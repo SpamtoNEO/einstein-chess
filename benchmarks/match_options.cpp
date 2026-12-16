@@ -163,7 +163,7 @@ constexpr std::size_t kAllLayouts = 720;
 /// @note 参数校验和帮助中的键名列表共用此表。
 struct ParamSpec {
     std::string_view key;                      ///< 命令行里的键名
-    ai::SearchKind kind;                       ///< 只对哪种搜索算法有效
+    std::optional<ai::SearchKind> kind;        ///< 留空表示三种搜索都支持
     bool is_integer;                           ///< true 时拒绝小数
     double min_value;                          ///< 允许的最小值
     double max_value;                          ///< 允许的最大值
@@ -194,9 +194,13 @@ void apply_exploration(ai::PlayerConfig& config, double value) {
 void apply_max_nodes(ai::PlayerConfig& config, double value) {
     config.graph.max_nodes = static_cast<int>(value);
 }
+void apply_endgame(ai::PlayerConfig& config, double value) {
+    config.use_endgame_table = value != 0;
+}
 
 /// @brief 可覆盖参数表；键名全局唯一，改这里即改命令行契约。
-inline constexpr std::array<ParamSpec, 8> kParamSpecs{{
+inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
+    {"endgame", std::nullopt, true, 0.0, 1.0, &apply_endgame},
     {"depth", ai::SearchKind::Expectiminimax, true, 1.0, 16.0, &apply_depth},
     {"min_depth", ai::SearchKind::Expectiminimax, true, 1.0, 16.0, &apply_min_depth},
     {"node_budget", ai::SearchKind::Expectiminimax, true, 0.0,
@@ -245,9 +249,13 @@ inline constexpr std::array<ParamSpec, 8> kParamSpecs{{
         error = "未知参数 " + std::string(key) + "，可用: " + param_key_choices();
         return false;
     }
-    if (config.search != spec->kind) {
+    if (!spec->kind && !ai::supports_endgame(config.search)) {
+        error = "参数 " + std::string(key) + " 只适用于期望搜索、MCTS 和图搜索";
+        return false;
+    }
+    if (spec->kind && config.search != *spec->kind) {
         error = "参数 " + std::string(key) + " 只适用于 " +
-                std::string(ai::search_token(spec->kind)) + "，当前组合是 " +
+                std::string(ai::search_token(*spec->kind)) + "，当前组合是 " +
                 std::string(ai::search_token(config.search));
         return false;
     }
@@ -443,6 +451,7 @@ void print_usage(std::ostream& out) {
         << "  --param-a <键=值>               覆盖 A 方搜索参数，可重复\n"
         << "  --param-b <键=值>               覆盖 B 方搜索参数，可重复\n"
         << "                                 可用键: " << param_key_choices() << "\n"
+        << "                                 三种搜索默认查四子表，endgame=0 关闭，1 开启\n"
         << "  --games <偶数>                  总对局数（默认 " << defaults.games << "）\n"
         << "  --seed <整数>                   骰子与 AI 的基准种子（默认 " << defaults.seed
         << "）\n"
@@ -687,6 +696,9 @@ void print_usage(std::ostream& out) {
             break;
     }
     out << '+' << ai::eval_token(config.eval);
+    if (config.endgame_enabled()) {
+        out << "+endgame4";
+    }
     return out.str();
 }
 

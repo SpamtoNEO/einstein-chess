@@ -54,6 +54,10 @@ run_match_tool(depth-order 2 --param-a depth=1 --param-a min_depth=2)
 expect_contains(depth-order "${MATCH_STDERR}" "min_depth")
 run_match_tool(graph-limit 2 --a graph --param-a max_nodes=2000001)
 expect_contains(graph-limit "${MATCH_STDERR}" "max_nodes")
+run_match_tool(bad-endgame 2 --param-a endgame=2)
+expect_contains(bad-endgame "${MATCH_STDERR}" "endgame")
+run_match_tool(random-endgame 2 --a random --param-a endgame=1)
+expect_contains(random-endgame "${MATCH_STDERR}" "endgame")
 run_match_tool(mixed 2 --report ignored.csv --games 2)
 expect_contains(mixed "${MATCH_STDERR}" "--report")
 
@@ -120,9 +124,16 @@ run_match_tool(shards 0 --report match_cli_shard_a.csv match_cli_shard_b.csv)
 expect_contains(shards "${MATCH_STDOUT}" "对局=4")
 expect_contains(shards "${MATCH_STDOUT}" "配对块: 2 块")
 
+# 查表开关属于各方的比赛配置，不能合并开关不同的分片。
+set(quick --games 2 --param-a depth=2 --param-b depth=2)
+run_match_tool(endgame 0 ${quick} --param-a endgame=0 --param-b endgame=1 --seed 30 --csv endgame.csv)
+file(STRINGS "${work}/endgame.csv" endgame_spec LIMIT_COUNT 1)
+expect_contains(endgame "${endgame_spec}" "a=search(depth=2)+race b=search(depth=2)+race+endgame4")
+run_match_tool(different-endgames 1 --report match_cli_shard_a.csv endgame.csv)
+expect_contains(different-endgames "${MATCH_STDERR}" "配置")
+
 # 同一布阵编号在不同来源中可能指向不同排列。路径中有空格时也要能重读。
 file(WRITE "${work}/other layouts.txt" "6-5-4-3-2-1\n")
-set(quick --games 2 --param-a depth=2 --param-b depth=2)
 run_match_tool(other-layout 0 ${quick} --seed 10 --layouts-a "file:other layouts.txt" --csv other.csv)
 run_match_tool(merge-layouts 0 --report match_cli_shard_a.csv other.csv)
 expect_contains(merge-layouts "${MATCH_STDOUT}" "布阵对: 2 组")

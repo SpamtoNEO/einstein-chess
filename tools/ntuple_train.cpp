@@ -362,6 +362,7 @@ void generate_samples(const Options& options, std::vector<Sample>& train,
                 move = moves[pick(rng)];
             } else {
                 ai::PlayerConfig config;
+                config.use_endgame_table = false;  // 训练样本由原始竞速搜索生成。
                 config.expectiminimax.max_depth = options.depth;
                 move = ai::decide_move(state, config);
             }
