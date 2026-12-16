@@ -14,11 +14,12 @@
 
 namespace core::rules::detail {
 
-/// @brief 在棋盘上执行一步已确认合法的着法：落点被覆盖，起点清空。
+/// @brief 在合法的非终局棋盘上走一步，返回胜方或 Side::None。
 /// @param board 要被修改的棋盘
 /// @param view 当前回合视图；`view.board` 必须引用同一个 `board`
 /// @param move 来自同一局面 collect_legal_moves 的着法
-/// @note 只改棋盘；换手、判胜、清骰由 core::apply_move_and_settle 负责。
-void apply_legal_move(Board& board, const RulesView& view, const Move& move);
+/// @note 只改棋盘，换手和清骰由对局层负责。
+[[nodiscard]] Side apply_legal_move_and_check_winner(Board& board, const RulesView& view,
+                                                     const Move& move);
 
 }  // namespace core::rules::detail

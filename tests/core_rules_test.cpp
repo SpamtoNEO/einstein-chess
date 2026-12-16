@@ -202,6 +202,9 @@ int main() {
         expect(next.winner == core::Side::Red && next.phase == core::Phase::GameOver &&
                    !next.current_dice,
                "红方抵达 (4,4) 判胜并清空骰子");
+        expect(test_support::same_state(
+                   next, core::detail::apply_legal_move_and_settle(red_win, {{3, 3}, {4, 4}})),
+               "搜索中走到空的红方目标角也要判胜");
 
         core::GameState blue_win = test_support::make_thinking_state(core::Side::Blue, 1);
         test_support::put_piece(blue_win, {1, 1}, core::Side::Blue, 1);
@@ -209,6 +212,9 @@ int main() {
         const core::GameState next_blue = core::apply_move_and_settle(blue_win, {1, 1}, {0, 0});
         expect(next_blue.winner == core::Side::Blue && next_blue.phase == core::Phase::GameOver,
                "蓝方抵达 (0,0) 判胜");
+        expect(test_support::same_state(next_blue, core::detail::apply_legal_move_and_settle(
+                                                       blue_win, {{1, 1}, {0, 0}})),
+               "搜索中走到空的蓝方目标角也要判胜");
     }
 
     // 7. 吃光对方判胜。
@@ -219,6 +225,14 @@ int main() {
         const core::GameState next = core::apply_move_and_settle(state, {2, 2}, {3, 3});
         expect(next.winner == core::Side::Red && next.phase == core::Phase::GameOver,
                "吃光对方最后一子判胜");
+        const core::Move capture{{2, 2}, {3, 3}};
+        expect(test_support::same_state(next,
+                                        core::detail::apply_legal_move_and_settle(state, capture)),
+               "搜索中未进角也能吃光获胜");
+        test_support::put_piece(state, {4, 4}, core::Side::Blue, 2);
+        expect(test_support::same_state(test_reference::settle(state, capture),
+                                        core::detail::apply_legal_move_and_settle(state, capture)),
+               "对方还有棋子时吃子后继续对局");
     }
 
     // 8. 非法走法抛异常，且原状态不被修改。

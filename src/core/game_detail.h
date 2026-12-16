@@ -12,7 +12,7 @@
 
 namespace core::detail {
 
-/// @brief 在 state 的副本上执行已确认合法的着法并完成结算。
+/// @brief 在合法非终局 state 的副本上执行已确认合法的着法并完成结算。
 /// @return 新状态；结算顺序与 core::apply_move_and_settle 完全一致
 [[nodiscard]] GameState apply_legal_move_and_settle(const GameState& state, const Move& move);
 

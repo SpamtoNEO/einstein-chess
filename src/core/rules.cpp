@@ -18,6 +18,9 @@ namespace core::rules {
 
 namespace {
 
+constexpr Pos kRedGoal{Board::kSize - 1, Board::kSize - 1};
+constexpr Pos kBlueGoal{0, 0};
+
 // 双方的三个合法方向；collect_legal_moves 与 apply_legal_move 共用，避免规则重复。
 constexpr std::array<std::pair<int, int>, kDirectionsPerPiece> kRedSteps{{{1, 0}, {0, 1}, {1, 1}}};
 constexpr std::array<std::pair<int, int>, kDirectionsPerPiece> kBlueSteps{
@@ -138,22 +141,7 @@ LegalMoveList collect_legal_moves(const RulesView& view) {
     return moves;
 }
 
-void apply_move(Board& board, const RulesView& view, const Move& move) {
-    // 再次校验而不是信任调用方：apply_move 是 public 接口，越界访问会直接崩。
-    // 视图必须指向同一块棋盘，否则 check_move 检查的和实际修改的不是同一份状态；
-    // 这里用运行期检查而非 assert，发布构建同样生效。
-    if (&view.board != &board) {
-        throw std::invalid_argument("执行着法时棋盘与视图不是同一份状态");
-    }
-    const std::string err = check_move(view, move.from, move.to);
-    if (!err.empty()) {
-        throw std::invalid_argument(err);
-    }
-
-    detail::apply_legal_move(board, view, move);
-}
-
-namespace detail {
+namespace {
 
 void apply_legal_move(Board& board, const RulesView& view, const Move& move) {
     assert(&view.board == &board);
@@ -176,7 +164,35 @@ void apply_legal_move(Board& board, const RulesView& view, const Move& move) {
     board.at(move.from) = {Side::None, 0};
 }
 
-}  // namespace detail
+}  // namespace
+
+void apply_move(Board& board, const RulesView& view, const Move& move) {
+    // 再次校验而不是信任调用方：apply_move 是 public 接口，越界访问会直接崩。
+    // 视图必须指向同一块棋盘，否则 check_move 检查的和实际修改的不是同一份状态；
+    // 这里用运行期检查而非 assert，发布构建同样生效。
+    if (&view.board != &board) {
+        throw std::invalid_argument("执行着法时棋盘与视图不是同一份状态");
+    }
+    const std::string err = check_move(view, move.from, move.to);
+    if (!err.empty()) {
+        throw std::invalid_argument(err);
+    }
+
+    apply_legal_move(board, view, move);
+}
+
+Side detail::apply_legal_move_and_check_winner(Board& board, const RulesView& view,
+                                               const Move& move) {
+    const Side captured = board.at(move.to).side;
+    apply_legal_move(board, view, move);
+
+    // 落子前双方都还有棋。自吃后移动的棋子仍在，只有吃对手或进角才可能分出胜负。
+    const Pos goal = view.side == Side::Red ? kRedGoal : kBlueGoal;
+    if (move.to == goal || captured == opposite_side(view.side)) {
+        return check_winner(board);
+    }
+    return Side::None;
+}
 
 Side check_winner(const Board& board) {
     // 吃己方棋子后，移动的棋子仍在棋盘上。正常对局中只有对手能吃掉最后一枚。
@@ -195,8 +211,8 @@ Side check_winner(const Board& board) {
     // 再判"抵达对方角"：红方目标 (4,4)，蓝方目标 (0,0)。
     // 双方同时占角只会来自手工构造的局面；与"双方同时全灭"一致，按无胜者处理，
     // 不因为检查顺序把胜利单方面判给红方。
-    const bool red_corner = board.at({Board::kSize - 1, Board::kSize - 1}).side == Side::Red;
-    const bool blue_corner = board.at({0, 0}).side == Side::Blue;
+    const bool red_corner = board.at(kRedGoal).side == Side::Red;
+    const bool blue_corner = board.at(kBlueGoal).side == Side::Blue;
     if (red_corner && blue_corner) {
         return Side::None;
     }
