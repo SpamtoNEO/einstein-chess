@@ -573,10 +573,10 @@ int main() {
         put_piece(state, {0, 4}, core::Side::Blue, 1);
 
         ai::detail::TranspositionTable table(2);
-        table.store(state, 3, 0.25);
-        double value = 0.0;
-        expect(table.lookup(state, 3, value) && std::fabs(value - 0.25) < 1e-12,
-               "置换表命中同一局面与深度");
+        table.store(state, 3, {0.25, false});
+        ai::detail::SearchValue value;
+        expect(table.lookup(state, 3, value) && value.score == 0.25 && !value.solved,
+               "置换表保留评分仍依赖静态评估的信息");
         expect(!table.lookup(state, 2, value), "置换表不命中不同深度");
         expect(!table.lookup(state, 0, value), "置换表不缓存叶子层");
 
@@ -590,15 +590,16 @@ int main() {
         expect(table.lookup(other_dice, 3, value), "置换表忽略骰点");
 
         ai::detail::TranspositionTable tiny(1);
-        tiny.store(state, 3, 0.5);
+        tiny.store(state, 3, {0.5, false});
         core::GameState another = state;
         another.board = core::Board{};
         another.board.setup_custom(core::Side::Red, {1, 2, 3, 4, 5, 6});
-        tiny.store(another, 3, 0.75);
+        tiny.store(another, 3, {0.75, false});
         expect(tiny.size() == 1, "置换表达到上限后停止插入");
         // 表满后的丢弃必须可观测：否则上限设小了只会表现为"棋力莫名变差"。
         expect(tiny.full_skips() == 1, "置换表记录表满跳过次数");
-        tiny.store(state, 3, 0.5);
+        tiny.store(state, 3, {0.5, true});
+        expect(tiny.lookup(state, 3, value) && value.solved, "覆盖置换表项时一并更新算到底的标记");
         expect(tiny.full_skips() == 1, "置换表覆盖已有键不算表满跳过");
     }
 
@@ -609,16 +610,13 @@ int main() {
         put_piece(state, {0, 4}, core::Side::Blue, 1);
 
         ai::detail::TranspositionTable table;
-        double value = 0.0;
-        table.store(state, 255, 0.255);
-        table.store(state, 256, 0.256);
-        table.store(state, 270, 0.270);
-        expect(table.lookup(state, 255, value) && std::fabs(value - 0.255) < 1e-12,
-               "置换表深度 255 独立");
-        expect(table.lookup(state, 256, value) && std::fabs(value - 0.256) < 1e-12,
-               "置换表深度 256 独立");
-        expect(table.lookup(state, 270, value) && std::fabs(value - 0.270) < 1e-12,
-               "置换表深度 270 独立");
+        ai::detail::SearchValue value;
+        table.store(state, 255, {0.255, false});
+        table.store(state, 256, {0.256, false});
+        table.store(state, 270, {0.270, true});
+        expect(table.lookup(state, 255, value) && value.score == 0.255, "置换表深度 255 独立");
+        expect(table.lookup(state, 256, value) && value.score == 0.256, "置换表深度 256 独立");
+        expect(table.lookup(state, 270, value) && value.score == 0.270, "置换表深度 270 独立");
     }
 
     // 掷出 2 或 3 都能选红 1 和红 4。按棋子去重后，这两个骰面仍要各算一次。
@@ -662,6 +660,19 @@ int main() {
         expect(std::fabs(second_value - plain_value) < 1e-12, "置换表第二次搜索根值一致");
         expect(table.hits() > first_hits, "置换表第二次搜索发生命中");
         expect(table.size() == first_size, "置换表第二次搜索不重复插入");
+        ai::detail::SearchValue cached;
+        expect(table.lookup(state, 3, cached) && cached.solved,
+               "红方即使先直走，第二次也必然进角，三层已能算到底");
+
+        // 预先缓存两个非终局分支。第二层只能看到蓝方回应，轮到红方时仍要估分。
+        for (core::Pos to : {core::Pos{3, 4}, core::Pos{4, 3}}) {
+            const auto child = core::apply_move_and_settle(state, {3, 3}, to);
+            (void)ai::detail::search_chance_node(child, 1, core::Side::Red, nullptr, &table);
+        }
+        const auto hits = table.hits();
+        (void)ai::detail::search_chance_node(state, 2, core::Side::Red, nullptr, &table);
+        expect(table.hits() == hits + 2 && table.lookup(state, 2, cached) && !cached.solved,
+               "所有非终局分支都命中缓存时仍须传回未算到底的标记");
     }
 
     // 15. 迭代加深：预算充足时到达最大深度，并与固定深度结果一致。
@@ -675,6 +686,7 @@ int main() {
         options.node_budget = ai::kMaxNodeBudget;
         const ai::detail::SearchOutcome outcome = ai::detail::choose_expectiminimax(state, options);
         expect(outcome.stats.depth_reached == 4, "预算充足时到达最大深度");
+        expect(!outcome.stats.solved, "达到深度上限时仍有分支需要估分");
         expect(outcome.stats.nodes > 0, "迭代加深统计到节点数");
         // 机会节点单独计数：数量应介于 0 与总节点数之间，且深度 4 必然出现。
         expect(outcome.stats.chance_nodes > 0, "统计到机会节点数");
@@ -682,6 +694,65 @@ int main() {
         expect(outcome.stats.tt_full_skips == 0, "置换表默认上限不会被填满");
         expect(outcome.move == ai::detail::choose_expectiminimax(state, 4, nullptr),
                "预算充足时与固定深度结果一致");
+    }
+
+    // 红方斜走立即获胜，另外两步都让蓝方下一手进角。第二层才知道所有分支的结局。
+    {
+        auto state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {3, 3}, core::Side::Red, 1);
+        put_piece(state, {0, 1}, core::Side::Blue, 1);
+        ai::ExpectiminimaxConfig options;
+        options.node_budget = 100;
+        const auto result = ai::detail::choose_expectiminimax(state, options);
+        expect(result.stats.solved && result.stats.depth_reached == 2, "全树到达终局后停止加深");
+        expect(result.move == core::Move{{3, 3}, {4, 4}}, "提前停止采用本轮完整结果");
+
+        options.max_depth = 0;
+        options.node_budget = result.stats.nodes;
+        const auto partial = ai::detail::choose_expectiminimax(state, options);
+        expect(!partial.stats.solved && partial.stats.depth_reached == 1,
+               "最后一个分支被预算打断时不能标成已算到底");
+
+        const auto child = core::apply_move_and_settle(state, {3, 3}, {3, 4});
+        ai::detail::TranspositionTable table;
+        const double score =
+            ai::detail::search_chance_node(child, 1, core::Side::Red, nullptr, &table);
+        ai::detail::SearchValue cached;
+        expect(table.lookup(child, 1, cached) && cached.solved && cached.score == score,
+               "置换表保留全部到达终局的搜索结果");
+    }
+
+    // 红 1 的三个目标格都有棋子。无论吃哪一枚，剩下的四子都能直接查表。
+    {
+        auto state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {2, 2}, core::Side::Red, 1);
+        put_piece(state, {3, 2}, core::Side::Red, 2);
+        put_piece(state, {2, 3}, core::Side::Red, 3);
+        put_piece(state, {3, 3}, core::Side::Blue, 1);
+        put_piece(state, {4, 4}, core::Side::Blue, 2);
+        ai::ExpectiminimaxConfig options;
+        options.node_budget = 100;
+        options.max_depth = 0;
+        const auto result = ai::detail::choose_expectiminimax(
+            state, options, nullptr, ai::detail::endgame::Probe(state.board));
+        expect(result.stats.solved && result.stats.depth_reached == 1,
+               "所有走法都查到表时第一层即可停止");
+        const auto without = ai::detail::choose_expectiminimax(state, options);
+        expect(!without.stats.solved && without.stats.depth_reached > 1,
+               "关表时同一局面仍需继续搜索");
+    }
+
+    // 两枚棋子各自沿棋盘边缘绕行，可以走满 14 手仍不分胜负。第 15 手红方必到终点。
+    {
+        auto state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {0, 0}, core::Side::Red, 1);
+        put_piece(state, {4, 4}, core::Side::Blue, 1);
+        auto options = ai::kBotzoneConfig.expectiminimax;
+        options.time_budget_ms = 0;
+        options.node_budget = ai::kMaxNodeBudget;
+        const auto result = ai::detail::choose_expectiminimax(state, options);
+        expect(result.stats.solved && result.stats.depth_reached == 15,
+               "不限深度时跨过八层，直到最长分支也结束");
     }
 
     // 16. 节点预算耗尽：停在较浅的完整层，仍返回合法着法。
@@ -731,7 +802,14 @@ int main() {
         expect(!ai::is_valid_player_config(config), "拒绝 min_depth 大于 max_depth");
         config.expectiminimax.min_depth = 1;
         config.expectiminimax.max_depth = 0;
-        expect(!ai::is_valid_player_config(config), "拒绝 max_depth 小于 1");
+        expect(!ai::is_valid_player_config(config), "没有预算时必须给出固定深度");
+        config.expectiminimax.node_budget = 100;
+        expect(ai::is_valid_player_config(config), "有节点预算时可以不设深度上限");
+        config.expectiminimax.min_depth = ai::kMaxSearchDepth + 1;
+        expect(!ai::is_valid_player_config(config), "不限深度也要校验起始深度");
+        config.expectiminimax.min_depth = 1;
+        config.expectiminimax.max_depth = -1;
+        expect(!ai::is_valid_player_config(config), "拒绝负数搜索深度");
         config.expectiminimax.max_depth = 5;
         config.expectiminimax.node_budget = -1;
         expect(!ai::is_valid_player_config(config), "拒绝负数节点预算");
@@ -742,15 +820,17 @@ int main() {
 
     // 19. 墙钟预算耗尽：标记被截断、仍返回合法着法，且节点预算为 0 时也会开启迭代加深。
     {
-        const auto state = budget_test_state();
+        auto state = make_thinking_state(core::Side::Red, 1);
+        state.board.setup_custom(core::Side::Red, ai::decide_layout());
+        state.board.setup_custom(core::Side::Blue, ai::decide_layout());
 
         ai::ExpectiminimaxConfig options;
         options.min_depth = 1;
-        options.max_depth = 8;
+        options.max_depth = 0;
         options.time_budget_ms = 1;
         const ai::detail::SearchOutcome outcome = ai::detail::choose_expectiminimax(state, options);
         expect(outcome.stats.time_aborted, "墙钟耗尽时标记被截断");
-        expect(outcome.stats.depth_reached < 8, "墙钟耗尽时达不到最大深度");
+        expect(!outcome.stats.solved, "超时回退不能标记为算到底");
         expect(
             core::rules::check_move(state.rules_view(), outcome.move.from, outcome.move.to).empty(),
             "墙钟耗尽时返回合法着法");

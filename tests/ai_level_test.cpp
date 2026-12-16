@@ -66,9 +66,13 @@ int main() {
 
     // 默认档必须是期望搜索档；档位列表、元数据表与解析接口必须一致。
     expect(ai::kDefaultLevel == ai::Level::Search, "默认档指向期望搜索档");
+    const auto& online = ai::kBotzoneConfig.expectiminimax;
     expect(ai::kBotzoneConfig.search == ai::SearchKind::Expectiminimax &&
-               ai::kBotzoneConfig.expectiminimax.time_budget_ms > 0,
-           "Botzone 使用有时间预算的期望搜索");
+               online.time_budget_ms == 800 && online.min_depth == 4 && online.max_depth == 0 &&
+               online.node_budget == 0,
+           "Botzone 从第四层起搜，只设时间预算");
+    const auto& desktop = ai::level_preset(ai::Level::Search)->expectiminimax;
+    expect(desktop.max_depth == 5 && !desktop.has_budget(), "游戏搜索档固定五层，不受机器速度影响");
     expect(ai::is_valid_player_config(ai::kBotzoneConfig), "Botzone 配置是合法组合");
     expect(ai::kBotzoneConfig.endgame_enabled(), "Botzone 搜索启用四子表");
     expect(ai::PlayerConfig{}.use_endgame_table, "默认配置开启四子表");

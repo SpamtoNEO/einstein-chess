@@ -59,7 +59,7 @@ inline constexpr auto kLevelPresets = [] {
 /// @note 预算只约束搜索，还要给收发消息和机器负载波动留出时间。
 inline constexpr auto kBotzoneConfig = [] {
     PlayerConfig config{SearchKind::Expectiminimax};
-    config.expectiminimax.max_depth = 8;
+    config.expectiminimax.max_depth = 0;
     config.expectiminimax.min_depth = 4;
     config.expectiminimax.time_budget_ms = 800;
     config.use_endgame_table = true;

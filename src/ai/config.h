@@ -59,20 +59,36 @@ inline constexpr std::array kEvalKinds = {EvalKind::Race, EvalKind::Ntuple};
     return eval == EvalKind::Race || eval == EvalKind::Ntuple;
 }
 
+/// @brief 允许显式指定的最大深度，包括迭代加深的起始深度。
+inline constexpr int kMaxSearchDepth = 32;
+
 /// @brief 期望搜索参数。
 ///
 /// 两项预算均为零时只搜 `max_depth`。启用任一预算后从 `min_depth` 逐层加深，
-/// 达到任一上限时优先使用最近一次完整结果。仅按节点数限制时，中断点可复现。
+/// 所有分支都算到终局或查到残局表时自动停止。预算耗尽时优先使用最近一次完整结果。
 struct ExpectiminimaxConfig {
-    /// 固定深度模式下的搜索深度，按 ply（走子手数）计：1 只看当前这一步。
+    /// 按走子手数计，1 只看当前这一步。0 表示不设深度上限，必须另有节点或时间预算。
     int max_depth = 5;
-    /// 迭代加深的起始深度；预算足够时一定会搜满这一层。至少为 1，且不超过 `max_depth`。
+    /// 迭代加深的起始深度。至少为 1，设有深度上限时不能超过上限。
     int min_depth = 1;
     /// 一次决策最多进入的搜索节点数，0 表示不限制节点数。
     long long node_budget = 0;
     /// 搜索时间预算（毫秒），0 表示不限时。界面档位保持不限时以便读档复现。
     /// Botzone 和显式指定时限的匹配赛可能因机器负载不同而选出不同着法。
     long long time_budget_ms = 0;
+
+    [[nodiscard]] constexpr bool has_budget() const noexcept {
+        return node_budget > 0 || time_budget_ms > 0;
+    }
+
+    /// @brief 没有预算时必须指定固定深度，否则无法确定从哪一层开始。
+    [[nodiscard]] constexpr bool valid_depth() const noexcept {
+        if (min_depth < 1 || min_depth > kMaxSearchDepth) {
+            return false;
+        }
+        return max_depth == 0 ? has_budget()
+                              : min_depth <= max_depth && max_depth <= kMaxSearchDepth;
+    }
 };
 
 /// @brief 蒙特卡洛树搜索参数。
@@ -96,8 +112,6 @@ struct GraphConfig {
     int max_nodes = 50000;
 };
 
-/// @brief 配置允许的最大搜索深度，限制递归层数。
-inline constexpr int kMaxSearchDepth = 32;
 /// @brief 配置允许的最大节点预算。
 inline constexpr long long kMaxNodeBudget = 1'000'000'000LL;
 /// @brief 墙钟预算最多一天，避免把过大的毫秒数加到当前时间上。
@@ -137,10 +151,7 @@ struct PlayerConfig {
         return false;
     }
     const ExpectiminimaxConfig& search = config.expectiminimax;
-    if (search.max_depth < 1 || search.min_depth < 1 || search.min_depth > search.max_depth) {
-        return false;
-    }
-    if (search.max_depth > kMaxSearchDepth) {
+    if (!search.valid_depth()) {
         return false;
     }
     if (search.node_budget < 0 || search.node_budget > kMaxNodeBudget) {

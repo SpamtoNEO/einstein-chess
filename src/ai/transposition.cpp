@@ -16,7 +16,7 @@ TranspositionTable::TranspositionTable(std::size_t max_entries) : max_entries_(m
     entries_.reserve(std::min<std::size_t>(max_entries_, 1U << 16U));
 }
 
-bool TranspositionTable::lookup(const core::GameState& state, int depth, double& value) const {
+bool TranspositionTable::lookup(const core::GameState& state, int depth, SearchValue& value) const {
     if (depth <= 0) {
         return false;
     }
@@ -31,7 +31,7 @@ bool TranspositionTable::lookup(const core::GameState& state, int depth, double&
     return true;
 }
 
-void TranspositionTable::store(const core::GameState& state, int depth, double value) {
+void TranspositionTable::store(const core::GameState& state, int depth, SearchValue value) {
     if (depth <= 0 || max_entries_ == 0) {
         return;
     }

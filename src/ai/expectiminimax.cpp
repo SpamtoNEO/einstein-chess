@@ -85,9 +85,20 @@ double terminal_value(core::Side winner, core::Side root, int depth) {
     return -kTerminalDepthBonus * static_cast<double>(depth);
 }
 
-double chance_node_impl(const core::GameState& state, int depth, core::Side root,
-                        const NtupleWeights* ntuple, TranspositionTable* tt, SearchContext& ctx,
-                        endgame::Probe probe);
+SearchValue chance_node_impl(const core::GameState& state, int depth, core::Side root,
+                             const NtupleWeights* ntuple, TranspositionTable* tt,
+                             SearchContext& ctx, endgame::Probe probe);
+
+SearchValue search_after_move(const core::GameState& state, const core::Move& move, int depth,
+                              core::Side root, const NtupleWeights* ntuple, TranspositionTable* tt,
+                              SearchContext& ctx, endgame::Probe probe) {
+    const auto child = core::detail::apply_legal_move_and_settle(state, move);
+    if (child.winner != core::Side::None) {
+        return {terminal_value(child.winner, root, depth), true};
+    }
+    return chance_node_impl(child, depth - 1, root, ntuple, tt, ctx,
+                            probe.after(state.board, move));
+}
 
 double move_node_impl(const core::GameState& state, int depth, core::Side root,
                       const NtupleWeights* ntuple, TranspositionTable* tt, SearchContext& ctx,
@@ -113,48 +124,37 @@ double move_node_impl(const core::GameState& state, int depth, core::Side root,
     double best = maximizing ? -std::numeric_limits<double>::infinity()
                              : std::numeric_limits<double>::infinity();
     for (const core::Move& move : moves) {
-        const core::GameState child = core::detail::apply_legal_move_and_settle(state, move);
-        double value = 0.0;
-        if (child.winner != core::Side::None) {
-            value = terminal_value(child.winner, root, depth);
-        } else {
-            value = chance_node_impl(child, depth - 1, root, ntuple, tt, ctx,
-                                     probe.after(state.board, move));
-        }
+        const auto value = search_after_move(state, move, depth, root, ntuple, tt, ctx, probe);
         if (ctx.aborted) {
             return 0.0;
         }
-        if (maximizing) {
-            best = std::max(best, value);
-        } else {
-            best = std::min(best, value);
-        }
+        best = maximizing ? std::max(best, value.score) : std::min(best, value.score);
     }
     return best;
 }
 
-double chance_node_impl(const core::GameState& state, int depth, core::Side root,
-                        const NtupleWeights* ntuple, TranspositionTable* tt, SearchContext& ctx,
-                        endgame::Probe probe) {
+SearchValue chance_node_impl(const core::GameState& state, int depth, core::Side root,
+                             const NtupleWeights* ntuple, TranspositionTable* tt,
+                             SearchContext& ctx, endgame::Probe probe) {
     // 机会节点另记一份：`nodes` 沿用"进入搜索的节点"口径（预算按它算，历史标定不必重算），
     // `chance_nodes` 单独计数，让"一步棋展开出多少机会节点"可以被观测。
     ++ctx.nodes;
     ++ctx.chance_nodes;
     if (ctx.should_stop()) {
-        return 0.0;
+        return {};
     }
     // 骰点尚未揭晓，表中已包含六种结果的平均值。最后一层也优先用精确胜率。
     if (probe.covered()) {
-        return endgame::table().win_rate(state, root);
+        return {endgame::table().win_rate(state, root), true};
     }
     if (depth <= 0) {
-        return leaf_value(state, root, ntuple);
+        return {leaf_value(state, root, ntuple), false};
     }
     if (state.winner != core::Side::None) {
-        return terminal_value(state.winner, root, depth);
+        return {terminal_value(state.winner, root, depth), true};
     }
 
-    double cached = 0.0;
+    SearchValue cached;
     if (tt != nullptr && tt->lookup(state, depth, cached)) {
         return cached;
     }
@@ -167,6 +167,7 @@ double chance_node_impl(const core::GameState& state, int depth, core::Side root
     constexpr double kInfinity = std::numeric_limits<double>::infinity();
 
     std::array<double, core::Board::kPiecesPerSide + 1> piece_value{};
+    bool solved = true;
     core::GameState with_dice = state;
     with_dice.phase = core::Phase::Thinking;
     for (int id = 1; id <= core::Board::kPiecesPerSide; ++id) {
@@ -178,19 +179,14 @@ double chance_node_impl(const core::GameState& state, int depth, core::Side root
         const auto moves = core::rules::collect_legal_moves(with_dice.rules_view());
         double best = maximizing ? -kInfinity : kInfinity;
         for (const core::Move& move : moves) {
-            const core::GameState child =
-                core::detail::apply_legal_move_and_settle(with_dice, move);
-            double value = 0.0;
-            if (child.winner != core::Side::None) {
-                value = terminal_value(child.winner, root, depth);
-            } else {
-                value = chance_node_impl(child, depth - 1, root, ntuple, tt, ctx,
-                                         probe.after(state.board, move));
-            }
+            const auto value =
+                search_after_move(with_dice, move, depth, root, ntuple, tt, ctx, probe);
             if (ctx.aborted) {
-                return 0.0;
+                return {};
             }
-            best = maximizing ? std::max(best, value) : std::min(best, value);
+            // 暂时落后的走法也可能在下一轮反超，必须检查所有分支。
+            solved = solved && value.solved;
+            best = maximizing ? std::max(best, value.score) : std::min(best, value.score);
         }
         piece_value[static_cast<std::size_t>(id)] = best;
     }
@@ -206,9 +202,13 @@ double chance_node_impl(const core::GameState& state, int depth, core::Side root
             face = maximizing ? std::max(face, value) : std::min(face, value);
         }
         // 和走子节点一样，只有在该骰面无棋可走时才做静态评估。
-        sum += (face == kInfinity || face == -kInfinity) ? leaf_value(state, root, ntuple) : face;
+        if (face == kInfinity || face == -kInfinity) {
+            solved = false;
+            face = leaf_value(state, root, ntuple);
+        }
+        sum += face;
     }
-    const double value = sum / static_cast<double>(core::kDiceFaceCount);
+    const SearchValue value{sum / static_cast<double>(core::kDiceFaceCount), solved};
     if (tt != nullptr) {
         tt->store(state, depth, value);
     }
@@ -227,12 +227,15 @@ double search_chance_node(const core::GameState& state, int depth, core::Side ro
                           const NtupleWeights* ntuple, TranspositionTable* tt,
                           endgame::Probe probe) {
     SearchContext ctx;
-    return chance_node_impl(state, depth, root, ntuple, tt, ctx, probe);
+    return chance_node_impl(state, depth, root, ntuple, tt, ctx, probe).score;
 }
 
 SearchOutcome choose_expectiminimax(const core::GameState& state,
                                     const ExpectiminimaxConfig& options,
                                     const NtupleWeights* ntuple, endgame::Probe probe) {
+    if (!options.valid_depth()) {
+        throw std::invalid_argument("搜索深度与预算不匹配");
+    }
     // 置换表是本次决策的局部缓存；不跨手复用，避免把上一局的深度/视角带进来。
     TranspositionTable table;
 
@@ -250,9 +253,7 @@ SearchOutcome choose_expectiminimax(const core::GameState& state,
 
     // 根节点行棋方必须取 current_side：Botzone 适配层会把 player1_side 固定为红方。
     const core::Side root = state.current_side;
-    const int max_depth = std::max(1, options.max_depth);
-    const bool limited = options.node_budget > 0 || options.time_budget_ms > 0;
-    const int min_depth = limited ? std::clamp(options.min_depth, 1, max_depth) : max_depth;
+    const int first_depth = options.has_budget() ? options.min_depth : options.max_depth;
 
     SearchContext ctx;
     ctx.node_budget = options.node_budget;
@@ -261,30 +262,23 @@ SearchOutcome choose_expectiminimax(const core::GameState& state,
             std::chrono::steady_clock::now() + std::chrono::milliseconds(options.time_budget_ms);
     }
 
-    // 固定深度模式只跑一轮；迭代加深模式逐层加深，只有完整搜完的层才覆盖结果。
-    for (int depth = min_depth; depth <= max_depth; ++depth) {
+    // 每走一步，所有棋子到目标角的横纵距离之和至少减少一格。即使不设上限也能算到底。
+    for (int depth = first_depth; options.max_depth == 0 || depth <= options.max_depth; ++depth) {
         std::vector<ScoredMove> scores;
         scores.reserve(moves.size());
-        bool complete = true;
+        bool solved = true;
 
         for (const core::Move& move : moves) {
-            const core::GameState child = core::detail::apply_legal_move_and_settle(state, move);
-            double value = 0.0;
-            if (child.winner != core::Side::None) {
-                value = terminal_value(child.winner, root, depth);
-            } else {
-                value = chance_node_impl(child, depth - 1, root, ntuple, &table, ctx,
-                                         probe.after(state.board, move));
-                if (ctx.aborted) {
-                    complete = false;
-                    break;
-                }
+            const auto value =
+                search_after_move(state, move, depth, root, ntuple, &table, ctx, probe);
+            if (ctx.aborted) {
+                break;
             }
-
-            scores.push_back({move, value});
+            solved = solved && value.solved;
+            scores.push_back({move, value.score});
         }
 
-        if (!complete) {
+        if (ctx.aborted) {
             // 本层没搜完：丢弃，回退到上一次完整的结果；若连起始层都没完成，
             // 只在已经完整算过的候选着法中选择。
             if (!scores.empty() && outcome.stats.depth_reached == 0) {
@@ -295,7 +289,8 @@ SearchOutcome choose_expectiminimax(const core::GameState& state,
 
         outcome.move = pick_best_move(state, scores);
         outcome.stats.depth_reached = depth;
-        if (!limited) {
+        outcome.stats.solved = solved;
+        if (solved) {
             break;
         }
     }

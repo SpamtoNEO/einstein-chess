@@ -22,6 +22,7 @@ struct SearchStats {
     int depth_reached = 0;          ///< 完整搜完的最深层数。唯一着法或首层未完成时为 0
     std::size_t tt_full_skips = 0;  ///< 置换表因表满放弃写入的次数
     bool time_aborted = false;      ///< 本次决策是否被墙钟预算截断
+    bool solved = false;            ///< 最近完整一轮的所有分支均已到终局或查到残局表
 };
 
 /// @brief 一次决策的结果：着法 + 统计。
@@ -59,11 +60,11 @@ struct SearchOutcome {
 
 /// @brief 按深度与预算为当前回合方选择一步走法。
 /// @param state 当前对局状态
-/// @param options 深度与预算；两个预算都 <=0 时为固定深度搜索
+/// @param options 深度与预算。设有预算时可将最大深度置零，算到底或用完预算即停止。
 /// @param ntuple 可选的 n-tuple 叶节点评估；为空时用竞速表
 /// @param probe 当前盘面的剩余棋子计数，留空时不查四子表
 /// @return 选定的着法与本次搜索统计
-/// @throws std::invalid_argument 枚举不到任何合法着法
+/// @throws std::invalid_argument 深度配置无效或枚举不到合法着法
 [[nodiscard]] SearchOutcome choose_expectiminimax(const core::GameState& state,
                                                   const ExpectiminimaxConfig& options,
                                                   const NtupleWeights* ntuple = nullptr,
@@ -74,7 +75,7 @@ struct SearchOutcome {
 /// @param max_depth 搜索深度，按 ply 计；小于 1 时按 1 处理
 /// @param ntuple 可选的 n-tuple 叶节点评估；为空时用竞速表
 /// @return 一步合法走法
-/// @throws std::invalid_argument 枚举不到任何合法着法
+/// @throws std::invalid_argument 超过允许指定的深度或枚举不到合法着法
 [[nodiscard]] core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
                                                const NtupleWeights* ntuple = nullptr);
 
