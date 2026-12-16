@@ -364,8 +364,16 @@ double NtupleWeights::value(const core::GameState& state, core::Side perspective
 }
 
 std::string default_ntuple_weights_path() {
-    if (const char* env = std::getenv("EINSTEIN_NTUPLE_WEIGHTS");
-        env != nullptr && env[0] != '\0') {
+#ifdef _MSC_VER
+    // 只读环境变量并立即复制到 string，不保存 getenv 返回的指针。
+#pragma warning(push)
+#pragma warning(disable : 4996)
+#endif
+    const char* env = std::getenv("EINSTEIN_NTUPLE_WEIGHTS");
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
+    if (env != nullptr && env[0] != '\0') {
         return env;
     }
 
