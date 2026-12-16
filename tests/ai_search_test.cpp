@@ -506,6 +506,31 @@ int main() {
                "有界图搜索着法合法");
     }
 
+    // 红 1 斜走会吃掉红 3，蓝方下手就能吃光红方。竞速表却把这步也估为必胜。
+    {
+        core::GameState state = make_thinking_state(core::Side::Red, 2);
+        put_piece(state, {1, 1}, core::Side::Red, 1);
+        put_piece(state, {2, 2}, core::Side::Red, 3);
+        put_piece(state, {3, 2}, core::Side::Blue, 1);
+
+        ai::PlayerConfig config;
+        config.search = ai::SearchKind::Graph;
+        config.graph.max_nodes = 1;
+        const core::Move win{{2, 2}, {3, 2}};
+        expect(ai::decide_move(state, config) == win, "图搜索优先吃光对手，即使边界估值同分");
+    }
+
+    // 蓝 6 先吃红 1，剩下的红 6 无论骰点都只能走到 (4,2)，蓝方再吃即胜。
+    {
+        core::GameState state = make_thinking_state(core::Side::Blue, 4);
+        put_piece(state, {4, 4}, core::Side::Blue, 6);
+        put_piece(state, {4, 3}, core::Side::Red, 1);
+        put_piece(state, {4, 1}, core::Side::Red, 6);
+
+        const core::Move move = ai::decide_move(state, ai::Level::Graph);
+        expect(move == core::Move{{4, 4}, {4, 3}}, "图搜索识别蓝方连续吃子的必胜路线");
+    }
+
     // 14. 置换表只缓存机会节点：键含深度与行棋方，不含骰点。
     {
         core::GameState state = make_thinking_state(core::Side::Red, 1);

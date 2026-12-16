@@ -246,6 +246,13 @@ core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
         return moves[0];
     }
 
+    // 边界估值也可能达到 1，先取已经能进角或吃光对方的走法。
+    for (const core::Move& move : moves) {
+        if (core::detail::apply_legal_move_and_settle(state, move).winner == state.current_side) {
+            return move;
+        }
+    }
+
     const int max_nodes = std::clamp(config.max_nodes, 1, 2000000);
     const std::size_t budget = static_cast<std::size_t>(max_nodes);
 
