@@ -1,8 +1,7 @@
 /// @file src/ai/ai.cpp
 /// @brief 决策分发、随机档、随机源与布阵。
 ///
-/// 具体搜索与评估由 `expectiminimax`、`mcts`、`race_eval` 提供；本文件只负责档位分发、
-/// “种子 + 局面”的复现约定，以及所有档位共用的阶段校验。
+/// 搜索和评估由各自的模块实现。这里统一校验阶段、按档位分发，并提供可复现的选步辅助函数。
 
 #include "ai.h"
 
@@ -22,6 +21,7 @@
 #include "ai_internal.h"
 #include "baseline.h"
 #include "core/board.h"
+#include "core/game_detail.h"
 #include "core/game_state.h"
 #include "core/rules.h"
 #include "core/types.h"
@@ -67,6 +67,24 @@ namespace detail {
 std::mt19937 make_engine(const core::GameState& state) {
     const std::uint64_t mixed = hash_state(state) ^ g_seed.load(std::memory_order_relaxed);
     return std::mt19937(static_cast<std::uint32_t>(mixed ^ (mixed >> 32)));
+}
+
+std::optional<core::Move> direct_move(const core::GameState& state,
+                                      const core::rules::LegalMoveList& moves) {
+    if (moves.empty()) {
+        throw std::invalid_argument("局面没有合法着法可走");
+    }
+    if (moves.size() == 1) {
+        return moves[0];
+    }
+
+    // 边界估值也可能达到 1，先取已经能进角或吃光对方的走法。
+    for (const core::Move& move : moves) {
+        if (core::detail::apply_legal_move_and_settle(state, move).winner == state.current_side) {
+            return move;
+        }
+    }
+    return std::nullopt;
 }
 
 core::Move pick_tied_move(const core::GameState& state, const std::vector<core::Move>& moves,

@@ -284,6 +284,19 @@ int main() {
         expect(test_support::same_state(state, before), "MCTS 模拟结束后保留原局面和骰点");
     }
 
+    // 双方各剩一子，骰点不影响可选走法。红方只有向右能保证取胜。
+    {
+        auto state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {2, 0}, core::Side::Red, 1);
+        put_piece(state, {3, 3}, core::Side::Blue, 1);
+        ai::PlayerConfig config;
+        config.search = ai::SearchKind::Mcts;
+        config.mcts.playouts = 30;
+        ai::set_random_seed(42);
+        const core::Move move = ai::decide_move(state, config);
+        expect(move == core::Move{{2, 0}, {2, 1}}, "MCTS 模拟中双方优先走立即获胜的棋");
+    }
+
     // 9. 只有一个合法着法时直接返回（红方在 (4,3) 只能进 (4,4)）。
     {
         core::GameState state = make_thinking_state(core::Side::Red, 1);

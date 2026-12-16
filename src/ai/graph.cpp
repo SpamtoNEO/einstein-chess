@@ -16,7 +16,6 @@
 #include <limits>
 #include <queue>
 #include <random>
-#include <stdexcept>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -239,18 +238,8 @@ double move_value(const MoveEdge& edge, std::vector<GraphNode>& nodes, std::vect
 core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
                         const NtupleWeights* ntuple) {
     const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
-    if (moves.empty()) {
-        throw std::invalid_argument("局面没有合法着法可走");
-    }
-    if (moves.size() == 1) {
-        return moves[0];
-    }
-
-    // 边界估值也可能达到 1，先取已经能进角或吃光对方的走法。
-    for (const core::Move& move : moves) {
-        if (core::detail::apply_legal_move_and_settle(state, move).winner == state.current_side) {
-            return move;
-        }
+    if (const auto move = direct_move(state, moves)) {
+        return *move;
     }
 
     const int max_nodes = std::clamp(config.max_nodes, 1, 2000000);

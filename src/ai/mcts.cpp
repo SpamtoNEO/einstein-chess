@@ -13,7 +13,6 @@
 #include <limits>
 #include <memory_resource>
 #include <random>
-#include <stdexcept>
 #include <vector>
 
 #include "ai_internal.h"
@@ -70,6 +69,7 @@ struct MoveBranch {
 struct DecisionNode {
     DiceFaces faces;  // 掷出这些点数时可以走完全相同的一组棋
     int visits = 0;
+    int win_index = -1;            // 第一手立即胜着在 moves 中的下标，-1 表示没有
     DecisionNode* next = nullptr;  // 同一走法下的下一组骰面
     std::pmr::vector<MoveBranch> moves;
 
@@ -106,6 +106,9 @@ DecisionNode& Search::expand(const core::GameState& state,
     node.moves.reserve(moves.size());
     for (const core::Move& move : moves) {
         const auto next = core::detail::apply_legal_move_and_settle(state, move);
+        if (node.win_index < 0 && next.winner == state.current_side) {
+            node.win_index = static_cast<int>(node.moves.size());
+        }
         const double score = std::clamp(position_value(next), 0.0, 1.0);
         node.moves.emplace_back(move, state.current_side == root ? score : 1.0 - score);
     }
@@ -206,6 +209,15 @@ double Search::simulate(DecisionNode& node, const core::GameState& state, int re
         const int depth = config.leaf_search_depth;
         return depth <= 0 ? position_value(state) : search_move_node(state, depth, root, ntuple);
     }
+    // 双方能直接获胜时都走胜着，累计收益仍从根方看。
+    if (node.win_index >= 0) {
+        auto& win = node.moves[static_cast<std::size_t>(node.win_index)];
+        const double value = state.current_side == root ? 1.0 : 0.0;
+        ++win.visits;
+        ++node.visits;
+        win.value += value;
+        return value;
+    }
     auto& branch = select_move(node, state.current_side == root, config.exploration, rng);
     auto next = core::detail::apply_legal_move_and_settle(state, branch.move.unpack());
     double value = 0.0;
@@ -246,19 +258,8 @@ core::Move most_visited_move(const DecisionNode& root) {
 core::Move choose_mcts(const core::GameState& state, const MctsConfig& config,
                        const NtupleWeights* ntuple) {
     const auto moves = core::rules::collect_legal_moves(state.rules_view());
-    if (moves.empty()) {
-        throw std::invalid_argument("局面没有合法着法可走");
-    }
-    if (moves.size() == 1) {
-        return moves[0];
-    }
-
-    const core::Side root = state.current_side;
-    // 能立即进角或吃光对方时，不把必胜着交给抽样决定。
-    for (const core::Move& move : moves) {
-        if (core::detail::apply_legal_move_and_settle(state, move).winner == root) {
-            return move;
-        }
+    if (const auto move = direct_move(state, moves)) {
+        return *move;
     }
 
     const int playouts = std::max(1, config.playouts);
