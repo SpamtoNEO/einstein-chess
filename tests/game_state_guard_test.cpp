@@ -5,28 +5,19 @@
 /// 存档边界由 state_validation_test.cpp 覆盖；这里覆盖调用方绕开界面、直接驱动
 /// core 的路径。每条断言都配一次状态快照比较，避免“抛了异常但状态已被改坏”。
 
-#include <optional>
 #include <stdexcept>
-#include <string>
-#include <string_view>
 
 #include "core/board.h"
 #include "core/game.h"
 #include "core/game_state.h"
 #include "core/types.h"
+#include "game_fixture.h"
 #include "test_support.h"
 
 using test_support::expect;
+using test_support::same_state;
 
 namespace {
-
-/// @brief 逐字段比较两个局面，包含棋盘快照。
-bool same_state(const core::GameState& a, const core::GameState& b) {
-    return a.player1_side == b.player1_side && a.current_side == b.current_side &&
-           a.phase == b.phase && a.current_dice == b.current_dice && a.winner == b.winner &&
-           a.player1_ready == b.player1_ready && a.player2_ready == b.player2_ready &&
-           a.board.to_string() == b.board.to_string();
-}
 
 /// @brief 断言调用抛出 std::invalid_argument。
 template <typename Fn>
@@ -163,6 +154,12 @@ int main() {
         game.submit_layout(core::Side::Red, {1, 2, 3, 4, 5, 6});
         game.submit_layout(core::Side::Blue, {1, 2, 3, 4, 5, 6});
         expect(throws_logic([&] { game.make_move({0, 0}, {0, 1}); }), "掷骰阶段拒绝走子");
+
+        // 即使快照里残留了能选中红 1 的骰点，掷骰阶段也不允许直接落子。
+        auto state = game.get_state();
+        state.current_dice = 1;
+        expect(throws_invalid([&] { (void)core::apply_move_and_settle(state, {0, 0}, {0, 1}); }),
+               "直接结算拒绝阶段和骰点不符的局面");
 
         core::Game over;
         over.load_game(make_game_over_state());

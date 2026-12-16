@@ -115,17 +115,19 @@ void Game::roll_dice() {
 }
 
 GameState apply_move_and_settle(const GameState& state, Pos from, Pos to) {
+    // RulesView 只有行棋方、棋盘和骰点，走子阶段在这里检查。
+    if (state.phase != Phase::Thinking) {
+        throw std::invalid_argument("走子要求处于思考阶段");
+    }
     // 非法走法在这里抛出，state 不受影响（apply_move 先校验后修改）。
     GameState next = state;
-    const rules::RulesView view{next.board, state.current_side, state.current_dice};
-    rules::apply_move(next.board, view, {from, to});
+    rules::apply_move(next.board, next.rules_view(), {from, to});
     return settle_after_move(std::move(next));
 }
 
 GameState detail::apply_legal_move_and_settle(const GameState& state, const Move& move) {
     GameState next = state;
-    const rules::RulesView view{next.board, state.current_side, state.current_dice};
-    rules::detail::apply_legal_move(next.board, view, move);
+    rules::detail::apply_legal_move(next.board, next.rules_view(), move);
     return settle_after_move(std::move(next));
 }
 

@@ -103,7 +103,7 @@ private:
 
 /// @brief 在 state 的副本上走子并完成结算，返回新状态。
 /// @pre `state.phase` 是 `Thinking`，且 `state.current_dice` 有值。
-/// @throws std::invalid_argument 阶段/骰子/走法非法（原因来自 rules::check_move）
+/// @throws std::invalid_argument 阶段、骰子或走法非法
 /// @note 带校验的公共入口；“走子 → 判胜 → 未分胜负则换手并回到 ThrowingDice → 清骰”
 ///       的唯一实现是 game.cpp 的 settle_after_move，AI 热路径走 core::detail 入口。
 [[nodiscard]] GameState apply_move_and_settle(const GameState& state, Pos from, Pos to);
