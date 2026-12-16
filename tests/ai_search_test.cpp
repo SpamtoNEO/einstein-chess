@@ -625,8 +625,15 @@ int main() {
         put_piece(state, {3, 3}, core::Side::Red, 1);
         put_piece(state, {0, 2}, core::Side::Red, 4);
         put_piece(state, {1, 1}, core::Side::Blue, 1);
+        const double win = ai::detail::search_move_node(state, 1, core::Side::Red);
+        state.current_dice = 4;
+        expect(ai::detail::search_move_node(state, 1, core::Side::Red) == 0.0,
+               "红 4 走完后蓝方必能进角，竞速评分为零");
         state.phase = core::Phase::ThrowingDice;
         state.current_dice.reset();
+        // 掷出 4、5、6 仍然只能走零分的红 4。
+        const double score = ai::detail::search_chance_node(state, 1, core::Side::Red);
+        expect(std::abs(score - win / 2) < 1e-12, "零分棋子仍在场，不能把它的骰面都让给红 1");
         for (const auto root : {core::Side::Red, core::Side::Blue}) {
             double sum = 0.0;
             auto rolled = state;
@@ -639,6 +646,39 @@ int main() {
             expect(std::abs(value - sum / core::kDiceFaceCount) < 1e-12,
                    "按棋子去重与逐骰搜索的平均分一致");
         }
+    }
+
+    // 红方走完后，蓝 1 和蓝 4 各能走到三个空格。竞速表只会看到三组距离，
+    // 分别是都不变、蓝 1 走近、蓝 4 走近。每步红棋还要计入一次蓝方掷骰节点。
+    {
+        auto state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {0, 0}, core::Side::Red, 1);
+        put_piece(state, {3, 2}, core::Side::Blue, 1);
+        put_piece(state, {4, 1}, core::Side::Blue, 4);
+        ai::ExpectiminimaxConfig options;
+        options.max_depth = 2;
+        const auto race = ai::detail::choose_expectiminimax(state, options);
+        expect(race.stats.nodes == 3 * (1 + 3) && !race.stats.solved,
+               "每个掷骰局面只评估三组不同的距离，复用估分仍未算到底");
+        const ai::detail::NtupleWeights weights;
+        const auto ntuple = ai::detail::choose_expectiminimax(state, options, &weights);
+        expect(ntuple.stats.nodes == 3 * (1 + 6), "n-tuple 按具体落点分别评估");
+    }
+
+    // 向下和右下都能走近一格，但只有右下能吃掉蓝方最后一子。
+    {
+        auto state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {1, 2}, core::Side::Red, 1);
+        put_piece(state, {2, 3}, core::Side::Blue, 1);
+        state.phase = core::Phase::ThrowingDice;
+        state.current_dice.reset();
+        expect(ai::detail::search_chance_node(state, 1, core::Side::Red) > 1.0,
+               "吃光对手按终局计分，不能复用走到空格的评分");
+
+        state.board.at({2, 3}) = {};
+        put_piece(state, {3, 2}, core::Side::Blue, 1);
+        expect(ai::detail::search_chance_node(state, 2, core::Side::Red) == 1.0,
+               "多搜一层时向下会被吃，右下能抢先到达，必须分别搜索");
     }
 
     // 14c. 真实搜索命中：第二次调用必须命中，且与无表结果一致。

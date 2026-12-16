@@ -10,6 +10,7 @@
 #include <array>
 #include <chrono>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -136,8 +137,7 @@ double move_node_impl(const core::GameState& state, int depth, core::Side root,
 SearchValue chance_node_impl(const core::GameState& state, int depth, core::Side root,
                              const NtupleWeights* ntuple, TranspositionTable* tt,
                              SearchContext& ctx, endgame::Probe probe) {
-    // 机会节点另记一份：`nodes` 沿用"进入搜索的节点"口径（预算按它算，历史标定不必重算），
-    // `chance_nodes` 单独计数，让"一步棋展开出多少机会节点"可以被观测。
+    // 节点预算只统计实际进入搜索的节点，复用同一个竞速评分时不重复计数。
     ++ctx.nodes;
     ++ctx.chance_nodes;
     if (ctx.should_stop()) {
@@ -163,34 +163,60 @@ SearchValue chance_node_impl(const core::GameState& state, int depth, core::Side
     // 因此先为每枚可动棋子搜索一次最优走法，再按各骰点的可选编号取最优值。
     const core::Side mover = state.current_side;
     const bool maximizing = (mover == root);
-    const auto alive = [&](int id) { return state.board.has_piece(mover, id); };
     constexpr double kInfinity = std::numeric_limits<double>::infinity();
 
-    std::array<double, core::Board::kPiecesPerSide + 1> piece_value{};
+    std::array<std::optional<double>, core::Board::kPiecesPerSide + 1> piece_value{};
     bool solved = true;
     core::GameState with_dice = state;
     with_dice.phase = core::Phase::Thinking;
+    const auto search = [&](const core::Move& move) {
+        return search_after_move(with_dice, move, depth, root, ntuple, tt, ctx, probe);
+    };
+
+    // 竞速表只看各编号到目标角的距离。走到空格且距离不变时，不同棋子也能共用评分。
+    std::optional<SearchValue> unchanged;
     for (int id = 1; id <= core::Board::kPiecesPerSide; ++id) {
-        if (!alive(id)) {
+        if (!state.board.has_piece(mover, id)) {
             continue;
         }
         // 每枚存活棋子都有对应的骰面，掷中该编号时只能走它。
         with_dice.current_dice = id;
         const auto moves = core::rules::collect_legal_moves(with_dice.rules_view());
+        // 走近一步只会改变当前棋子的距离，因此每枚棋子单独保存这份评分。
+        std::optional<SearchValue> closer;
+        const auto score_move = [&](const core::Move& move) {
+            if (depth != 1 || ntuple != nullptr ||
+                state.board.at(move.to).side != core::Side::None) {
+                return search(move);
+            }
+            const int distance = distance_to_goal(move.to, mover);
+            if (distance == 0) {
+                return search(move);  // 进角按终局计分
+            }
+            auto& leaf = distance == distance_to_goal(move.from, mover) ? unchanged : closer;
+            if (!leaf) {
+                leaf = search(move);
+            }
+            return *leaf;
+        };
+
         double best = maximizing ? -kInfinity : kInfinity;
         for (const core::Move& move : moves) {
-            const auto value =
-                search_after_move(with_dice, move, depth, root, ntuple, tt, ctx, probe);
+            const auto value = score_move(move);
             if (ctx.aborted) {
                 return {};
             }
-            // 暂时落后的走法也可能在下一轮反超，必须检查所有分支。
+            // 暂时落后的走法也可能在下一轮反超，复用的估分同样表示还没算到底。
             solved = solved && value.solved;
             best = maximizing ? std::max(best, value.score) : std::min(best, value.score);
         }
         piece_value[static_cast<std::size_t>(id)] = best;
     }
 
+    // 每枚在场棋子都有评分，选子时无需为每个骰点重新扫描棋盘。
+    const auto alive = [&](int id) {
+        return piece_value[static_cast<std::size_t>(id)].has_value();
+    };
     double sum = 0.0;
     for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
         double face = maximizing ? -kInfinity : kInfinity;
@@ -198,7 +224,7 @@ SearchValue chance_node_impl(const core::GameState& state, int depth, core::Side
             if (id <= 0) {
                 continue;
             }
-            const double value = piece_value[static_cast<std::size_t>(id)];
+            const double value = *piece_value[static_cast<std::size_t>(id)];
             face = maximizing ? std::max(face, value) : std::min(face, value);
         }
         // 和走子节点一样，只有在该骰面无棋可走时才做静态评估。
