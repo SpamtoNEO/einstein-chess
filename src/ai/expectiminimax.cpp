@@ -2,7 +2,7 @@
 /// @brief Expectiminimax 搜索实现：固定深度，或按节点/墙钟预算的迭代加深。
 ///
 /// 己方选最大值，对方选最小值，掷骰节点取各骰面的平均值。叶节点按配置评估。
-/// 搜索只读传入局面，掷骰节点只修改自己的副本。预算行为见 `SearchConfig`。
+/// 搜索只读传入局面，掷骰节点只修改自己的副本。预算行为见 `ExpectiminimaxConfig`。
 
 #include "expectiminimax.h"
 
@@ -220,7 +220,8 @@ double search_chance_node(const core::GameState& state, int depth, core::Side ro
     return chance_node_impl(state, depth, root, ntuple, tt, ctx);
 }
 
-SearchOutcome choose_expectiminimax(const core::GameState& state, const SearchOptions& options,
+SearchOutcome choose_expectiminimax(const core::GameState& state,
+                                    const ExpectiminimaxConfig& options,
                                     const NtupleWeights* ntuple) {
     // 置换表是本次决策的局部缓存；不跨手复用，避免把上一局的深度/视角带进来。
     TranspositionTable table;
@@ -297,7 +298,7 @@ SearchOutcome choose_expectiminimax(const core::GameState& state, const SearchOp
 
 core::Move choose_expectiminimax(const core::GameState& state, int max_depth,
                                  const NtupleWeights* ntuple) {
-    SearchOptions options;
+    ExpectiminimaxConfig options;
     options.min_depth = std::max(1, max_depth);
     options.max_depth = std::max(1, max_depth);
     return choose_expectiminimax(state, options, ntuple).move;

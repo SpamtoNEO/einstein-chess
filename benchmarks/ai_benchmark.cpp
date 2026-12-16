@@ -276,12 +276,8 @@ LatencyStats measure_latency(const core::GameState& state, std::string_view name
     stats.max_ms = samples.back();
 
     // 额外跑一次取节点数与实际到达深度，只用于校准预算，不计入延迟样本。
-    ai::detail::SearchOptions options;
-    options.min_depth = config.expectiminimax.min_depth;
-    options.max_depth = config.expectiminimax.max_depth;
-    options.node_budget = config.expectiminimax.node_budget;
-    options.time_budget_ms = config.expectiminimax.time_budget_ms;
-    const ai::detail::SearchOutcome probe = ai::detail::choose_expectiminimax(state, options);
+    const ai::detail::SearchOutcome probe =
+        ai::detail::choose_expectiminimax(state, config.expectiminimax);
 
     std::cout << std::left << std::setw(10) << name << std::right << std::fixed
               << std::setprecision(2) << " min=" << std::setw(7) << stats.min_ms

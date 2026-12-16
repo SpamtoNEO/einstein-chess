@@ -33,7 +33,7 @@ cmake --build build-bench --target einstein_benchmark --parallel 8
 
 | 参数        | 含义                                   | 默认 |
 | ----------- | -------------------------------------- | ---- |
-| `--depth D` | 最大搜索深度，1~10；不受 `SearchConfig` 默认值影响 | 4 |
+| `--depth D` | 最大搜索深度，1~10；不受 `ExpectiminimaxConfig` 默认值影响 | 4 |
 | `--min-depth D` | 迭代加深的起始深度，1~10，需不大于 `--depth` | 1 |
 | `--node-budget N` | 节点预算；`0` 表示不限节点 | 0 |
 | `--repeats N` | 每个局面的采样次数，至少 5           | 20   |
@@ -48,7 +48,7 @@ cmake --build build-bench --target einstein_benchmark --parallel 8
 ### 每手延迟
 
 对四种合法局面各测 `--repeats` 次（默认 20），先跑一次 warmup，再用 `std::chrono::steady_clock` 记录每次
-`ai::decide_move(state, config)` 的墙钟耗时；基准显式设置深度，不受 `SearchConfig`
+`ai::decide_move(state, config)` 的墙钟耗时；基准显式设置深度，不受 `ExpectiminimaxConfig`
 当前默认值影响：
 
 - **opening**：6v6 初始布阵，骰点 5，恰好选中 5 号，只有一枚可选子；

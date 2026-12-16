@@ -149,38 +149,25 @@ int main() {
     // PlayerConfig 是统一入口：能表达随机、期望搜索、MCTS 的组合。
     {
         ai::set_random_seed(7);
-        const core::Move by_random = ai::decide_move(
-            state, ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Race, {}, {}, {}});
-        expect(is_legal(state, by_random), "PlayerConfig 随机档返回合法着法");
+        const ai::PlayerConfig random{ai::SearchKind::Random};
+        expect(is_legal(state, ai::decide_move(state, random)), "PlayerConfig 随机档返回合法着法");
 
-        ai::SearchConfig search;
-        search.max_depth = 2;
-        const core::Move by_search = ai::decide_move(
-            state,
-            ai::PlayerConfig{ai::SearchKind::Expectiminimax, ai::EvalKind::Race, search, {}, {}});
-        expect(is_legal(state, by_search), "PlayerConfig 期望搜索返回合法着法");
+        ai::PlayerConfig search;
+        search.expectiminimax.max_depth = 2;
+        expect(is_legal(state, ai::decide_move(state, search)),
+               "PlayerConfig 期望搜索返回合法着法");
 
-        ai::MctsConfig mcts;
-        mcts.playouts = 200;
-        mcts.leaf_search_depth = 1;
-        const core::Move by_mcts = ai::decide_move(
-            state, ai::PlayerConfig{ai::SearchKind::Mcts, ai::EvalKind::Race, {}, mcts, {}});
-        expect(is_legal(state, by_mcts), "PlayerConfig MCTS 返回合法着法");
+        ai::PlayerConfig mcts{ai::SearchKind::Mcts};
+        mcts.mcts.playouts = 200;
+        mcts.mcts.leaf_search_depth = 1;
+        expect(is_legal(state, ai::decide_move(state, mcts)), "PlayerConfig MCTS 返回合法着法");
 
-        ai::SearchConfig ntuple_search;
-        ntuple_search.max_depth = 2;
-        const core::Move by_search_ntuple =
-            ai::decide_move(state, ai::PlayerConfig{ai::SearchKind::Expectiminimax,
-                                                    ai::EvalKind::Ntuple,
-                                                    ntuple_search,
-                                                    {},
-                                                    kNtuplePath});
-        expect(is_legal(state, by_search_ntuple), "PlayerConfig 期望搜索 + n-tuple 返回合法着法");
-
-        const core::Move by_mcts_ntuple = ai::decide_move(
-            state,
-            ai::PlayerConfig{ai::SearchKind::Mcts, ai::EvalKind::Ntuple, {}, mcts, kNtuplePath});
-        expect(is_legal(state, by_mcts_ntuple), "PlayerConfig MCTS + n-tuple 返回合法着法");
+        search.eval = ai::EvalKind::Ntuple;
+        search.weights_path = kNtuplePath;
+        mcts.eval = ai::EvalKind::Ntuple;
+        mcts.weights_path = kNtuplePath;
+        expect(is_legal(state, ai::decide_move(state, search)), "期望搜索 + n-tuple 返回合法着法");
+        expect(is_legal(state, ai::decide_move(state, mcts)), "MCTS + n-tuple 返回合法着法");
 
         ai::PlayerConfig illegal;
         illegal.search = ai::SearchKind::Random;

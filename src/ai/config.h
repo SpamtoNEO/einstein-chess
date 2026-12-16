@@ -63,7 +63,7 @@ inline constexpr std::array kEvalKinds = {EvalKind::Race, EvalKind::Ntuple};
 ///
 /// 两项预算均为零时只搜 `max_depth`。启用任一预算后从 `min_depth` 逐层加深，
 /// 达到任一上限时优先使用最近一次完整结果。仅按节点数限制时，中断点可复现。
-struct SearchConfig {
+struct ExpectiminimaxConfig {
     /// 固定深度模式下的搜索深度，按 ply（走子手数）计：1 只看当前这一步。
     int max_depth = 5;
     /// 迭代加深的起始深度；预算足够时一定会搜满这一层。至少为 1，且不超过 `max_depth`。
@@ -112,9 +112,9 @@ inline constexpr long long kMaxTimeBudgetMs = 86'400'000LL;
 struct PlayerConfig {
     SearchKind search = SearchKind::Expectiminimax;
     EvalKind eval = EvalKind::Race;
-    SearchConfig expectiminimax{};
+    ExpectiminimaxConfig expectiminimax{};
     MctsConfig mcts{};
-    std::string_view weights_path;
+    std::string_view weights_path{};
     GraphConfig graph{};
 };
 
@@ -125,7 +125,7 @@ struct PlayerConfig {
     if (!is_valid_search_kind(config.search) || !is_valid_eval_kind(config.eval)) {
         return false;
     }
-    const SearchConfig& search = config.expectiminimax;
+    const ExpectiminimaxConfig& search = config.expectiminimax;
     if (search.max_depth < 1 || search.min_depth < 1 || search.min_depth > search.max_depth) {
         return false;
     }

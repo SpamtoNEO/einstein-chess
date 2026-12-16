@@ -42,25 +42,28 @@ struct LevelPreset {
 /// @brief 档位预设表；新增档位只改这里与 `Level` 的枚举定义。
 /// @note token 必须唯一且非空；`kAllLevels` 由这张表派生，避免两份档位列表漂移。
 /// @note 菜单顺序不表示棋力。为缩短玩家等待时间，部分档位使用低于 `config.h` 默认值的预算。
-inline constexpr std::array kLevelPresets = {
-    LevelPreset{Level::Search, "search", "期望搜索",
-                PlayerConfig{SearchKind::Expectiminimax, EvalKind::Race, {}, {}, {}, {}}},
-    LevelPreset{Level::Graph, "graph", "有界图搜索",
-                PlayerConfig{SearchKind::Graph, EvalKind::Race, {}, {}, {}, GraphConfig{20000}}},
-    LevelPreset{Level::Mcts, "mcts", "蒙特卡洛树搜索",
-                PlayerConfig{SearchKind::Mcts, EvalKind::Race, {}, MctsConfig{1500}, {}}},
-    LevelPreset{Level::Random, "random", "随机",
-                PlayerConfig{SearchKind::Random, EvalKind::Race, {}, {}, {}}},
-};
+inline constexpr auto kLevelPresets = [] {
+    PlayerConfig graph{SearchKind::Graph};
+    graph.graph.max_nodes = 20000;
+    PlayerConfig mcts{SearchKind::Mcts};
+    mcts.mcts.playouts = 1500;
+    return std::array{
+        LevelPreset{Level::Search, "search", "期望搜索", PlayerConfig{SearchKind::Expectiminimax}},
+        LevelPreset{Level::Graph, "graph", "有界图搜索", graph},
+        LevelPreset{Level::Mcts, "mcts", "蒙特卡洛树搜索", mcts},
+        LevelPreset{Level::Random, "random", "随机", PlayerConfig{SearchKind::Random}},
+    };
+}();
 
 /// @brief Botzone 每手在时间预算内逐层加深，给进程启动和输入输出留出余量。
 /// @note 截止时间只约束搜索部分。即使固定种子，机器负载也可能改变完成的深度。
-inline constexpr PlayerConfig kBotzoneConfig{SearchKind::Expectiminimax,
-                                             EvalKind::Race,
-                                             SearchConfig{8, 4, 0, 800},
-                                             MctsConfig{},
-                                             {},
-                                             GraphConfig{}};
+inline constexpr auto kBotzoneConfig = [] {
+    PlayerConfig config{SearchKind::Expectiminimax};
+    config.expectiminimax.max_depth = 8;
+    config.expectiminimax.min_depth = 4;
+    config.expectiminimax.time_budget_ms = 800;
+    return config;
+}();
 
 /// @brief 默认布阵：己方第 i 个初始格放 `layout[i]` 号棋子。
 /// @note `{1,2,5,6,3,4}` 与 `{6,5,2,1,4,3}` 在规则下完全等价：把棋子号码映射为 7-k、

@@ -5,6 +5,7 @@
 
 #include <cstddef>
 
+#include "config.h"
 #include "core/game_state.h"
 #include "core/types.h"
 
@@ -12,17 +13,6 @@ namespace ai::detail {
 
 class NtupleWeights;
 class TranspositionTable;
-
-/// @brief 一次搜索的深度与预算。
-///
-/// 两项预算均为 0 时只搜 max_depth。启用任一预算后逐层加深，优先采用最后一层完整结果。
-/// 仅按节点数限制时，中断点可复现。时间按一定节点间隔检查，实际用时可能超过预算。
-struct SearchOptions {
-    int min_depth = 1;             ///< 迭代加深的起始深度
-    int max_depth = 5;             ///< 固定深度，或迭代加深的上限
-    long long node_budget = 0;     ///< 节点预算；<=0 表示不限
-    long long time_budget_ms = 0;  ///< 墙钟预算（毫秒），<=0 表示不限
-};
 
 /// @brief 一次决策的搜索统计。只读输出，不参与决策。
 struct SearchStats {
@@ -70,10 +60,10 @@ struct SearchOutcome {
 /// @return 选定的着法与本次搜索统计
 /// @throws std::invalid_argument 枚举不到任何合法着法
 [[nodiscard]] SearchOutcome choose_expectiminimax(const core::GameState& state,
-                                                  const SearchOptions& options,
+                                                  const ExpectiminimaxConfig& options,
                                                   const NtupleWeights* ntuple = nullptr);
 
-/// @brief 固定深度版的便捷入口，等价于只设 `max_depth` 的 `SearchOptions`。
+/// @brief 固定深度版的便捷入口，等价于只设 `max_depth` 的 `ExpectiminimaxConfig`。
 /// @param state 当前对局状态
 /// @param max_depth 搜索深度，按 ply 计；小于 1 时按 1 处理
 /// @param ntuple 可选的 n-tuple 叶节点评估；为空时用竞速表

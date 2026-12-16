@@ -20,8 +20,8 @@ namespace {
 /// 4 局、2 个布阵、配对模式的基准配置；两方都用随机档，保证测试不依赖搜索耗时。
 benchmark::MatchConfig make_config() {
     benchmark::MatchConfig config;
-    config.a = ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Race, {}, {}, {}};
-    config.b = ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Race, {}, {}, {}};
+    config.a = ai::PlayerConfig{ai::SearchKind::Random};
+    config.b = ai::PlayerConfig{ai::SearchKind::Random};
     config.games = 4;
     config.ai_seed = 123;
     config.dice_seed = 456;
@@ -131,7 +131,7 @@ int main() {
     expect_invalid(bad, "拒绝非法搜索算法");
 
     bad = config;
-    bad.a = ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Ntuple, {}, {}, {}};
+    bad.a = ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Ntuple};
     expect_invalid(bad, "拒绝随机档配 n-tuple 评估");
 
     // 6. 起始局面：文本往返、非法行拒绝、从指定局面开局。
@@ -162,8 +162,8 @@ int main() {
 
     // 起始局面自带棋盘，布阵来源不参与：即使两个布阵集合为空也必须能跑。
     benchmark::MatchConfig from_start = make_config();
-    from_start.a = ai::PlayerConfig{
-        ai::SearchKind::Expectiminimax, ai::EvalKind::Race, ai::SearchConfig{4, 1}, {}, {}};
+    from_start.a = ai::PlayerConfig{};
+    from_start.a.expectiminimax.max_depth = 4;
     from_start.b = from_start.a;
     from_start.games = 2;
     from_start.layouts_a.clear();

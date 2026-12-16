@@ -145,16 +145,6 @@ void require_thinking_phase(const core::GameState& state) {
     }
 }
 
-// 把配置里的深度与预算原样交给搜索；两种模式由预算字段是否为零决定。
-detail::SearchOptions to_search_options(const SearchConfig& config) {
-    detail::SearchOptions options;
-    options.min_depth = config.min_depth;
-    options.max_depth = config.max_depth;
-    options.node_budget = config.node_budget;
-    options.time_budget_ms = config.time_budget_ms;
-    return options;
-}
-
 }  // namespace
 
 std::string level_name(Level level) {
@@ -330,17 +320,13 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config)
             return detail::choose_defense_move(state);
         case SearchKind::Expectiminimax:
             if (config.eval == EvalKind::Race) {
-                return detail::choose_expectiminimax(
-                           state, to_search_options(config.expectiminimax), nullptr)
-                    .move;
+                return detail::choose_expectiminimax(state, config.expectiminimax, nullptr).move;
             } else {
                 const std::string path = config.weights_path.empty()
                                              ? detail::default_ntuple_weights_path()
                                              : std::string(config.weights_path);
                 const detail::NtupleWeights& weights = detail::cached_ntuple_weights(path);
-                return detail::choose_expectiminimax(
-                           state, to_search_options(config.expectiminimax), &weights)
-                    .move;
+                return detail::choose_expectiminimax(state, config.expectiminimax, &weights).move;
             }
         case SearchKind::Mcts:
             if (config.eval == EvalKind::Race) {

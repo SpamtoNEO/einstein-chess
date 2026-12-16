@@ -667,7 +667,7 @@ int main() {
     {
         const auto state = budget_test_state();
 
-        ai::detail::SearchOptions options;
+        ai::ExpectiminimaxConfig options;
         options.min_depth = 1;
         options.max_depth = 4;
         // 两项预算都为零时只搜固定深度，无法覆盖逐层加深。
@@ -687,7 +687,7 @@ int main() {
     {
         const auto state = budget_test_state();
 
-        ai::detail::SearchOptions options;
+        ai::ExpectiminimaxConfig options;
         options.min_depth = 1;
         options.max_depth = 6;
         options.node_budget = 50;
@@ -707,7 +707,7 @@ int main() {
     {
         const auto state = budget_test_state();
 
-        ai::detail::SearchOptions options;
+        ai::ExpectiminimaxConfig options;
         options.min_depth = 1;
         options.max_depth = 8;
         options.node_budget = 5000;
@@ -743,7 +743,7 @@ int main() {
     {
         const auto state = budget_test_state();
 
-        ai::detail::SearchOptions options;
+        ai::ExpectiminimaxConfig options;
         options.min_depth = 1;
         options.max_depth = 8;
         options.time_budget_ms = 1;
