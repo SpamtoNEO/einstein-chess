@@ -106,9 +106,8 @@ set_tests_properties(ntuple_train_depth PROPERTIES TIMEOUT 90 LABELS ai)
 set_tests_properties(ntuple_train_validation PROPERTIES TIMEOUT 30 LABELS ai)
 
 add_executable(test_botzone_protocol botzone_protocol_test.cpp)
-# 测试用规则和 AI 单独核对协议结果。
-target_link_libraries(test_botzone_protocol PRIVATE
-    einstein_botzone_protocol einstein_core einstein_ai einstein_warnings)
+add_dependencies(test_botzone_protocol einstein_endgame_table)
+target_link_libraries(test_botzone_protocol PRIVATE einstein_botzone_protocol einstein_warnings)
 einstein_add_test(botzone_protocol test_botzone_protocol TIMEOUT 60 LABEL botzone)
 
 add_test(NAME botzone_process

@@ -55,14 +55,14 @@ inline constexpr auto kLevelPresets = [] {
     };
 }();
 
-/// @brief Botzone 每手在时间预算内逐层加深，给进程启动和输入输出留出余量。
-/// @note 截止时间只约束搜索部分。即使固定种子，机器负载也可能改变完成的深度。
+/// @brief Botzone 使用四子表，期望搜索按时间预算逐层加深。
+/// @note 预算只约束搜索，还要给收发消息和机器负载波动留出时间。
 inline constexpr auto kBotzoneConfig = [] {
     PlayerConfig config{SearchKind::Expectiminimax};
     config.expectiminimax.max_depth = 8;
     config.expectiminimax.min_depth = 4;
     config.expectiminimax.time_budget_ms = 800;
-    config.use_endgame_table = false;  // 单文件提交不依赖外部四子表。
+    config.use_endgame_table = true;
     return config;
 }();
 
@@ -153,6 +153,10 @@ inline constexpr auto kAllLevels = [] {
 ///       所以"红方用 L"与"蓝方用 L"是同一局面的旋转像。
 /// @note 布阵与种子无关；种子只影响走子决策。
 [[nodiscard]] core::Board::Layout decide_layout();
+
+/// @brief 提前加载并校验四子表，后续搜索共用这份只读数据。
+/// @throws std::runtime_error 无法读取文件或校验失败。
+void preload_endgame_table();
 
 /// @brief 显式设置随机种子，便于测试/复现。
 /// 种子对整个进程生效。走子时用种子和局面构造随机引擎，限时搜索仍受负载影响。

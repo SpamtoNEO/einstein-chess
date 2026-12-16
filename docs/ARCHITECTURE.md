@@ -9,7 +9,7 @@
 | Botzone，平台对战 | [main_botzone.cpp](../src/ui/botzone/main_botzone.cpp) | [协议转换](../src/ui/botzone/botzone_protocol.cpp) → [AI 决策](../src/ai/ai.cpp) |
 
 三个入口各自处理输入输出。GUI 和 CLI 都用 `core::Game` 保持一整局游戏。
-Botzone 每次只处理一条请求。收到走棋请求时，它从请求重建局面，交给 AI 选一步，回复后退出。
+Botzone 在同一进程中复用四子表。每手都从平台发来的棋盘重建局面，交给 AI 选一步。
 
 ## 一手棋怎样走完
 

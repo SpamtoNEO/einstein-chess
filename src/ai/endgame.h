@@ -78,7 +78,7 @@ struct Table {
 /// @brief 校验后读入指定的表。缺失、截断或内容不符时抛出异常。
 [[nodiscard]] Table load(const std::filesystem::path& path);
 
-/// @brief 从程序旁的 data 目录加载，进程内共享只读实例。
+/// @brief 首次调用时从 data 目录加载，进程内共享只读实例。
 [[nodiscard]] const Table& table();
 
 /// @brief 根节点只数一次棋子，在搜索中随落子更新。默认构造表示不查表。

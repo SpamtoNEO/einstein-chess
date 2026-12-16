@@ -1,8 +1,5 @@
 /// @file src/ui/botzone/botzone_protocol.cpp
 /// @brief 解析 Botzone 请求、重建局面并调用 AI 决策。
-///
-/// 所有字段都做显式类型与范围检查：协议层宁可拒绝一帧，也不把截断后的
-/// 整数或残缺棋盘交给 AI。
 
 #include "botzone_protocol.h"
 
@@ -27,17 +24,10 @@ namespace {
 
 using json = nlohmann::json;
 
-/// 单帧输入的字节上限，与 main_botzone 的读入上限保持一致。
-constexpr std::size_t kMaxFrameBytes = 1024 * 1024;
-
-/// 历史条数上限：正常对局不超过百余手，超过这个数只可能是伪造或损坏的帧。
 constexpr std::size_t kMaxRequests = 1024;
-
-/// JSON 嵌套深度上限：解析器是递归下降，深嵌套会把栈打穿，索性先数一遍。
 constexpr std::size_t kMaxNesting = 64;
 
-/// @brief 统计文本里 JSON 的括号嵌套深度（跳过字符串字面量与转义）。
-/// @return 是否超过 limit
+// 在递归解析前限制嵌套层数。字符串内的括号不计入深度。
 [[nodiscard]] bool nesting_too_deep(std::string_view text, std::size_t limit) {
     std::size_t depth = 0;
     bool in_string = false;
@@ -67,18 +57,11 @@ constexpr std::size_t kMaxNesting = 64;
     return false;
 }
 
-// 阵营取值约定（裁判在 request 的 color 字段里给出）：0 = 红方（先手），1 = 蓝方。
 constexpr int kBotzoneRedPlayer = 0;
 constexpr int kBotzoneBluePlayer = 1;
-// 棋盘格编码：正数 = 红方棋子编号，负数 = 蓝方棋子编号，0 = 空格。
 constexpr int kNoPiece = 0;
 
-// 把 JSON 数值严格解析为 int。
-//
-// nlohmann::json::get<int>() 会在 64 位整数超出 int 时静默截断，例如
-// 4294967297 会变成 1，足以让棋子编号/骰子/阵营绕过后续范围检查。
-// 这里先按无符号/有符号 64 位读取，再做一次显式范围检查，确保协议层
-// 不会把一个“外面看起来很大”的值悄悄解释成合法的小整数。
+// 直接 get<int>() 可能把超出范围的大整数截断成合法的棋子编号或骰点。
 int checked_json_int(const json& value, std::string_view field_name) {
     const auto invalid = [field_name]() {
         return ProtocolError("字段 " + std::string(field_name) + " 必须是 32 位有符号整数");
@@ -104,27 +87,21 @@ int checked_json_int(const json& value, std::string_view field_name) {
     throw invalid();
 }
 
-// 校验并返回 0/1 阵营值。非整数或越界都按协议错误抛异常：静默当成某一方
-// 会让整局棋从一开始就走错颜色，反而不如让上层回空 response。
-int check_color(const json& value, std::string_view field_name) {
-    const int color = checked_json_int(value, field_name);
-    if (color != kBotzoneRedPlayer && color != kBotzoneBluePlayer) {
-        throw ProtocolError("字段 " + std::string(field_name) + " 的阵营取值非法");
-    }
-    return color;
-}
-
-// 从最新一帧 request 取本方阵营。裁判在每个 request 里都带 color 字段，
-// 这是平台上的唯一来源；缺字段或类型错误都必须拒绝，不能猜成红方。
-int resolve_color(const json& latest_req) {
-    if (!latest_req.contains("color")) {
+core::Side resolve_color(const json& request) {
+    if (!request.contains("color")) {
         throw ProtocolError("缺少 color 字段");
     }
-    return check_color(latest_req["color"], "request color");
+    switch (checked_json_int(request["color"], "color")) {
+        case kBotzoneRedPlayer:
+            return core::Side::Red;
+        case kBotzoneBluePlayer:
+            return core::Side::Blue;
+        default:
+            throw ProtocolError("color 的阵营取值非法");
+    }
 }
 
-// 把平台下发的二维棋盘解码成 core::Board。协议要求严格的 5x5 整数矩阵：
-// 缺行、缺列、非数组、非整数都拒绝，避免 AI 在残缺局面上决策。
+// 棋盘用正数表示红方编号，负数表示蓝方编号，0 表示空格。
 void decode_board(const json& board_json, core::GameState& state) {
     if (!board_json.is_array() || board_json.size() != core::Board::kSize) {
         throw ProtocolError("board 必须恰好有 5 行");
@@ -166,97 +143,54 @@ void decode_board(const json& board_json, core::GameState& state) {
     }
 }
 
-}  // namespace
-
-json empty_response() {
-    return json{{"response", json::object()}};
-}
-
-json handle_request(const json& input) {
+// 完整历史和单条请求都借用原 JSON。空历史沿用首次布阵的约定。
+const json* current_request(const json& input) {
     if (!input.is_object()) {
         throw ProtocolError("请求必须是 JSON 对象");
     }
-
-    // 先放一个空 response：走任何分支都能保证输出是结构合法的 JSON。
-    json output = empty_response();
-
-    // 缺 requests 字段按"空历史"处理。必须显式判断类型：value() 不会拒绝
-    // requests 是对象/数字等协议错误，后面 empty()/back() 的行为会变得不可控。
-    // 这里只取引用，不复制整段历史：一个伪造的超长历史不应该先被整份拷贝一遍。
-    const json* requests = nullptr;
-    if (input.contains("requests")) {
-        if (!input["requests"].is_array()) {
-            throw ProtocolError("requests 必须是数组");
-        }
-        requests = &input["requests"];
+    if (!input.contains("requests")) {
+        return input.contains("phase") ? &input : nullptr;
     }
 
-    if (requests == nullptr || requests->empty()) {
-        // 平台正常流程不会走到这里：布阵帧同样带 phase == "layout"。
-        // 只有本地手工用例会给空 requests，按布阵回复即可。
-        // Board::Layout 会被 nlohmann 直接序列化成 JSON 数组。
-        output["response"]["layout"] = ai::decide_layout();
-        return output;
+    const auto& requests = input["requests"];
+    if (!requests.is_array()) {
+        throw ProtocolError("requests 必须是数组");
     }
-    if (requests->size() > kMaxRequests) {
+    if (requests.size() > kMaxRequests) {
         throw ProtocolError("requests 超过 " + std::to_string(kMaxRequests) + " 条");
     }
-
-    // 历史里混入非对象会让后续按字段读取的行为不可控，整帧直接拒绝。
-    for (const auto& item : *requests) {
+    for (const auto& item : requests) {
         if (!item.is_object()) {
             throw ProtocolError("requests 的每个元素必须是 JSON 对象");
         }
     }
+    return requests.empty() ? nullptr : &requests.back();
+}
 
-    // 只看最后一个 request；更早的历史与本步决策无关。
-    const json& latest_req = requests->back();
-    if (latest_req.contains("phase") && !latest_req["phase"].is_string()) {
-        throw ProtocolError("phase 必须是字符串");
-    }
-    // phase 缺失时按空串处理，与无法识别的阶段一样返回空 response。
-    const std::string phase = latest_req.value("phase", "");
-
-    if (phase == "layout") {
-        // 平台要求重新布阵：与首次调用相同的响应。
-        output["response"]["layout"] = ai::decide_layout();
-        return output;
-    }
-
-    if (phase != "move") {
-        return output;
-    }
-
-    // 平台请求直接给出行棋方和骰点，发起方固定记为红方。
-    const bool is_red = resolve_color(latest_req) == kBotzoneRedPlayer;
+core::GameState decode_state(const json& request) {
     core::GameState state;
+    // 发起方只用于补全内部状态，行棋方以当手的 color 为准。
     state.player1_side = core::Side::Red;
-    state.current_side = is_red ? core::Side::Red : core::Side::Blue;
+    state.current_side = resolve_color(request);
     state.phase = core::Phase::Thinking;
     state.player1_ready = true;
     state.player2_ready = true;
 
-    // 骰子必须显式给出且为 1~6 的整数；缺失、非整数、越界都按协议错误处理。
-    if (!latest_req.contains("dice")) {
+    if (!request.contains("dice")) {
         throw ProtocolError("缺少 dice 字段");
     }
-    int dice = checked_json_int(latest_req["dice"], "dice");
+    const int dice = checked_json_int(request["dice"], "dice");
     if (dice < 1 || dice > core::kDiceFaceCount) {
         throw ProtocolError("dice 必须在 1 到 6 之间");
     }
     state.current_dice = dice;
 
-    // board 必须是严格的 5x5 整数矩阵；类型/维度不符直接报错，不做隐式猜测。
-    if (!latest_req.contains("board")) {
+    if (!request.contains("board")) {
         throw ProtocolError("缺少 board 字段");
     }
-    if (!latest_req["board"].is_array()) {
-        throw ProtocolError("board 必须是数组");
-    }
-    decode_board(latest_req["board"], state);
+    decode_board(request["board"], state);
 
-    // 棋盘只校验了维度与单格编码，整体是否自洽还要交给 core 的统一校验：
-    // 例如只剩一方棋子、已经占角却仍处于思考阶段，都不应进入 AI 决策。
+    // 字段合法的棋盘也可能已经分出胜负，不能再交给 AI 走子。
     const auto issues = core::validate_state(state);
     if (!issues.empty()) {
         std::string detail;
@@ -269,8 +203,37 @@ json handle_request(const json& input) {
         throw ProtocolError("局面状态不合法：" + detail);
     }
 
-    // 输出四个坐标：x 为行、y 为列，与 core::Pos 的约定一致。
-    const core::Move move = ai::decide_move(state, ai::kBotzoneConfig);
+    return state;
+}
+
+json layout_response() {
+    return json{{"response", {{"layout", ai::decide_layout()}}}};
+}
+
+}  // namespace
+
+json empty_response() {
+    return json{{"response", json::object()}};
+}
+
+json handle_request(const json& input, const ai::PlayerConfig& config) {
+    const json* request = current_request(input);
+    if (!request) {
+        return layout_response();
+    }
+    if (request->contains("phase") && !request->at("phase").is_string()) {
+        throw ProtocolError("phase 必须是字符串");
+    }
+    const std::string phase = request->value("phase", "");
+    if (phase == "layout") {
+        return layout_response();
+    }
+    if (phase != "move") {
+        return empty_response();
+    }
+
+    const core::Move move = ai::decide_move(decode_state(*request), config);
+    json output = empty_response();
     output["response"]["x0"] = static_cast<int>(move.from.x);
     output["response"]["y0"] = static_cast<int>(move.from.y);
     output["response"]["x1"] = static_cast<int>(move.to.x);
@@ -278,8 +241,7 @@ json handle_request(const json& input) {
     return output;
 }
 
-json handle_line(std::string_view line) {
-    // 先做与内容无关的两项硬约束，再交给解析器：超长与深嵌套都可能让解析器直接崩掉。
+json handle_line(std::string_view line, const ai::PlayerConfig& config) {
     if (line.size() > kMaxFrameBytes) {
         throw ProtocolError("Botzone 输入超过 " + std::to_string(kMaxFrameBytes) + " 字节");
     }
@@ -287,11 +249,8 @@ json handle_line(std::string_view line) {
         throw ProtocolError("Botzone 输入嵌套超过 " + std::to_string(kMaxNesting) + " 层");
     }
 
-    // JSON 语法错误属于协议错误，统一转成 ProtocolError；AI 内部错误保持原类型。
     try {
-        return handle_request(json::parse(line.begin(), line.end()));
-    } catch (const ProtocolError&) {
-        throw;
+        return handle_request(json::parse(line.begin(), line.end()), config);
     } catch (const json::exception& e) {
         throw ProtocolError(std::string("Botzone JSON 格式非法: ") + e.what());
     }

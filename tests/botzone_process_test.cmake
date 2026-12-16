@@ -1,62 +1,75 @@
-# 直接运行参赛程序，检查标准输入输出的边界。棋盘解析细节由 botzone_protocol 覆盖。
+# 直接运行参赛程序，检查连续回合、输入边界与读表失败时的输出。
 include("${CMAKE_CURRENT_LIST_DIR}/test_directory.cmake")
 
-function(run_bot case_name)
+function(run_bot program input)
+    file(WRITE "${work}/input.txt" "${input}")
     execute_process(
-        COMMAND "${EXE}"
+        COMMAND "${program}"
         INPUT_FILE "${work}/input.txt"
         WORKING_DIRECTORY "${work}"
-        OUTPUT_VARIABLE stdout ERROR_VARIABLE stderr RESULT_VARIABLE result
+        OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE result
         TIMEOUT 10 ENCODING UTF-8
     )
     if(NOT result STREQUAL "0")
-        message(FATAL_ERROR "${case_name} 退出异常 (${result})\n${stderr}")
+        message(FATAL_ERROR "Botzone 退出异常 (${result})\n${err}")
     endif()
-    if(case_name STREQUAL "eof")
-        if(NOT stdout STREQUAL "" OR NOT stderr STREQUAL "")
-            message(FATAL_ERROR "没有输入时应安静退出")
-        endif()
-        return()
-    endif()
+    set(stdout "${out}" PARENT_SCOPE)
+    set(stderr "${err}" PARENT_SCOPE)
+endfunction()
 
-    # 标准输出只能有一行 JSON，诊断信息只能进入标准错误。
-    if(NOT stdout MATCHES "^[{][^\r\n]*[}]\n$")
-        message(FATAL_ERROR "${case_name} 响应不止一帧或格式错误\n${stdout}")
+function(expect_error program input reason)
+    run_bot("${program}" "${input}")
+    if(NOT stdout MATCHES "^[{][^\r\n]*[}]\n$" OR NOT stderr MATCHES "协议错误：.*${reason}")
+        message(FATAL_ERROR "预期单行错误响应及诊断 ${reason}\n${stdout}\n${stderr}")
     endif()
-    string(JSON kind TYPE "${stdout}" response)
-    if(NOT kind STREQUAL "OBJECT")
-        message(FATAL_ERROR "${case_name} 缺少 response 对象")
-    endif()
-    if(case_name STREQUAL "move")
-        if(NOT stderr STREQUAL "")
-            message(FATAL_ERROR "合法请求产生了错误信息\n${stderr}")
-        endif()
-        string(JSON response GET "${stdout}" response)
-        string(JSON won EQUAL "${response}" [[{"x0":3,"y0":4,"x1":4,"y1":4}]])
-        if(NOT won)
-            message(FATAL_ERROR "未返回唯一合法走法\n${stdout}")
-        endif()
-    else()
-        string(JSON fields LENGTH "${stdout}" response)
-        if(NOT fields EQUAL 0 OR NOT stderr MATCHES "协议错误")
-            message(FATAL_ERROR "${case_name} 应报告错误并返回空响应\n${stdout}\n${stderr}")
-        endif()
+    string(JSON empty EQUAL "${stdout}" [[{"response":{}}]])
+    if(NOT empty)
+        message(FATAL_ERROR "出错时应返回空响应\n${stdout}")
     endif()
 endfunction()
 
-file(WRITE "${work}/input.txt" "")
-run_bot(eof)
+run_bot("${EXE}" "")
+if(NOT stdout STREQUAL "" OR NOT stderr STREQUAL "")
+    message(FATAL_ERROR "没有输入时应安静退出")
+endif()
 
-# 红 1 在右边界，只能下移占角。第二行不是本次调用的输入。
-file(WRITE "${work}/input.txt" [=[{"requests":[{"phase":"move","color":0,"dice":1,"board":[[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,1],[-1,0,0,0,0]]}]}]=] "\n{}\n")
-run_bot(move)
+set(keep ">>>BOTZONE_REQUEST_KEEP_RUNNING<<<")
+set(layout [[{"requests":[{"phase":"layout","color":1}]}]])
+# 蓝 6 只有斜走仍有胜算。单条请求缺少 requests，不能误作首次布阵。
+set(turn [=[{"phase":"move","color":1,"dice":4,"board":[[0,0,0,0,0],[0,0,2,0,0],[0,0,0,0,0],[0,0,6,-6,0],[0,0,0,0,0]]}]=])
+set(reply [[{"response":{"x0":3,"y0":3,"x1":2,"y1":2}}]])
 
-file(WRITE "${work}/input.txt" "{\n")
-run_bot(malformed)
+run_bot("${EXE}" "${layout}\n${turn}\n")
+if(NOT stdout MATCHES "^([^\r\n]+)\n${keep}\n([^\r\n]+)\n${keep}\n$" OR NOT stderr STREQUAL "")
+    message(FATAL_ERROR "布阵与走子应分别输出 JSON 和续运行标志\n${stdout}\n${stderr}")
+endif()
+string(JSON count LENGTH "${CMAKE_MATCH_1}" response layout)
+string(JSON correct EQUAL "${CMAKE_MATCH_2}" "${reply}")
+if(NOT count EQUAL 6 OR NOT correct)
+    message(FATAL_ERROR "布阵或走子响应错误\n${stdout}")
+endif()
 
-# 本身是合法 JSON，末尾空格使整帧超长，避免误把解析失败当成长度保护通过。
+# 中途启动时首帧就需要走子，历史中只取最后一条。
+set(history "{\"requests\":[{\"phase\":\"layout\"},${turn}]}")
+run_bot("${EXE}" "${history}\n")
+if(NOT stdout MATCHES "^([^\r\n]+)\n${keep}\n$" OR NOT stderr STREQUAL "")
+    message(FATAL_ERROR "从完整历史启动时没有正常回复\n${stdout}\n${stderr}")
+endif()
+string(JSON correct EQUAL "${CMAKE_MATCH_1}" "${reply}")
+if(NOT correct)
+    message(FATAL_ERROR "重启后走法错误\n${stdout}")
+endif()
+
+expect_error("${EXE}" "{\n" "JSON")
 string(REPEAT " " 1048576 padding)
-file(WRITE "${work}/input.txt" "{}${padding}\n")
-run_bot(oversize)
+expect_error("${EXE}" "{}${padding}\n" "输入超过")
+
+# 用程序副本检查缺表和坏表，保留其他测试共用的生成文件。
+file(COPY "${EXE}" DESTINATION "${work}")
+get_filename_component(name "${EXE}" NAME)
+expect_error("${work}/${name}" "${layout}\n" "四子表")
+file(MAKE_DIRECTORY "${work}/data")
+file(WRITE "${work}/data/endgame4.bin" "incomplete")
+expect_error("${work}/${name}" "${history}\n" "四子表")
 
 clean_test_directory()

@@ -14,7 +14,6 @@
 #include <string>
 #include <string_view>
 
-#include "ai/ai.h"
 #include "core/game_state.h"
 #include "core/rules.h"
 #include "core/types.h"
@@ -171,7 +170,7 @@ MoveReply read_move_reply(const json& response) {
 }  // namespace
 
 int main() {
-    // 1. requests 缺失或为空：按首次调用处理，返回 1~6 的布阵排列。
+    // 1. 空对象与空历史均按首次布阵处理。
     {
         const json response = botzone::handle_request(json::object());
         expect(is_layout_permutation(response.at("response").at("layout")),
@@ -410,7 +409,7 @@ int main() {
            "畸形 JSON 行是协议错误");
     expect(throws_protocol_error([] {
                [[maybe_unused]] const auto& ignored =
-                   botzone::handle_line(std::string(1024 * 1024 + 1, ' '));
+                   botzone::handle_line(std::string(botzone::kMaxFrameBytes + 1, ' '));
            }),
            "超长输入行被拒绝");
     {
@@ -574,13 +573,17 @@ int main() {
                "非整数 dice 被拒绝");
     }
 
-    // 13. 单行入口与对象入口应返回完全相同的结果（不含随机布阵，用走子帧验证）。
+    // 13. 长时运行只收到当前请求，仍须校验字段并使用这一手的棋盘。
     {
         const core::GameState state = make_red_state(1);
-        const json request = make_move_request(state, 1, 0);
-        const json from_object = botzone::handle_request(request);
-        const json from_line = botzone::handle_line(request.dump());
-        expect(from_object == from_line, "handle_line 与 handle_request 结果一致");
+        const json turn = make_move_request(state, 1, 0).at("requests").back();
+        const json history = {{"requests", json::array({json{{"phase", "layout"}}, turn})}};
+        const json reply = botzone::handle_request(history);
+        expect(read_move_reply(reply).complete, "从历史最后一条请求决定走法");
+        expect(botzone::handle_line(turn.dump()) == reply, "单条请求与完整历史返回相同走法");
+        expect(throws_protocol_error(
+                   [] { (void)botzone::handle_line(R"({"phase":"move","color":0,"dice":1})"); }),
+               "单条走子请求缺少棋盘时拒绝决策");
     }
 
     return test_support::finish();

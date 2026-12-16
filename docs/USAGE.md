@@ -59,8 +59,8 @@
 
 ## 3. Botzone
 
-`einstein_botzone` 按 Botzone 的单行 JSON 协议工作，从 stdin 读一行、向 stdout 写一行。
-协议字段、错误分类与本地验证方法见 [Botzone 协议](BOTZONE.md)：
+`einstein_botzone` 首次收到请求时加载四子表，每回合输出一行 JSON 和一行续运行标志。
+平台设置、消息示例与本地验证方法见 [Botzone 协议](BOTZONE.md)。
 
 ```bash
 echo '{"requests":[],"responses":[]}' | ./einstein_botzone   # 空 requests 表示首次布阵

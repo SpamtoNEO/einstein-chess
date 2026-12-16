@@ -70,7 +70,7 @@ int main() {
                ai::kBotzoneConfig.expectiminimax.time_budget_ms > 0,
            "Botzone 使用有时间预算的期望搜索");
     expect(ai::is_valid_player_config(ai::kBotzoneConfig), "Botzone 配置是合法组合");
-    expect(!ai::kBotzoneConfig.use_endgame_table, "Botzone 不依赖外部四子表文件");
+    expect(ai::kBotzoneConfig.endgame_enabled(), "Botzone 搜索启用四子表");
     expect(ai::PlayerConfig{}.use_endgame_table, "默认配置开启四子表");
     for (auto kind : {ai::SearchKind::Random, ai::SearchKind::Greedy, ai::SearchKind::Defense}) {
         expect(!ai::PlayerConfig{kind}.endgame_enabled(), "基线策略不查四子表");

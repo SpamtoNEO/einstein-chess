@@ -23,9 +23,11 @@ namespace ai::detail::endgame {
 
 namespace {
 
-// CLI 与配对赛的工作目录由调用者决定，存档相对路径不应影响查表。
-std::filesystem::path program_directory() {
-#ifdef _WIN32
+// Botzone 把用户文件挂在工作目录下。本地运行时，切换工作目录不应影响查表。
+std::filesystem::path data_root() {
+#if defined(_BOTZONE_ONLINE)
+    return ".";
+#elif defined(_WIN32)
     std::wstring path(32768, L'\0');
     const DWORD size = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
     if (size == 0 || size >= path.size()) {
@@ -83,7 +85,7 @@ Table load(const std::filesystem::path& path) {
 }
 
 const Table& table() {
-    static const Table instance = load(program_directory() / "data" / "endgame4.bin");
+    static const Table instance = load(data_root() / "data" / "endgame4.bin");
     return instance;
 }
 

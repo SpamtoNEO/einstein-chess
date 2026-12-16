@@ -39,6 +39,7 @@ add_subdirectory(src/ui/botzone)
 # 开发工具也参与默认构建。部分测试会直接启动训练器和比赛程序。
 add_subdirectory(tools)
 add_subdirectory(benchmarks)
+add_dependencies(einstein_botzone einstein_endgame_table)
 add_dependencies(einstein_cli einstein_endgame_table)
 add_dependencies(einstein_match einstein_endgame_table)
 if(EINSTEIN_BUILD_GUI)

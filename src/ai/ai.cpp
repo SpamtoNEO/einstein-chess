@@ -303,6 +303,10 @@ core::Board::Layout decide_layout() {
     return kDefaultLayout;
 }
 
+void preload_endgame_table() {
+    (void)detail::endgame::table();
+}
+
 core::Move decide_move(const core::GameState& state, const PlayerConfig& config) {
     require_thinking_phase(state);
     // 入口校验局面：搜索内部对"棋子位置与骰面是否自洽"是暗含假设的，外部传进来的

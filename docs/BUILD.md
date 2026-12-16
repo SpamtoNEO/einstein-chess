@@ -34,12 +34,12 @@ cmake --build build --target einstein_gui --parallel 8
 | 离线训练 | `einstein_train_ntuple` |
 | 单独生成四子表 | `einstein_endgame_table` |
 
-GUI、CLI 和配对赛会自动运行[生成器](../tools/endgame_build.cpp)，在可执行文件旁写出
+构建 GUI、CLI、Botzone 或配对赛时会自动运行[生成器](../tools/endgame_build.cpp)，在可执行文件旁写出
 `data/endgame4.bin`（约 52 MiB）。文件缺失或生成器更新后才会重建。若校验失败，删除损坏的
-`endgame4.bin` 后再构建。这个文件无需提交，源码目录里的 `data/` 另存 n-tuple 对照权重。
+`endgame4.bin` 后再构建。生成的表不进 Git，源码目录里的 `data/` 另存 n-tuple 对照权重。
 
 换电脑演示时保留程序旁的 `data/` 目录，另备编译器运行库，图形界面还需 Qt。
-单独构建 Botzone 不生成表，平台提交方式见[协议说明](BOTZONE.md)。
+Botzone 需要把表上传到用户存储空间，设置见[协议说明](BOTZONE.md)。
 
 ## 无 GUI 构建
 
