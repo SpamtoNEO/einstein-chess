@@ -4,6 +4,7 @@
 add_library(einstein_ai STATIC
     ai.cpp
     baseline.cpp
+    endgame.cpp
     expectiminimax.cpp
     graph.cpp
     mcts.cpp
