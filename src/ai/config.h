@@ -73,8 +73,8 @@ struct ExpectiminimaxConfig {
     int min_depth = 1;
     /// 一次决策最多进入的搜索节点数，0 表示不限制节点数。
     long long node_budget = 0;
-    /// 搜索时间预算（毫秒），0 表示不限时。界面档位保持不限时以便读档复现。
-    /// Botzone 和显式指定时限的匹配赛可能因机器负载不同而选出不同着法。
+    /// 搜索时间预算（毫秒），0 表示不限时。桌面预设不限时。
+    /// 显式指定时限时，机器负载可能影响搜索深度和最终选步。
     long long time_budget_ms = 0;
 
     [[nodiscard]] constexpr bool has_budget() const noexcept {

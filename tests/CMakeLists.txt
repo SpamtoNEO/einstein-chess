@@ -186,6 +186,14 @@ if(EINSTEIN_BUILD_GUI)
                       ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
                       RESOURCE_LOCK qt_gui)
 
+    add_executable(test_gui_opponent gui_opponent_test.cpp)
+    add_dependencies(test_gui_opponent einstein_endgame_table)
+    target_link_libraries(test_gui_opponent PRIVATE einstein_gui_lib einstein_warnings)
+    einstein_add_test(gui_opponent test_gui_opponent
+                      TIMEOUT 60 LABEL gui
+                      ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+                      RESOURCE_LOCK qt_gui)
+
     # 样式表回归：QSS 编进测试可执行文件，加载后展开下拉列表，
     # 断言没有 QFont 字号警告（px 字号会让弹出层拿到 pointSize 为 -1 的字体）。
     add_executable(test_gui_style gui_style_test.cpp ${PROJECT_SOURCE_DIR}/src/ui/gui/resources.qrc)

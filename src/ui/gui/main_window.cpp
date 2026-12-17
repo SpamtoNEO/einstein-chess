@@ -61,11 +61,10 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
             const core::Side human_side = (side_int == 1) ? core::Side::Red : core::Side::Blue;
             const auto player_layout = dialog.get_layout();
             // start_new_game 内部会同时提交人类与 AI 的布阵，返回时阶段已在 ThrowingDice。
-            // 档位与布阵一起传入：对话框默认选 kDefaultLevel，整局沿用。
+            // 对手与布阵一起传入，整局沿用。
             run_guarded_start(
                 [&]() {
-                    game_widget_->start_new_game(human_side, player_layout,
-                                                 dialog.get_selected_level());
+                    game_widget_->start_new_game(human_side, player_layout, dialog.get_opponent());
                     show_game_page();
                 },
                 [&](const QString& message) {

@@ -155,7 +155,7 @@ int main(int argc, char* argv[]) {
     {
         gui::SetupDialog dialog;
         expect(dialog.get_selected_side() == 1, "布阵默认红方");
-        expect(dialog.get_selected_level() == ai::kDefaultLevel, "布阵默认档位为默认档");
+        expect(dialog.get_opponent().level() == ai::kDefaultLevel, "布阵默认档位为默认档");
 
         const std::array<int, 6> expected{1, 2, 3, 4, 5, 6};
         expect(dialog.get_layout() == expected, "布阵按区域顺序填 1~6");

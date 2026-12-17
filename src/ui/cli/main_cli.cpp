@@ -58,10 +58,14 @@ bool save(storage::SaveManager& save_manager, const core::GameState& state,
 // 单局主循环，直到 phase 进入 GameOver 才返回。人类回合先掷骰再输入走法，
 // 输错不消耗回合；AI 回合自动掷骰并走一步。对手配置整局不变。
 void game_loop(core::Game& game, storage::SaveManager& save_manager, const ai::Opponent& opponent) {
-    // 种子决定骰序与 AI 走法，出问题时这是复现整局所需的第一条信息；
-    // 每次进入对局打印一次，读档后的续玩也一样。
+    // 种子固定骰序，限时搜索还能算完几层则取决于当时的机器负载。
     std::cout << "本局随机种子: " << game.seed() << "（可用 --seed " << game.seed()
-              << " 复现）\n\n";
+              << " 复现骰序）\n\n";
+    const auto& config = opponent.config();
+    if (config.search == ai::SearchKind::Expectiminimax &&
+        config.expectiminimax.time_budget_ms > 0) {
+        std::cout << "本局已启用限时搜索，读档后电脑的走法可能改变。\n";
+    }
 
     // 引用跟随 Game 更新，掷骰和落子后读到的都是最新局面。
     const core::GameState& state = game.get_state();
@@ -163,7 +167,7 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, const ai::O
                 // 落子会清空骰点，先留一份用于显示。
                 const int ai_dice = state.current_dice.value_or(0);
 
-                const core::Move move = ai::decide_move(state, opponent.config());
+                const core::Move move = ai::decide_move(state, config);
                 game.make_move(move.from, move.to);
 
                 std::cout << "电脑掷出了: " << ai_dice << "，从 (" << move.from.x << ","

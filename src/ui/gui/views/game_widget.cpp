@@ -184,6 +184,10 @@ void GameWidget::load_game_state(const core::GameState& state, ai::Opponent oppo
     next.load_game(state);
     next.restore_rng_state(rng);
     enter_game(std::move(next), std::move(opponent));
+    if (!opponent_.level() && state.phase != core::Phase::GameOver &&
+        opponent_.config().expectiminimax.time_budget_ms > 0) {
+        show_message(QStringLiteral("本局使用限时搜索，电脑走法可能改变"));
+    }
 }
 
 void GameWidget::enter_game(core::Game&& game, ai::Opponent opponent) {

@@ -37,7 +37,7 @@ std::optional<Level> Opponent::level() const {
     return std::nullopt;
 }
 
-const PlayerConfig& Opponent::config() const {
+const PlayerConfig& Opponent::config() const& {
     if (const auto preset = level()) {
         if (const auto* settings = level_preset(*preset)) {
             return *settings;

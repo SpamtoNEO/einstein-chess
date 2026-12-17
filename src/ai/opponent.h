@@ -24,7 +24,8 @@ public:
     /// @brief 自定义对手没有预设编号。
     [[nodiscard]] std::optional<Level> level() const;
     /// @brief 本局的实际配置，引用在对手被替换或销毁前有效。
-    [[nodiscard]] const PlayerConfig& config() const;
+    [[nodiscard]] const PlayerConfig& config() const&;
+    const PlayerConfig& config() const&& = delete;
     /// @brief 预设显示档位名，自定义额外显示该算法的主要参数。
     [[nodiscard]] std::string name() const;
     /// @brief 开局或读档前校验所需的文件，缺失或损坏时报告原因。

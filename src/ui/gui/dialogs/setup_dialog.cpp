@@ -13,7 +13,9 @@
 #include <QMessageBox>
 #include <QVBoxLayout>
 #include <cstddef>
+#include <exception>
 
+#include "opponent_dialog.h"
 #include "theme.h"
 
 namespace gui {
@@ -55,8 +57,7 @@ SetupDialog::SetupDialog(QWidget* parent) : QDialog(parent) {
     main_layout->addLayout(side_layout);
     main_layout->addSpacing(10);
 
-    // 电脑算法：条目全部由 ai::kAllLevels 生成，界面不写死档位数量与名称；
-    // 用整数值存进 itemData，避免为枚举注册 Qt 元类型。
+    // 自定义项没有预设编号，放在所有预设之后。
     auto* level_layout = new QHBoxLayout();
     level_layout->addWidget(new QLabel(QStringLiteral("电脑算法：")));
     level_combo_ = new QComboBox(this);
@@ -64,10 +65,27 @@ SetupDialog::SetupDialog(QWidget* parent) : QDialog(parent) {
         level_combo_->addItem(QString::fromStdString(ai::level_name(level)),
                               static_cast<int>(level));
     }
-    // 默认选中 kDefaultLevel，与 ai::decide_move 的默认参数一致。
+    level_combo_->addItem(QStringLiteral("自定义…"));
+    level_combo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     level_combo_->setCurrentIndex(level_combo_->findData(static_cast<int>(ai::kDefaultLevel)));
-    level_layout->addWidget(level_combo_);
-    level_layout->addStretch();
+    edit_button_ = new QPushButton(QStringLiteral("编辑"));
+    edit_button_->setObjectName(QStringLiteral("editOpponent"));
+    edit_button_->setAutoDefault(false);
+    edit_button_->hide();
+    level_layout->addWidget(level_combo_, 1);
+    level_layout->addWidget(edit_button_);
+    connect(edit_button_, &QPushButton::clicked, this, &SetupDialog::edit_opponent);
+    connect(level_combo_, &QComboBox::currentIndexChanged, this, [this]() {
+        const auto preset = level_combo_->currentData();
+        if (preset.isValid()) {
+            last_preset_ = static_cast<ai::Level>(preset.toInt());
+            edit_button_->hide();
+        } else if (!custom_) {
+            edit_opponent();
+        } else {
+            edit_button_->show();
+        }
+    });
     main_layout->addLayout(level_layout);
     main_layout->addSpacing(10);
 
@@ -179,7 +197,13 @@ void SetupDialog::on_confirm_clicked() {
                              QStringLiteral("棋子编号不能重复，请点击棋盘上的格子调整。"));
         return;
     }
-    accept();
+    try {
+        get_opponent().prepare();
+        accept();
+    } catch (const std::exception& error) {
+        QMessageBox::warning(this, QStringLiteral("无法使用该对手"),
+                             QString::fromUtf8(error.what()));
+    }
 }
 
 int SetupDialog::get_selected_side() const {
@@ -192,9 +216,40 @@ core::Board::Layout SetupDialog::get_layout() const {
     return layout_;
 }
 
-ai::Level SetupDialog::get_selected_level() const {
-    // currentData 一定是构造时写入的 ai::Level 整数值，因此可直接转回枚举。
-    return static_cast<ai::Level>(level_combo_->currentData().toInt());
+ai::Opponent SetupDialog::get_opponent() const {
+    return level_combo_->currentData().isValid() || !custom_ ? ai::Opponent(last_preset_)
+                                                             : *custom_;
+}
+
+void SetupDialog::edit_opponent() {
+    OpponentDialog dialog(get_opponent(), this);
+    if (dialog.exec() != QDialog::Accepted) {
+        if (!custom_) {
+            level_combo_->setCurrentIndex(level_combo_->findData(static_cast<int>(last_preset_)));
+        }
+        return;
+    }
+    custom_ = dialog.opponent();
+    const auto& config = custom_->config();
+    QString summary = QString::fromStdString(ai::player_name(config));
+    if (config.search == ai::SearchKind::Expectiminimax) {
+        const auto& search = config.expectiminimax;
+        if (search.time_budget_ms > 0) {
+            summary = QStringLiteral("期望 · %1 ms").arg(search.time_budget_ms);
+        } else if (search.node_budget > 0) {
+            summary = QStringLiteral("期望 · %1 节点").arg(search.node_budget);
+        } else {
+            summary = QStringLiteral("期望搜索 · %1 层").arg(search.max_depth);
+        }
+    } else if (config.search == ai::SearchKind::Mcts) {
+        summary = QStringLiteral("MCTS · %1 次").arg(config.mcts.playouts);
+    } else if (config.search == ai::SearchKind::Graph) {
+        summary = QStringLiteral("图搜索 · %1 节点").arg(config.graph.max_nodes);
+    }
+    const int index = level_combo_->currentIndex();
+    level_combo_->setItemText(index, summary);
+    level_combo_->setItemData(index, QString::fromStdString(custom_->name()), Qt::ToolTipRole);
+    edit_button_->show();
 }
 
 }  // namespace gui

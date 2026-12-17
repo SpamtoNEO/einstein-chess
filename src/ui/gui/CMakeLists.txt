@@ -14,6 +14,7 @@ add_library(einstein_gui_lib STATIC
     components/toast_widget.cpp
 
     dialogs/setup_dialog.cpp
+    dialogs/opponent_dialog.cpp
     dialogs/save_load_dialog.cpp
 )
 

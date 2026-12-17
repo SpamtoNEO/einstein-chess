@@ -257,6 +257,43 @@ QLineEdit:focus {
     border-color: #E0A84E;
 }
 
+/* 自定义对手 */
+QLabel#opponentTitle {
+    color: #E7EDF5;
+    font-size: 19px;
+    font-weight: 600;
+    padding-bottom: 4px;
+}
+
+QLabel#parameterUnit, QLabel#opponentHint {
+    color: #ABBACF;
+    font-size: 13px;
+}
+
+QLabel#opponentError {
+    color: #FFB28E;
+    font-size: 13px;
+}
+
+QDialog#opponentDialog QCheckBox {
+    color: #E7EDF5;
+    spacing: 7px;
+}
+
+QDialog#opponentDialog QCheckBox::indicator {
+    width: 16px;
+    height: 16px;
+}
+
+QDialog#opponentDialog QLineEdit:disabled {
+    color: #93A1B6;
+    background-color: #171D27;
+}
+
+QPushButton#editOpponent {
+    padding: 8px 12px;
+}
+
 /* 下拉框：字号必须用 pt。写成 px 时，弹出列表会套用一个 pointSize 为 -1
    的字体，Qt 会打印 QFont::setPointSize 警告。 */
 QComboBox {
