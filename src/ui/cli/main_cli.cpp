@@ -10,7 +10,6 @@
 #include <exception>
 #include <iostream>
 #include <memory>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -22,6 +21,7 @@
 #include "core/rules.h"
 #include "core/types.h"
 #include "menu_input.h"
+#include "opponent_menu.h"
 #include "parse/integer.h"
 #include "storage/save_manager.h"
 
@@ -53,33 +53,6 @@ bool save(storage::SaveManager& save_manager, const core::GameState& state,
         std::cout << "存档失败: " << e.what() << "\n";
     }
     return true;
-}
-
-// 让玩家选择档位，选项由 ai::kAllLevels 生成，不在此写死；直接回车取
-// kDefaultLevel。返回 std::nullopt 表示输入已结束，调用方应立即退出。
-std::optional<ai::Level> choose_ai_level() {
-    std::cout << "【算法选择】\n";
-    while (true) {
-        std::cout << "请选择电脑算法:\n";
-        for (std::size_t i = 0; i < ai::kAllLevels.size(); ++i) {
-            std::cout << i + 1 << ". " << ai::level_name(ai::kAllLevels[i]) << "\n";
-        }
-        std::cout << "请输入编号 (直接回车默认 " << ai::level_name(ai::kDefaultLevel) << "): ";
-
-        std::string level_input;
-        if (!read_line(level_input)) {
-            return std::nullopt;
-        }
-        if (level_input.empty()) {
-            return ai::kDefaultLevel;
-        }
-
-        const auto number = cli::menu_number(level_input, static_cast<int>(ai::kAllLevels.size()));
-        if (number) {
-            return ai::kAllLevels[static_cast<std::size_t>(*number - 1)];
-        }
-        std::cout << "命令不合法\n\n";
-    }
 }
 
 // 单局主循环，直到 phase 进入 GameOver 才返回。人类回合先掷骰再输入走法，
@@ -352,14 +325,12 @@ int main(int argc, char* argv[]) {
 
         std::cout << "已开始游戏 (在你的回合输入 save 可以存档, 输入 exit 可以退出)\n\n";
 
-        // 档位在选色前确定，之后整局（含存档）都使用它。
-        const auto selected_level = choose_ai_level();
-        if (!selected_level) {
+        const auto opponent = cli::choose_opponent();
+        if (!opponent) {
             std::cout << "\n输入已结束，退出。\n";
             return 0;
         }
-        const ai::Level ai_level = *selected_level;
-        std::cout << "电脑算法: " << ai::level_name(ai_level) << "\n\n";
+        std::cout << "电脑算法: " << opponent->name() << "\n\n";
 
         std::cout << "【选色阶段】\n";
 
@@ -424,7 +395,7 @@ int main(int argc, char* argv[]) {
         }
 
         std::cout << "【开始游戏】\n";
-        game_loop(game, *save_manager, ai_level);
+        game_loop(game, *save_manager, *opponent);
     }
 
     return 0;

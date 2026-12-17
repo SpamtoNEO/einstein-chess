@@ -24,4 +24,16 @@ if(NOT rolls_continued STREQUAL rolls_resumed)
     message(FATAL_ERROR "读档改变了骰序\n${rolls_continued}\n${rolls_resumed}")
 endif()
 
+# 自定义途中返回，取消限时后修正深度，再保存并从另一个 CLI 进程续玩。
+run_cli(custom cli_custom_save.txt --seed 42 --db custom.db)
+expect_output(custom "限时搜索受机器负载影响" "固定深度" "之间的整数" "自定义 · 期望搜索 3 层" "存档成功")
+if(custom MATCHES "起始深度")
+    message(FATAL_ERROR "取消限时且没有节点预算时不应询问起始深度")
+endif()
+run_cli(custom_loaded cli_flow_load.txt --seed 99 --db custom.db)
+expect_output(custom_loaded "自定义 · 期望搜索 3 层" "本局随机种子: 42" "电脑掷出了")
+
+run_cli(custom_mcts cli_custom_mcts.txt --seed 42 --db custom.db)
+expect_output(custom_mcts "大于 0 的有限数" "自定义 · 蒙特卡洛树搜索 40 次" "电脑掷出了")
+
 clean_test_directory()
