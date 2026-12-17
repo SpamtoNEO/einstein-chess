@@ -206,10 +206,11 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     {"node_budget", ai::SearchKind::Expectiminimax, true, 0.0,
      static_cast<double>(ai::kMaxNodeBudget), &apply_node_budget},
     {"time_budget_ms", ai::SearchKind::Expectiminimax, true, 0.0, 10000.0, &apply_time_budget_ms},
-    {"playouts", ai::SearchKind::Mcts, true, 1.0, 1000000.0, &apply_playouts},
-    {"leaf_search_depth", ai::SearchKind::Mcts, true, 0.0, 8.0, &apply_leaf_search_depth},
+    {"playouts", ai::SearchKind::Mcts, true, 1.0, ai::kMaxMctsPlayouts, &apply_playouts},
+    {"leaf_search_depth", ai::SearchKind::Mcts, true, 0.0, ai::kMaxLeafSearchDepth,
+     &apply_leaf_search_depth},
     {"exploration", ai::SearchKind::Mcts, false, 0.0, 10.0, &apply_exploration},
-    {"max_nodes", ai::SearchKind::Graph, true, 1.0, 2000000.0, &apply_max_nodes},
+    {"max_nodes", ai::SearchKind::Graph, true, 1.0, ai::kMaxGraphNodes, &apply_max_nodes},
 }};
 
 /// @brief 全部可覆盖键的逗号列表，用于错误消息与帮助。
@@ -370,7 +371,7 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     const std::string path =
         weights_text.empty() ? ai::detail::default_ntuple_weights_path() : weights_text;
     std::error_code ignored;
-    if (!std::filesystem::exists(path, ignored)) {
+    if (!std::filesystem::exists(std::filesystem::u8path(path), ignored)) {
         error = std::string(side) + " 方找不到 ntuple 权重文件: " + path;
         return false;
     }
@@ -712,10 +713,8 @@ void print_usage(std::ostream& out) {
 bool configure_match(const Options& options, MatchConfig& config, std::string& error) {
     config.a = options.a;
     config.b = options.b;
-    config.a.weights_path =
-        options.weights_a.empty() ? std::string_view{} : std::string_view(options.weights_a);
-    config.b.weights_path =
-        options.weights_b.empty() ? std::string_view{} : std::string_view(options.weights_b);
+    config.a.weights_path = options.weights_a;
+    config.b.weights_path = options.weights_b;
     config.games = options.games;
     config.ai_seed = options.seed;
     config.dice_seed = options.seed;

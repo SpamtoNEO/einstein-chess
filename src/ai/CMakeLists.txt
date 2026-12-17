@@ -9,6 +9,7 @@ add_library(einstein_ai STATIC
     graph.cpp
     mcts.cpp
     ntuple.cpp
+    opponent.cpp
     race_eval.cpp
     transposition.cpp
 )

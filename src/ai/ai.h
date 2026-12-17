@@ -57,7 +57,7 @@ struct LevelPreset {
 /// @brief 档位预设表；新增档位只改这里与 `Level` 的枚举定义。
 /// @note token 必须唯一且非空；`kAllLevels` 由这张表派生，避免两份档位列表漂移。
 /// @note 菜单顺序不表示棋力。为缩短玩家等待时间，部分档位使用低于 `config.h` 默认值的预算。
-inline constexpr auto kLevelPresets = [] {
+inline const auto kLevelPresets = [] {
     PlayerConfig graph{SearchKind::Graph};
     graph.graph.max_nodes = 20000;
     PlayerConfig mcts{SearchKind::Mcts};
@@ -72,7 +72,7 @@ inline constexpr auto kLevelPresets = [] {
 
 /// @brief Botzone 使用四子表，期望搜索按时间预算逐层加深。
 /// @note 预算只约束搜索，还要给收发消息和机器负载波动留出时间。
-inline constexpr auto kBotzoneConfig = [] {
+inline const auto kBotzoneConfig = [] {
     PlayerConfig config{SearchKind::Expectiminimax};
     config.expectiminimax.max_depth = 0;
     config.expectiminimax.min_depth = 4;
@@ -93,7 +93,7 @@ inline constexpr Level kDefaultLevel = Level::Search;
 
 /// @brief 全部可选档位，由 `kLevelPresets` 派生，供界面生成下拉框与命令行菜单。
 /// @note 长度由预设表推导，新增档位不需要再维护第二份列表。
-inline constexpr auto kAllLevels = [] {
+inline const auto kAllLevels = [] {
     std::array<Level, kLevelPresets.size()> levels{};
     for (std::size_t i = 0; i < kLevelPresets.size(); ++i) {
         levels[i] = kLevelPresets[i].level;
@@ -106,7 +106,7 @@ inline constexpr auto kAllLevels = [] {
 /// @return 属于 kAllLevels 时返回 true；越界的枚举值返回 false
 /// @note 存档与协议边界用它拒绝 `static_cast<Level>(99)` 这类值，
 ///       避免把非法档位写进数据库或交给 `decide_move()`。
-[[nodiscard]] constexpr bool is_valid_level(Level level) noexcept {
+[[nodiscard]] inline bool is_valid_level(Level level) noexcept {
     for (const Level candidate : kAllLevels) {
         if (candidate == level) {
             return true;
@@ -132,7 +132,7 @@ inline constexpr auto kAllLevels = [] {
 
 /// @brief 搜索算法的小写 ASCII 标记。
 /// @param search 搜索算法
-/// @return `random`、`search`、`mcts`、`graph` 之一；越界值返回空串
+/// @return 已登记的搜索标记，越界值返回空串
 [[nodiscard]] std::string_view search_token(SearchKind search);
 
 /// @brief 评估函数的小写 ASCII 标记。

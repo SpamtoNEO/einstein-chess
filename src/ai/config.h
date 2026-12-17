@@ -13,7 +13,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <string_view>
+#include <string>
 
 namespace ai {
 
@@ -36,9 +36,9 @@ enum class EvalKind : std::uint8_t {
 };
 
 /// @brief 全部决策者，供命令行与测试遍历。
-inline constexpr std::array kSearchKinds = {SearchKind::Random, SearchKind::Expectiminimax,
-                                            SearchKind::Mcts,   SearchKind::Graph,
-                                            SearchKind::Greedy, SearchKind::Defense};
+inline constexpr std::array kSearchKinds = {SearchKind::Expectiminimax, SearchKind::Mcts,
+                                            SearchKind::Graph,          SearchKind::Greedy,
+                                            SearchKind::Defense,        SearchKind::Random};
 
 /// @brief 全部评估函数，供命令行与测试遍历。
 inline constexpr std::array kEvalKinds = {EvalKind::Race, EvalKind::Ntuple};
@@ -116,6 +116,12 @@ struct GraphConfig {
 inline constexpr long long kMaxNodeBudget = 1'000'000'000LL;
 /// @brief 墙钟预算最多一天，避免把过大的毫秒数加到当前时间上。
 inline constexpr long long kMaxTimeBudgetMs = 86'400'000LL;
+/// 图搜索实际能展开的节点上限。
+inline constexpr int kMaxGraphNodes = 2'000'000;
+/// 用于开局和配对比赛的单手模拟次数上限。
+inline constexpr int kMaxMctsPlayouts = 1'000'000;
+/// 蒙特卡洛树搜索的叶节点最多补搜的手数。
+inline constexpr int kMaxLeafSearchDepth = 8;
 
 /// @brief 只有搜索算法会展开后继局面，三个基线策略保持原有选步规则。
 [[nodiscard]] constexpr bool supports_endgame(SearchKind search) noexcept {
@@ -125,16 +131,14 @@ inline constexpr long long kMaxTimeBudgetMs = 86'400'000LL;
 
 /// @brief 一次决策的完整配置：搜索算法、评估函数与各自参数。
 ///
-/// `weights_path` 为空时使用 `default_ntuple_weights_path()`；只有 `eval == Ntuple`
-/// 时才会读取权重。`weights_path` 不拥有内存，调用方保证它在 `decide_move` 返回前有效；
-/// 预设表不得填写指向临时字符串的路径。基线决策者（`Random`、`Greedy`、`Defense`）只能与 `Race`
-/// 组合。
+/// 配置自带权重路径，可直接复制到对局和后台任务。只有 n-tuple 会读取权重，
+/// 路径为空时使用默认文件。随机、贪婪和防守只支持竞速评估。
 struct PlayerConfig {
     SearchKind search = SearchKind::Expectiminimax;
     EvalKind eval = EvalKind::Race;
     ExpectiminimaxConfig expectiminimax{};
     MctsConfig mcts{};
-    std::string_view weights_path{};
+    std::string weights_path{};
     GraphConfig graph{};
     bool use_endgame_table = true;  ///< 三种搜索默认查四子表，基线策略忽略此项。
 
@@ -162,11 +166,11 @@ struct PlayerConfig {
     }
     // 拒绝无穷和 NaN，保证 UCT 使用正的有限探索系数。
     if (config.mcts.playouts < 1 || config.mcts.leaf_search_depth < 0 ||
-        config.mcts.leaf_search_depth > 8 || !(config.mcts.exploration > 0.0) ||
+        config.mcts.leaf_search_depth > kMaxLeafSearchDepth || !(config.mcts.exploration > 0.0) ||
         !std::isfinite(config.mcts.exploration)) {
         return false;
     }
-    if (config.graph.max_nodes < 1) {
+    if (config.graph.max_nodes < 1 || config.graph.max_nodes > kMaxGraphNodes) {
         return false;
     }
     const bool baseline = config.search == SearchKind::Random ||

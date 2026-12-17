@@ -329,9 +329,9 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config,
 
     const detail::NtupleWeights* weights = nullptr;
     if (config.eval == EvalKind::Ntuple) {
-        const auto path = config.weights_path.empty() ? detail::default_ntuple_weights_path()
-                                                      : std::string(config.weights_path);
-        weights = &detail::cached_ntuple_weights(path);
+        weights = &detail::cached_ntuple_weights(config.weights_path.empty()
+                                                     ? detail::default_ntuple_weights_path()
+                                                     : config.weights_path);
     }
     const auto probe =
         config.endgame_enabled() ? detail::endgame::Probe(state.board) : detail::endgame::Probe{};

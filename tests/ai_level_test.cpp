@@ -14,6 +14,7 @@
 
 #include "ai/ai.h"
 #include "ai/ntuple.h"
+#include "ai/opponent.h"
 #include "core/board.h"
 #include "core/game_state.h"
 #include "core/rules.h"
@@ -27,7 +28,7 @@ using test_support::expect;
 namespace {
 
 /// @brief 测试用零权重文件。
-constexpr const char* kNtuplePath = "test_ai_level_ntuple.bin";
+constexpr const char* kNtuplePath = "测试 权重.bin";
 
 // 红方 1 号在 (3,3)，可以斜进 (4,4) 一步获胜；随机档在该局面也有多个候选。
 core::GameState make_state() {
@@ -173,6 +174,12 @@ int main() {
 
         search.eval = ai::EvalKind::Ntuple;
         search.weights_path = kNtuplePath;
+        const ai::Opponent opponent(search);
+        search.weights_path.clear();
+        opponent.prepare();
+        expect(!opponent.level() && opponent.config().weights_path == kNtuplePath,
+               "自定义对手独立保存中文权重路径");
+        search = opponent.config();
         mcts.eval = ai::EvalKind::Ntuple;
         mcts.weights_path = kNtuplePath;
         expect(is_legal(state, ai::decide_move(state, search)), "期望搜索 + n-tuple 返回合法着法");
@@ -196,6 +203,17 @@ int main() {
     ai::set_random_seed(2026);
     const core::Move by_latest = ai::decide_move(state, ai::kDefaultLevel);
     expect(by_default == by_latest, "省略档位与显式传 kDefaultLevel 结果一致");
+
+    for (const auto level : ai::kAllLevels) {
+        const ai::Opponent preset(level);
+        const auto defaults = ai::custom_defaults(preset.config().search);
+        expect(preset.level() == level && &preset.config() == ai::level_preset(level),
+               "预设对手沿用档位表");
+        expect(defaults.mcts.playouts == preset.config().mcts.playouts &&
+                   defaults.graph.max_nodes == preset.config().graph.max_nodes &&
+                   defaults.expectiminimax.max_depth == preset.config().expectiminimax.max_depth,
+               "自定义参数的初值来自对应预设");
+    }
 
     // 所有档位都要走合法棋，搜索档还要抓住唯一的一步获胜机会。
     for (ai::Level level : ai::kAllLevels) {

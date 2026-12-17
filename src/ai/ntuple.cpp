@@ -108,8 +108,8 @@ constexpr std::size_t kWeightFileSize = kMagic.size() + 5U * sizeof(std::uint32_
                                         kNtupleWeightCount * sizeof(float) + sizeof(std::uint64_t);
 
 std::vector<std::uint8_t> read_file(const std::string& path) {
-    // 用 filesystem::path 构造流：MSVC 的窄字符流按 ANSI 解释路径，非 ASCII 目录会打不开。
-    std::ifstream input{std::filesystem::path(path), std::ios::binary};
+    // Qt 和存档传入 UTF-8，Windows 上按同一编码转成系统路径。
+    std::ifstream input{std::filesystem::u8path(path), std::ios::binary};
     if (!input) {
         throw std::runtime_error("无法打开 n-tuple 权重文件: " + path);
     }
@@ -272,17 +272,17 @@ void NtupleWeights::save(const std::string& path) const {
     append_u64(bytes, checksum(bytes));
 
     // 用专属临时目录隔离并发写入。写完后用硬链接创建目标，已有同名文件时链接会失败。
-    const std::filesystem::path target(path);
-    const std::filesystem::path staging_dir(path + ".tmp");
+    const auto target = std::filesystem::u8path(path);
+    const auto staging_dir = std::filesystem::u8path(path + ".tmp");
     const std::filesystem::path staging_file = staging_dir / "ntuple.bin";
 
     std::error_code error;
     if (!std::filesystem::create_directory(staging_dir, error)) {
         if (error) {
-            throw std::runtime_error("无法创建 n-tuple 权重临时目录: " + staging_dir.string() +
+            throw std::runtime_error("无法创建 n-tuple 权重临时目录: " + staging_dir.u8string() +
                                      ": " + error.message());
         }
-        throw std::runtime_error("n-tuple 权重临时目录已存在，拒绝覆盖: " + staging_dir.string());
+        throw std::runtime_error("n-tuple 权重临时目录已存在，拒绝覆盖: " + staging_dir.u8string());
     }
 
     // 只清理自己创建的文件和空目录。
@@ -403,7 +403,7 @@ const NtupleWeights& cached_ntuple_weights(const std::string& path) {
     thread_local std::optional<CacheEntry> cache;
 
     std::error_code ec;
-    const std::filesystem::file_time_type modified = std::filesystem::last_write_time(path, ec);
+    const auto modified = std::filesystem::last_write_time(std::filesystem::u8path(path), ec);
     if (cache.has_value() && cache->path == path && !ec && cache->modified == modified) {
         return cache->weights;
     }

@@ -253,7 +253,7 @@ core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
         return *move;
     }
 
-    const int max_nodes = std::clamp(config.max_nodes, 1, 2000000);
+    const int max_nodes = std::clamp(config.max_nodes, 1, kMaxGraphNodes);
     const std::size_t budget = static_cast<std::size_t>(max_nodes);
 
     std::vector<GraphNode> nodes;
