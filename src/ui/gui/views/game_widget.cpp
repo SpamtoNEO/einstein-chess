@@ -15,10 +15,13 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <atomic>
 #include <exception>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "ai/ai.h"
@@ -148,6 +151,20 @@ GameWidget::GameWidget(QWidget* parent) : QWidget(parent), roll_timer_(this), ai
 
     // 浮层不参与布局，只在 show_message 时出现。
     toast_ = new ToastWidget(this);
+
+    // 工作对象在它所属的线程销毁。两边通过队列提交任务和交付结果。
+    auto* worker = new AiWorker;
+    worker->moveToThread(&ai_thread_);
+    connect(&ai_thread_, &QThread::finished, worker, &QObject::deleteLater);
+    connect(this, &GameWidget::ai_requested, worker, &AiWorker::search);
+    connect(worker, &AiWorker::finished, this, &GameWidget::on_ai_finished);
+    ai_thread_.start();
+}
+
+GameWidget::~GameWidget() {
+    cancel_pending_actions();
+    ai_thread_.quit();
+    ai_thread_.wait();
 }
 
 void GameWidget::start_new_game(core::Side human_side, const core::Board::Layout& human_layout,
@@ -173,7 +190,6 @@ void GameWidget::enter_game(core::Game&& game, ai::Level level) {
     cancel_pending_actions();
     game_ = std::move(game);
     ai_level_ = level;
-    ai::set_random_seed(game_.seed());
 
     game_aborted_ = false;
     abort_reason_.clear();
@@ -215,8 +231,7 @@ void GameWidget::snapshot_scene() noexcept {
 }
 
 void GameWidget::on_exit_clicked() {
-    // 返回主页只停止推进：取消未触发的回调，但不清空 game_——
-    // 这个局面玩家看不到也无法继续，下次开新局或读档会整体覆盖。
+    // 不等待搜索退出，下次开新局或读档会整体覆盖当前局面。
     cancel_pending_actions();
     emit exit_to_menu();
 }
@@ -252,11 +267,15 @@ void GameWidget::on_save_clicked() {
         return;
     }
 
-    // 对话框会进入嵌套事件循环，先冻结定时器，否则后台会改掉玩家点“保存”时看到的局面。
+    // 对话框的嵌套事件循环仍会接收搜索结果，只暂存，不能改变点击保存时的局面。
+    saving_ = true;
     const PendingActions paused = pause_action_timers();
     // 作用域守卫：确认、取消、异常都按剩余时间恢复；放在 try 外，catch 弹窗期间也保持暂停。
-    [[maybe_unused]] const auto resume_guard =
-        qScopeGuard([this, paused]() { resume_action_timers(paused); });
+    [[maybe_unused]] const auto resume_guard = qScopeGuard([this, paused]() {
+        saving_ = false;
+        resume_action_timers(paused);
+        finish_ai_turn();
+    });
 
     // 对话框只收集名字，写库在调用方；kDefaultDbPath 是相对名，
     // 工作目录已切到 exe 所在目录，存档就落在 exe 旁边。
@@ -363,8 +382,11 @@ void GameWidget::trigger_ai_if_needed() {
         return;
     }
 
-    // 延迟启动 AI，让人类走子后的棋盘与日志先画完。
+    // 读档可能已有骰点，保留原本的展示时间，不再掷一次。
     ai_timer_.start(after_move_delay_ms_);
+    if (state.phase == core::Phase::Thinking) {
+        start_ai_search();
+    }
 }
 
 GameWidget::PendingActions GameWidget::pause_action_timers() {
@@ -393,9 +415,13 @@ void GameWidget::resume_action_timers(const PendingActions& paused) {
 }
 
 void GameWidget::cancel_pending_actions() {
-    // 两个定时器都停：未执行的掷骰与 AI 步进作废。
     roll_timer_.stop();
     ai_timer_.stop();
+    if (ai_task_) {
+        ai_task_->cancelled.store(true, std::memory_order_relaxed);
+        ai_task_.reset();
+    }
+    ai_result_.reset();
 }
 
 void GameWidget::abort_game(const QString& reason) {
@@ -434,20 +460,46 @@ void GameWidget::handle_ai_turn() {
             }
             update_ui();
             snapshot_scene();
-            // 掷骰后稍等，让玩家看到点数。下一次回调直接走子。
             ai_timer_.start(think_delay_ms_);
+            start_ai_search();
             return;
         case core::Phase::Thinking:
-            // 读入电脑已掷骰的存档时也从这里继续。
-            break;
+            finish_ai_turn();
+            return;
+    }
+}
+
+void GameWidget::start_ai_search() {
+    ai_task_ = std::make_shared<AiTask>(game_, ai_level_);
+    emit ai_requested(ai_task_);
+}
+
+void GameWidget::on_ai_finished(const std::shared_ptr<AiTask>& task, const AiResult& result) {
+    if (task != ai_task_) {
+        return;
+    }
+    ai_result_ = result;
+    finish_ai_turn();
+}
+
+void GameWidget::finish_ai_turn() {
+    if (!ai_result_ || saving_ || ai_timer_.isActive()) {
+        return;
     }
 
-    // AI 或 core 抛异常说明局面/搜索有问题，不能当成“放弃回合”；中止本局并保留原局面。
+    // 结果、定时器、保存窗口都能触发这里。先取走结果，确保同一手只处理一次。
+    const auto result = std::move(*ai_result_);
+    ai_result_.reset();
+    ai_task_.reset();
+    if (const auto* error = std::get_if<QString>(&result)) {
+        abort_game(QStringLiteral("电脑走子失败: %1").arg(*error));
+        return;
+    }
+    const auto move = std::get<core::Move>(result);
     try {
-        const core::Move move = ai::decide_move(state, ai_level_);
-
         // 落子前算好日志（落子后读不到被吃的棋子），但先不写列表，避免失败时留下假记录。
-        const QString log = format_move(QStringLiteral("电脑"), state, move.from, move.to);
+        const QString log =
+            format_move(QStringLiteral("电脑"), game_.get_state(), move.from, move.to);
 
         game_.make_move(move.from, move.to);
         add_history_log(log, false);
@@ -527,7 +579,7 @@ void GameWidget::update_status(const core::GameState& state) {
             roll_btn_->setEnabled(false);
         }
     } else {
-        // 电脑回合：两个子阶段都由定时器推进，按钮保持禁用。
+        // 电脑回合由定时器和搜索结果推进，按钮保持禁用。
         turn_pill_->setText(QStringLiteral("电脑"));
         theme::set_variant(turn_pill_, QStringLiteral("ai"));
         if (state.phase == core::Phase::ThrowingDice) {

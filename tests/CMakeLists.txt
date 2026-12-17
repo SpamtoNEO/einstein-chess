@@ -130,6 +130,7 @@ einstein_add_test(storage_bind test_storage_bind TIMEOUT 30 LABEL storage)
 
 if(EINSTEIN_BUILD_GUI)
     add_executable(test_gui_reconcile gui_reconcile_test.cpp)
+    add_dependencies(test_gui_reconcile einstein_endgame_table)
     target_link_libraries(test_gui_reconcile PRIVATE einstein_gui_lib einstein_warnings)
     einstein_add_test(gui_reconcile test_gui_reconcile
                       TIMEOUT 60 LABEL gui
@@ -138,6 +139,7 @@ if(EINSTEIN_BUILD_GUI)
 
     # 状态栏与掷骰按钮的可操作性：无骰子时的文案兜底，以及掷骰失败后的按钮恢复。
     add_executable(test_gui_status gui_status_test.cpp)
+    add_dependencies(test_gui_status einstein_endgame_table)
     target_link_libraries(test_gui_status PRIVATE einstein_gui_lib einstein_warnings)
     einstein_add_test(gui_status test_gui_status
                       TIMEOUT 60 LABEL gui
@@ -177,6 +179,7 @@ if(EINSTEIN_BUILD_GUI)
 
     # 存档对话框用例自行切换到独立目录，也支持手动启动。
     add_executable(test_gui_dialogs gui_dialogs_test.cpp)
+    add_dependencies(test_gui_dialogs einstein_endgame_table)
     target_link_libraries(test_gui_dialogs PRIVATE einstein_gui_lib einstein_warnings)
     einstein_add_test(gui_dialogs test_gui_dialogs
                       TIMEOUT 60 LABEL gui

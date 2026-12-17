@@ -3,6 +3,7 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets)
 # 界面逻辑单独做成静态库：可执行文件与 tests/ 下的回归测试共用同一份对象，
 # 测试不必重复编译一遍界面源码（Q_OBJECT 的 moc 也只生成一次）。
 add_library(einstein_gui_lib STATIC
+    ai_worker.cpp
     main_window.cpp
 
     views/menu_widget.cpp

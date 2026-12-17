@@ -108,8 +108,7 @@ MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
         }
     });
 
-    // 流程三：对局页的“返回主页”。GameWidget 会先停掉尚未执行的掷骰/AI 定时器，
-    // 再发出信号；因此切回菜单后，后台不会继续推进一个玩家已经离开的局面。
+    // 返回主页前，对局页已停止计时并撤销本手搜索。
     // game_ 本身保留在内存里，等下次开新局/读档时整体覆盖。
     connect(game_widget_, &GameWidget::exit_to_menu, this,
             [this]() { stacked_widget_->setCurrentWidget(menu_widget_); });

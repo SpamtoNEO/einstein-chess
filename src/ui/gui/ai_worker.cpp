@@ -1,0 +1,24 @@
+/// @file src/ui/gui/ai_worker.cpp
+/// @brief 用对局副本计算电脑走法，将结果送回界面线程。
+
+#include "ai_worker.h"
+
+#include <exception>
+
+namespace gui {
+
+void AiWorker::search(const std::shared_ptr<AiTask>& task) {
+    try {
+        ai::set_random_seed(task->seed);
+        const auto move = ai::decide_move(task->state, task->level, &task->cancelled);
+        emit finished(task, move);
+    } catch (const ai::SearchCancelled&) {
+        // 界面已经离开这一手，无需落子或提示错误。
+    } catch (const std::exception& error) {
+        emit finished(task, QString::fromUtf8(error.what()));
+    } catch (...) {
+        emit finished(task, QStringLiteral("未知的搜索错误"));
+    }
+}
+
+}  // namespace gui

@@ -7,12 +7,15 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QString>
+#include <QThread>
 #include <QTimer>
 #include <QWidget>
+#include <memory>
 #include <optional>
 #include <vector>
 
 #include "ai/ai.h"
+#include "ai_worker.h"
 #include "components/board_widget.h"
 #include "components/dice_widget.h"
 #include "components/toast_widget.h"
@@ -29,9 +32,11 @@ namespace gui {
 class GameWidget : public QWidget {
     Q_OBJECT
 public:
-    /// @brief 只搭控件与信号连接；对局本身要等 start_new_game / load_game_state。
+    /// @brief 创建控件并启动工作线程，等待开局或读档。
     /// @param parent 父控件，生命周期交给 Qt 对象树
     explicit GameWidget(QWidget* parent = nullptr);
+    /// @brief 撤销本手搜索，等待工作线程退出。
+    ~GameWidget() override;
 
     /// @brief 开新局：重置对局状态，提交双方布阵后刷新界面。
     /// @param human_side 人类的阵营，另一阵营自动交给 AI
@@ -47,11 +52,13 @@ public:
     /// @brief 测试专用：覆盖三段界面延迟，默认值保持产品节奏。
     /// @param roll_ms 点击掷骰到真正掷骰的延迟
     /// @param after_move_ms 人类走子后到 AI 掷骰的延迟
-    /// @param think_ms AI 掷骰后到落子的延迟
+    /// @param think_ms AI 掷骰后到落子的最短展示时间
     /// @note 只给回归测试压缩等待时间；产品代码不调用，因此默认体验不变。
     void set_action_delays(int roll_ms, int after_move_ms, int think_ms);
 
 signals:
+    /// @brief 提交本手的局面副本，工作线程串行处理请求。
+    void ai_requested(const std::shared_ptr<AiTask>& task);
 
     /// @brief 用户点了“返回主页”；MainWindow 据此把栈切回菜单页。
     void exit_to_menu();
@@ -64,7 +71,9 @@ private slots:
     /// @brief 棋盘点击的唯一入口，含取消选中、走子、换选、选中四个动作。
     /// @param pos 被点击的格；Pos.x 是行号，Pos.y 是列号
     void on_cell_clicked(core::Pos pos);
-    /// @brief 返回主页：先停掉尚未执行的延迟动作，再发 exit_to_menu。
+    /// @brief 接收属于当前任务的走法或错误，忽略排队期间已失效的结果。
+    void on_ai_finished(const std::shared_ptr<AiTask>& task, const AiResult& result);
+    /// @brief 返回主页前取消延迟动作和本手搜索。
     /// @note 不清空 game_，也不把异常中止态复位；下次开新局/读档统一覆盖。
     void on_exit_clicked();
     /// @brief 保存按钮：暂停尚未执行的延迟动作，弹保存对话框，确认后写库。
@@ -97,15 +106,19 @@ private:
     void update_ui();
     /// @brief 同步更新回合标记、提示和掷骰按钮，避免提示与可用操作矛盾。
     void update_status(const core::GameState& state);
-    /// @brief 取消所有尚未执行的延迟动作。
+    /// @brief 取消延迟动作、正在运行的搜索和待落子的结果。
     /// @note 开新局与读档必须先调用它，否则上一局排队的回调会作用到新局上。
     void cancel_pending_actions();
-    /// @brief 定时器回调：AI 回合先掷骰，延迟后再向 ai::decide_move 要着法。
+    /// @brief 展示时间到达后，按阶段掷骰或尝试落子。
     void handle_ai_turn();
+    /// @brief 在展示骰点的同时开始计算。
+    void start_ai_search();
+    /// @brief 结果到达、展示结束、保存关闭三个条件都满足时才处理本手。
+    void finish_ai_turn();
     /// @brief 用悬浮 Toast 提示一句，到期自动消失。
     /// @param msg 提示正文
     void show_message(const QString& msg);
-    /// @brief 若当前不是人类回合且未分胜负，就安排一次延迟的 handle_ai_turn()。
+    /// @brief 若轮到电脑就安排回合，读入已掷骰的局面时直接开始搜索。
     void trigger_ai_if_needed();
     /// @brief 向历史列表追加一行并滚动到底部。
     /// @param text 形如“你 R3 (0,1)→(1,1) 吃 B3”的一行文本，由 format_move 生成
@@ -141,6 +154,11 @@ private:
     QListWidget* history_list_ = nullptr;    ///< 走子历史，按发生顺序追加
     std::optional<core::Pos> selected_pos_;  ///< 人类已选起点；nullopt 表示未选
 
+    QThread ai_thread_;
+    std::shared_ptr<AiTask> ai_task_;    ///< 对象身份区分每一手，即使重复读入同一局面
+    std::optional<AiResult> ai_result_;  ///< 仅界面线程访问，等展示或保存结束后消费
+    bool saving_{false};                 ///< 保存对话框的嵌套事件循环仍可收到计算结果
+
     /// 延迟动作全部用成员 QTimer 而不是 QTimer::singleShot：
     /// singleShot 没有句柄，开了新局或读了档也取消不掉，旧回调会落到新局上。
     QTimer roll_timer_;  ///< 人类掷骰的延迟，单发
@@ -151,7 +169,7 @@ private:
     /// 里的字面量，测试才能把整条链路压到毫秒级而不必 sleep 真实时长。
     int roll_delay_ms_{400};        ///< on_roll_dice_clicked 里真正掷骰前的等待
     int after_move_delay_ms_{500};  ///< 人类走子后到 AI 开始回合的等待
-    int think_delay_ms_{800};       ///< AI 掷骰后到落子的等待
+    int think_delay_ms_{800};       ///< 展示电脑骰点的最短时间，搜索同时进行
 
     std::optional<storage::SaveManager>
         scene_save_;            ///< 首次写快照时才打开，避免启动即依赖可写目录
