@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <random>
 #include <stdexcept>
@@ -34,6 +35,7 @@
 #include "mcts.h"
 #include "ntuple.h"
 #include "race_eval.h"
+#include "transposition.h"
 
 namespace ai {
 
@@ -307,7 +309,17 @@ void preload_endgame_table() {
     [[maybe_unused]] const detail::endgame::Table& ignored = detail::endgame::table();
 }
 
-core::Move decide_move(const core::GameState& state, const PlayerConfig& config) {
+SearchCache::SearchCache() : table_(std::make_unique<detail::TranspositionTable>()) {
+}
+
+SearchCache::~SearchCache() = default;
+
+void SearchCache::clear() noexcept {
+    table_->clear();
+}
+
+core::Move decide_move(const core::GameState& state, const PlayerConfig& config,
+                       SearchCache* cache) {
     require_thinking_phase(state);
     // 入口校验局面：搜索内部对"棋子位置与骰面是否自洽"是暗含假设的，外部传进来的
     // 坏局面会让搜索给出穿越棋盘的着法，而不是在调用边界报错。
@@ -322,12 +334,13 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config)
                                                       : std::string(config.weights_path);
         weights = &detail::cached_ntuple_weights(path);
     }
-    detail::endgame::Probe probe;
-    if (config.endgame_enabled()) {
-        probe = detail::endgame::Probe(state.board);
-        if (probe.covered()) {
-            return detail::endgame::choose_move(state);
-        }
+    const auto probe =
+        config.endgame_enabled() ? detail::endgame::Probe(state.board) : detail::endgame::Probe{};
+    if (cache != nullptr && (config.search != SearchKind::Expectiminimax || probe.covered())) {
+        cache->clear();
+    }
+    if (probe.covered()) {
+        return detail::endgame::choose_move(state);
     }
 
     switch (config.search) {
@@ -338,7 +351,9 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config)
         case SearchKind::Defense:
             return detail::choose_defense_move(state);
         case SearchKind::Expectiminimax:
-            return detail::choose_expectiminimax(state, config.expectiminimax, weights, probe).move;
+            return detail::choose_expectiminimax(state, config.expectiminimax, weights, probe,
+                                                 cache != nullptr ? cache->table_.get() : nullptr)
+                .move;
         case SearchKind::Mcts:
             return detail::choose_mcts(state, config.mcts, weights, probe);
         case SearchKind::Graph:

@@ -10,6 +10,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -19,6 +20,10 @@
 #include "core/types.h"
 
 namespace ai {
+
+namespace detail {
+class TranspositionTable;
+}
 
 /// @brief AI 档位预设；每个档位是一套搜索算法与评估函数的具名组合。
 /// @note 新增档位时：追加枚举值，并在 `kLevelPresets` 中登记 token、展示名与组合。
@@ -167,14 +172,31 @@ void set_random_seed(unsigned int seed);
 /// @note 仅用于诊断和测试，始终返回竞速评估，不随玩家的评估配置变化。
 [[nodiscard]] double estimate_win_rate(const core::GameState& state);
 
+/// @brief 同一局内连续决策共用的搜索缓存。新开一局或重放完整历史前调用 clear()。
+/// @note 仅期望搜索搭配竞速评估时跨手复用结果。缓存由调用方持有，不随局面存档。
+class SearchCache {
+public:
+    SearchCache();
+    ~SearchCache();
+
+    /// @brief 清除上一局的结果，保留已分配的空间。
+    void clear() noexcept;
+
+private:
+    std::unique_ptr<detail::TranspositionTable> table_;
+    friend core::Move decide_move(const core::GameState&, const PlayerConfig&, SearchCache*);
+};
+
 /// @brief 按搜索/评估组合选择一步走法。
 /// @param state 当前对局状态，只读
 /// @param config 组合配置；`Random` 只能与 `Race` 组合
+/// @param cache 可选的对局缓存。留空时每次决策独立，重放固定节点预算时应留空。
 /// @return 一步合法走法
 /// @throws std::invalid_argument 组合非法、阶段不对或没有合法着法
 /// @throws std::runtime_error 所需的四子表或 n-tuple 权重缺失、格式不符或校验失败
 /// @note 这是唯一的组合入口；`decide_move(Level)` 只是查预设后转调本函数。
-[[nodiscard]] core::Move decide_move(const core::GameState& state, const PlayerConfig& config);
+[[nodiscard]] core::Move decide_move(const core::GameState& state, const PlayerConfig& config,
+                                     SearchCache* cache = nullptr);
 
 /// @brief 为当前回合方选择一步走法。
 /// @param state 当前对局状态，只读

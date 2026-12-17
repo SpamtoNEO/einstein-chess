@@ -216,15 +216,15 @@ json empty_response() {
     return json{{"response", json::object()}};
 }
 
-json handle_request(const json& input, const ai::PlayerConfig& config) {
+json handle_request(const json& input, const ai::PlayerConfig& config, ai::SearchCache* cache) {
     const json* request = current_request(input);
-    if (!request) {
-        return layout_response();
-    }
-    if (request->contains("phase") && !request->at("phase").is_string()) {
+    if (request && request->contains("phase") && !request->at("phase").is_string()) {
         throw ProtocolError("phase 必须是字符串");
     }
-    const std::string phase = request->value("phase", "");
+    const std::string phase = request ? request->value("phase", "") : "layout";
+    if (cache != nullptr && (input.contains("requests") || phase == "layout")) {
+        cache->clear();
+    }
     if (phase == "layout") {
         return layout_response();
     }
@@ -232,7 +232,7 @@ json handle_request(const json& input, const ai::PlayerConfig& config) {
         return empty_response();
     }
 
-    const core::Move move = ai::decide_move(decode_state(*request), config);
+    const core::Move move = ai::decide_move(decode_state(*request), config, cache);
     json output = empty_response();
     output["response"]["x0"] = static_cast<int>(move.from.x);
     output["response"]["y0"] = static_cast<int>(move.from.y);
@@ -241,7 +241,7 @@ json handle_request(const json& input, const ai::PlayerConfig& config) {
     return output;
 }
 
-json handle_line(std::string_view line, const ai::PlayerConfig& config) {
+json handle_line(std::string_view line, const ai::PlayerConfig& config, ai::SearchCache* cache) {
     if (line.size() > kMaxFrameBytes) {
         throw ProtocolError("Botzone 输入超过 " + std::to_string(kMaxFrameBytes) + " 字节");
     }
@@ -250,7 +250,7 @@ json handle_line(std::string_view line, const ai::PlayerConfig& config) {
     }
 
     try {
-        return handle_request(json::parse(line.begin(), line.end()), config);
+        return handle_request(json::parse(line.begin(), line.end()), config, cache);
     } catch (const json::exception& e) {
         throw ProtocolError(std::string("Botzone JSON 格式非法: ") + e.what());
     }

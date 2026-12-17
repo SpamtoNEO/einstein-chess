@@ -588,5 +588,42 @@ int main() {
                "单条走子请求缺少棋盘时拒绝决策");
     }
 
+    // 红蓝各斜走一步，下一手红方可以直接吃光。先搜五层，后面三层的结果应能复用。
+    {
+        auto state = make_red_state(1);
+        state.board.at({0, 0}) = {};
+        state.board.at({1, 1}) = {core::Side::Red, 1};
+        const json first = make_move_request(state, 1, 0);
+        state.board.at({1, 1}) = {};
+        state.board.at({4, 4}) = {};
+        state.board.at({2, 2}) = {core::Side::Red, 1};
+        state.board.at({3, 3}) = {core::Side::Blue, 1};
+        const json history = make_move_request(state, 1, 0);
+        const json turn = history.at("requests").back();
+
+        ai::SearchCache cache;
+        ai::PlayerConfig config;
+        config.use_endgame_table = false;
+        config.expectiminimax.max_depth = 5;
+        const auto prepare = [&] {
+            [[maybe_unused]] const auto ignored = botzone::handle_request(first, config, &cache);
+        };
+        auto limited = config;
+        limited.expectiminimax.min_depth = limited.expectiminimax.max_depth = 3;
+        // 只够查两次掷骰节点。冷启动时连第一步都算不完，只能用默认走法。
+        limited.expectiminimax.node_budget = 3;
+        const json cold = botzone::handle_request(turn, limited);
+        const json best = botzone::handle_request(turn, config);
+        expect(cold != best, "测试局面能区分预算耗尽和完整搜索");
+        prepare();
+        expect(botzone::handle_line(turn.dump(), limited, &cache) == best,
+               "长时运行复用上一手已算完的子树");
+        expect(botzone::handle_request(history, limited, &cache) == cold, "完整历史重新开始搜索");
+        prepare();
+        [[maybe_unused]] const auto ignored =
+            botzone::handle_line(R"({"phase":"layout"})", config, &cache);
+        expect(botzone::handle_request(turn, limited, &cache) == cold, "重新布阵后不沿用上局结果");
+    }
+
     return test_support::finish();
 }

@@ -5,6 +5,7 @@
 #include <chrono>
 #include <exception>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -30,7 +31,7 @@ bool read_line(std::string& line) {
     return !line.empty();
 }
 
-ai::PlayerConfig first_frame_config() {
+ai::PlayerConfig first_frame_config(std::optional<ai::SearchCache>& cache) {
     const auto start = std::chrono::steady_clock::now();
     try {
         ai::preload_endgame_table();
@@ -38,7 +39,8 @@ ai::PlayerConfig first_frame_config() {
         throw botzone::ProtocolError(e.what());
     }
 
-    // 首回合通常只布阵。若进程中途重启，读表和走子共用这一手的预算。
+    // 首回合通常只布阵。若进程中途重启，读表、分配置换表和走子共用这一手的预算。
+    cache.emplace();
     auto config = ai::kBotzoneConfig;
     const auto elapsed = std::chrono::steady_clock::now() - start;
     const auto load_ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed);
@@ -56,11 +58,10 @@ int main() {
 
     try {
         std::string line;
-        bool first_frame = true;
+        std::optional<ai::SearchCache> cache;
         while (read_line(line)) {
-            const auto config = first_frame ? first_frame_config() : ai::kBotzoneConfig;
-            first_frame = false;
-            const auto reply = botzone::handle_line(line, config);
+            const auto config = cache ? ai::kBotzoneConfig : first_frame_config(cache);
+            const auto reply = botzone::handle_line(line, config, &cache.value());
             // 平台收到标志才结束本回合，必须在等待下一行之前刷新输出。
             std::cout << reply.dump() << '\n'
                       << ">>>BOTZONE_REQUEST_KEEP_RUNNING<<<\n"
