@@ -23,6 +23,7 @@
 #include "core/rules.h"
 #include "core/types.h"
 #include "ntuple.h"
+#include "piece_positions.h"
 #include "race_eval.h"
 #include "transposition.h"
 
@@ -43,6 +44,7 @@ constexpr long long kTimeCheckMask = 255;
 /// 墙钟预算（`deadline`）只在调用方设置时才参与判断，触发时同样置 `aborted`，并额外记下
 /// `time_aborted` 供调用方判断这次决策是否被截断。
 struct SearchContext {
+    TranspositionTable* table = nullptr;
     long long nodes = 0;         ///< 进入搜索的节点数：节点预算按这个口径计
     long long chance_nodes = 0;  ///< 机会节点数：只做统计，不参与预算
     long long node_budget = 0;   ///< <=0 表示不限
@@ -67,6 +69,13 @@ struct SearchContext {
         return false;
     }
 };
+
+// 独立决策只复用分配好的空间。逻辑清空后，读档和固定节点预算的结果不受上一手影响。
+TranspositionTable& fresh_table() {
+    thread_local TranspositionTable table;
+    table.clear();
+    return table;
+}
 
 // 竞速评估随每条分支更新下标，n-tuple 评估仍直接读棋盘。
 class LeafEvaluator {
@@ -110,23 +119,26 @@ double terminal_value(core::Side winner, core::Side root, int depth) {
 }
 
 SearchValue chance_node_impl(const core::GameState& state, int depth, core::Side root,
-                             const LeafEvaluator& eval, TranspositionTable* tt, SearchContext& ctx,
-                             endgame::Probe probe);
+                             const LeafEvaluator& eval, const PiecePositions& positions,
+                             SearchContext& ctx, endgame::Probe probe);
 
 SearchValue search_after_move(const core::GameState& state, const core::Move& move, int depth,
-                              core::Side root, const LeafEvaluator& eval, TranspositionTable* tt,
-                              SearchContext& ctx, endgame::Probe probe) {
+                              core::Side root, const LeafEvaluator& eval,
+                              const PiecePositions& positions, SearchContext& ctx,
+                              endgame::Probe probe) {
     const auto child = core::detail::apply_legal_move_and_settle(state, move);
     if (child.winner != core::Side::None) {
         return {terminal_value(child.winner, root, depth), true};
     }
-    return chance_node_impl(child, depth - 1, root, eval.after(state.board, move), tt, ctx,
+    // 最后一层只估分或查残局表，不再找棋子或读写置换表。
+    return chance_node_impl(child, depth - 1, root, eval.after(state.board, move),
+                            depth > 1 ? positions.after(state.board, move) : positions, ctx,
                             probe.after(state.board, move));
 }
 
 double move_node_impl(const core::GameState& state, int depth, core::Side root,
-                      const LeafEvaluator& eval, TranspositionTable* tt, SearchContext& ctx,
-                      endgame::Probe probe) {
+                      const LeafEvaluator& eval, const PiecePositions& positions,
+                      SearchContext& ctx, endgame::Probe probe) {
     ++ctx.nodes;
     if (ctx.should_stop()) {
         return 0.0;
@@ -148,7 +160,7 @@ double move_node_impl(const core::GameState& state, int depth, core::Side root,
     double best = maximizing ? -std::numeric_limits<double>::infinity()
                              : std::numeric_limits<double>::infinity();
     for (const core::Move& move : moves) {
-        const auto value = search_after_move(state, move, depth, root, eval, tt, ctx, probe);
+        const auto value = search_after_move(state, move, depth, root, eval, positions, ctx, probe);
         if (ctx.aborted) {
             return 0.0;
         }
@@ -158,8 +170,8 @@ double move_node_impl(const core::GameState& state, int depth, core::Side root,
 }
 
 SearchValue chance_node_impl(const core::GameState& state, int depth, core::Side root,
-                             const LeafEvaluator& eval, TranspositionTable* tt, SearchContext& ctx,
-                             endgame::Probe probe) {
+                             const LeafEvaluator& eval, const PiecePositions& positions,
+                             SearchContext& ctx, endgame::Probe probe) {
     // 节点预算只统计实际进入搜索的节点，复用同一个竞速评分时不重复计数。
     ++ctx.nodes;
     ++ctx.chance_nodes;
@@ -177,9 +189,13 @@ SearchValue chance_node_impl(const core::GameState& state, int depth, core::Side
         return {terminal_value(state.winner, root, depth), true};
     }
 
-    SearchValue cached;
-    if (tt != nullptr && tt->lookup(state, depth, cached)) {
-        return cached;
+    std::optional<TranspositionTable::Key> key;
+    if (ctx.table != nullptr) {
+        key.emplace(positions, state.current_side, depth);
+        SearchValue cached;
+        if (ctx.table->lookup(*key, cached)) {
+            return cached;
+        }
     }
 
     // 行棋方看到骰点后再选子。不同点数若允许同一着法，走完后的局面相同。
@@ -193,13 +209,13 @@ SearchValue chance_node_impl(const core::GameState& state, int depth, core::Side
     core::GameState with_dice = state;
     with_dice.phase = core::Phase::Thinking;
     const auto search = [&](const core::Move& move) {
-        return search_after_move(with_dice, move, depth, root, eval, tt, ctx, probe);
+        return search_after_move(with_dice, move, depth, root, eval, positions, ctx, probe);
     };
 
     // 竞速表只看各编号到目标角的距离。走到空格且距离不变时，不同棋子也能共用评分。
     std::optional<SearchValue> unchanged;
     for (int id = 1; id <= core::Board::kPiecesPerSide; ++id) {
-        const auto from = state.board.find_piece(mover, id);
+        const auto from = positions.find(mover, id);
         if (!from) {
             continue;
         }
@@ -259,8 +275,8 @@ SearchValue chance_node_impl(const core::GameState& state, int depth, core::Side
         sum += face;
     }
     const SearchValue value{sum / static_cast<double>(core::kDiceFaceCount), solved};
-    if (tt != nullptr) {
-        tt->store(state, depth, value);
+    if (key) {
+        ctx.table->store(*key, value);
     }
     return value;
 }
@@ -270,26 +286,28 @@ SearchValue chance_node_impl(const core::GameState& state, int depth, core::Side
 double search_move_node(const core::GameState& state, int depth, core::Side root,
                         const NtupleWeights* ntuple, TranspositionTable* tt, endgame::Probe probe) {
     SearchContext ctx;
-    return move_node_impl(state, depth, root, LeafEvaluator(state.board, ntuple), tt, ctx, probe);
+    ctx.table = tt;
+    return move_node_impl(state, depth, root, LeafEvaluator(state.board, ntuple),
+                          PiecePositions(state.board), ctx, probe);
 }
 
 double search_chance_node(const core::GameState& state, int depth, core::Side root,
                           const NtupleWeights* ntuple, TranspositionTable* tt,
                           endgame::Probe probe) {
     SearchContext ctx;
-    return chance_node_impl(state, depth, root, LeafEvaluator(state.board, ntuple), tt, ctx, probe)
+    ctx.table = tt;
+    return chance_node_impl(state, depth, root, LeafEvaluator(state.board, ntuple),
+                            PiecePositions(state.board), ctx, probe)
         .score;
 }
 
 SearchOutcome choose_expectiminimax(const core::GameState& state,
                                     const ExpectiminimaxConfig& options,
-                                    const NtupleWeights* ntuple, endgame::Probe probe) {
+                                    const NtupleWeights* ntuple, endgame::Probe probe,
+                                    TranspositionTable* cache) {
     if (!options.valid_depth()) {
         throw std::invalid_argument("搜索深度与预算不匹配");
     }
-    // 置换表是本次决策的局部缓存；不跨手复用，避免把上一局的深度/视角带进来。
-    TranspositionTable table;
-
     const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
     if (moves.empty()) {
         throw std::invalid_argument("局面没有合法着法可走");
@@ -297,17 +315,27 @@ SearchOutcome choose_expectiminimax(const core::GameState& state,
 
     SearchOutcome outcome;
     outcome.move = moves[0];
+    // Botzone 的 player1_side 固定为红方，评分视角必须取本手实际行棋方。
+    const core::Side root = state.current_side;
+    if (cache != nullptr) {
+        if (ntuple != nullptr) {
+            // 权重文件可能已被重新加载，不能凭文件名判断两次估分是否相同。
+            cache->clear();
+        } else {
+            cache->begin_turn(root, probe.enabled());
+        }
+    }
     if (moves.size() == 1) {
         // 唯一着法无需搜索：不消耗预算，也不改变对外语义。
         return outcome;
     }
 
-    // 根节点行棋方必须取 current_side：Botzone 适配层会把 player1_side 固定为红方。
-    const core::Side root = state.current_side;
     const LeafEvaluator eval(state.board, ntuple);
+    const PiecePositions positions(state.board);
     const int first_depth = options.has_budget() ? options.min_depth : options.max_depth;
 
     SearchContext ctx;
+    ctx.table = cache != nullptr ? cache : &fresh_table();
     ctx.node_budget = options.node_budget;
     if (options.time_budget_ms > 0) {
         ctx.deadline =
@@ -322,7 +350,7 @@ SearchOutcome choose_expectiminimax(const core::GameState& state,
 
         for (const core::Move& move : moves) {
             const auto value =
-                search_after_move(state, move, depth, root, eval, &table, ctx, probe);
+                search_after_move(state, move, depth, root, eval, positions, ctx, probe);
             if (ctx.aborted) {
                 break;
             }
@@ -349,7 +377,7 @@ SearchOutcome choose_expectiminimax(const core::GameState& state,
 
     outcome.stats.nodes = ctx.nodes;
     outcome.stats.chance_nodes = ctx.chance_nodes;
-    outcome.stats.tt_full_skips = table.full_skips();
+    outcome.stats.tt_full_skips = ctx.table->full_skips();
     outcome.stats.time_aborted = ctx.time_aborted;
     return outcome;
 }

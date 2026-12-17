@@ -99,8 +99,12 @@ public:
         return next;
     }
 
+    [[nodiscard]] bool enabled() const {
+        return remaining_ > 0;
+    }
+
     [[nodiscard]] bool covered() const {
-        return remaining_ > 0 && remaining_ <= kPieceLimit;
+        return enabled() && remaining_ <= kPieceLimit;
     }
 
 private:

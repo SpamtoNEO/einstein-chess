@@ -22,6 +22,7 @@
 #include "ai/expectiminimax.h"
 #include "ai/fnv1a.h"
 #include "ai/ntuple.h"
+#include "ai/piece_positions.h"
 #include "ai/race_eval.h"
 #include "ai/transposition.h"
 #include "core/board.h"
@@ -63,6 +64,19 @@ bool load_throws(const char* path) {
         return false;
     } catch (const std::runtime_error&) {
         return true;
+    }
+}
+
+ai::detail::TranspositionTable::Key table_key(const core::GameState& state, int depth) {
+    return {ai::detail::PiecePositions(state.board), state.current_side, depth};
+}
+
+void check_positions(const ai::detail::PiecePositions& positions, const core::Board& board) {
+    for (const auto side : {core::Side::Red, core::Side::Blue}) {
+        for (int id = 1; id <= core::Board::kPiecesPerSide; ++id) {
+            expect(positions.find(side, id) == board.find_piece(side, id),
+                   "索引中双方每个编号的位置与实际棋盘一致");
+        }
     }
 }
 
@@ -185,15 +199,20 @@ int main() {
         put_piece(state, {3, 3}, core::Side::Blue, 1);
         put_piece(state, {3, 4}, core::Side::Blue, 6);
         const ai::detail::RaceCodes codes(state.board);
+        const ai::detail::PiecePositions positions(state.board);
+        check_positions(positions, state.board);
         for (const auto& move : core::rules::collect_legal_moves(state.rules_view())) {
             const auto next = codes.after(state.board, move);
+            const auto moved = positions.after(state.board, move);
             auto child = core::apply_move_and_settle(state, move.from, move.to);
+            check_positions(moved, child.board);
             expect(next == ai::detail::RaceCodes(child.board), "红方落子后竞速下标与重算一致");
             child.phase = core::Phase::Thinking;
             child.current_dice = 6;
             for (const auto& reply : core::rules::collect_legal_moves(child.rules_view())) {
                 const auto result = next.after(child.board, reply);
                 const auto end = core::apply_move_and_settle(child, reply.from, reply.to);
+                check_positions(moved.after(child.board, reply), end.board);
                 expect(result == ai::detail::RaceCodes(end.board), "蓝方应手后竞速下标与重算一致");
             }
         }
@@ -596,34 +615,58 @@ int main() {
         put_piece(state, {0, 4}, core::Side::Blue, 1);
 
         ai::detail::TranspositionTable table(2);
-        table.store(state, 3, {0.25, false});
+        table.store(table_key(state, 3), {0.25, false});
         ai::detail::SearchValue value;
-        expect(table.lookup(state, 3, value) && value.score == 0.25 && !value.solved,
+        expect(table.lookup(table_key(state, 3), value) && value.score == 0.25 && !value.solved,
                "置换表保留评分仍依赖静态评估的信息");
-        expect(!table.lookup(state, 2, value), "置换表不命中不同深度");
-        expect(!table.lookup(state, 0, value), "置换表不缓存叶子层");
+        expect(!table.lookup(table_key(state, 2), value), "置换表不命中不同深度");
+        expect(!table.lookup(table_key(state, 0), value), "置换表不缓存叶子层");
 
         core::GameState other_side = state;
         other_side.current_side = core::Side::Blue;
-        expect(!table.lookup(other_side, 3, value), "置换表不命中不同行棋方");
+        expect(!table.lookup(table_key(other_side, 3), value), "置换表不命中不同行棋方");
 
         // 骰点不参与机会节点键：同一棋盘/行棋方/深度应复用。
         core::GameState other_dice = state;
         other_dice.current_dice = 4;
-        expect(table.lookup(other_dice, 3, value), "置换表忽略骰点");
+        expect(table.lookup(table_key(other_dice, 3), value), "置换表忽略骰点");
 
+        // 一个桶强制所有键冲突。两项同深时仍须核对完整棋盘。
         ai::detail::TranspositionTable tiny(1);
-        tiny.store(state, 3, {0.5, false});
-        core::GameState another = state;
-        another.board = core::Board{};
-        another.board.setup_custom(core::Side::Red, {1, 2, 3, 4, 5, 6});
-        tiny.store(another, 3, {0.75, false});
-        expect(tiny.size() == 1, "置换表达到上限后停止插入");
-        // 表满后的丢弃必须可观测：否则上限设小了只会表现为"棋力莫名变差"。
-        expect(tiny.full_skips() == 1, "置换表记录表满跳过次数");
-        tiny.store(state, 3, {0.5, true});
-        expect(tiny.lookup(state, 3, value) && value.solved, "覆盖置换表项时一并更新算到底的标记");
-        expect(tiny.full_skips() == 1, "置换表覆盖已有键不算表满跳过");
+        const auto a = table_key(state, 3);
+        auto another = state;
+        put_piece(another, {0, 0}, core::Side::Red, 6);
+        const auto b = table_key(another, 3);
+        const auto shallow = table_key(another, 1);
+        const auto deep = table_key(state, 5);
+        tiny.begin_turn(core::Side::Red, true);
+        tiny.store(a, {0.5, false});
+        expect(!tiny.lookup(b, value), "同桶同深的不同棋盘不混用");
+        tiny.store(b, {0.75, false});
+        tiny.store(b, {0.25, true});
+        expect(tiny.lookup(b, value) && value.score == 0.25 && value.solved && tiny.size() == 2,
+               "覆盖已有键时同时更新评分和算到底标记");
+        tiny.store(shallow, {0.1, false});
+        expect(tiny.full_skips() == 1 && !tiny.lookup(shallow, value), "本回合保留更深的两项");
+        tiny.store(deep, {0.6, false});
+        tiny.begin_turn(core::Side::Red, true);
+        tiny.begin_turn(core::Side::Red, true);
+        expect(tiny.lookup(b, value) && value.solved, "隔两个己方回合仍可命中，命中后刷新回合");
+        tiny.store(shallow, {0.1, false});
+        expect(!tiny.lookup(deep, value) && tiny.lookup(b, value) && tiny.lookup(shallow, value),
+               "即使结果更深，也优先替换较久没用的记录");
+        tiny.begin_turn(core::Side::Blue, true);
+        expect(!tiny.lookup(b, value), "换根方时旧评分失效");
+        tiny.store(b, {0.25, true});
+        tiny.begin_turn(core::Side::Blue, false);
+        expect(!tiny.lookup(b, value), "关闭四子表后不能复用开表时的结果");
+        tiny.store(b, {0.25, true});
+        tiny.clear();
+        expect(tiny.size() == 0 && !tiny.lookup(b, value), "新局不命中旧记录");
+        tiny.store(a, {0.5, false});
+        tiny.store(b, {0.75, false});
+        tiny.store(deep, {0.6, false});
+        expect(!tiny.lookup(a, value) && tiny.lookup(b, value), "清表后同深替换顺序与新表一致");
     }
 
     // 14b. 深度键必须完整：255/256/270 不能互相覆盖或命中。
@@ -634,12 +677,15 @@ int main() {
 
         ai::detail::TranspositionTable table;
         ai::detail::SearchValue value;
-        table.store(state, 255, {0.255, false});
-        table.store(state, 256, {0.256, false});
-        table.store(state, 270, {0.270, true});
-        expect(table.lookup(state, 255, value) && value.score == 0.255, "置换表深度 255 独立");
-        expect(table.lookup(state, 256, value) && value.score == 0.256, "置换表深度 256 独立");
-        expect(table.lookup(state, 270, value) && value.score == 0.270, "置换表深度 270 独立");
+        table.store(table_key(state, 255), {0.255, false});
+        table.store(table_key(state, 256), {0.256, false});
+        table.store(table_key(state, 270), {0.270, true});
+        expect(table.lookup(table_key(state, 255), value) && value.score == 0.255,
+               "置换表深度 255 独立");
+        expect(table.lookup(table_key(state, 256), value) && value.score == 0.256,
+               "置换表深度 256 独立");
+        expect(table.lookup(table_key(state, 270), value) && value.score == 0.270,
+               "置换表深度 270 独立");
     }
 
     // 掷出 2 或 3 都能选红 1 和红 4。按棋子去重后，这两个骰面仍要各算一次。
@@ -724,7 +770,7 @@ int main() {
         expect(table.hits() > first_hits, "置换表第二次搜索发生命中");
         expect(table.size() == first_size, "置换表第二次搜索不重复插入");
         ai::detail::SearchValue cached;
-        expect(table.lookup(state, 3, cached) && cached.solved,
+        expect(table.lookup(table_key(state, 3), cached) && cached.solved,
                "红方即使先直走，第二次也必然进角，三层已能算到底");
 
         // 预先缓存两个非终局分支。第二层只能看到蓝方回应，轮到红方时仍要估分。
@@ -736,8 +782,9 @@ int main() {
         const auto hits = table.hits();
         [[maybe_unused]] const double ignored =
             ai::detail::search_chance_node(state, 2, core::Side::Red, nullptr, &table);
-        expect(table.hits() == hits + 2 && table.lookup(state, 2, cached) && !cached.solved,
-               "所有非终局分支都命中缓存时仍须传回未算到底的标记");
+        expect(
+            table.hits() == hits + 2 && table.lookup(table_key(state, 2), cached) && !cached.solved,
+            "所有非终局分支都命中缓存时仍须传回未算到底的标记");
     }
 
     // 15. 迭代加深：预算充足时到达最大深度，并与固定深度结果一致。
@@ -756,7 +803,7 @@ int main() {
         // 机会节点单独计数：数量应介于 0 与总节点数之间，且深度 4 必然出现。
         expect(outcome.stats.chance_nodes > 0, "统计到机会节点数");
         expect(outcome.stats.chance_nodes <= outcome.stats.nodes, "机会节点数不超过总节点数");
-        expect(outcome.stats.tt_full_skips == 0, "置换表默认上限不会被填满");
+        expect(outcome.stats.tt_full_skips == 0, "小残局逐层加深时没有因桶冲突而放弃写入");
         expect(outcome.move == ai::detail::choose_expectiminimax(state, 4, nullptr),
                "预算充足时与固定深度结果一致");
     }
@@ -783,7 +830,7 @@ int main() {
         const double score =
             ai::detail::search_chance_node(child, 1, core::Side::Red, nullptr, &table);
         ai::detail::SearchValue cached;
-        expect(table.lookup(child, 1, cached) && cached.solved && cached.score == score,
+        expect(table.lookup(table_key(child, 1), cached) && cached.solved && cached.score == score,
                "置换表保留全部到达终局的搜索结果");
     }
 
@@ -838,6 +885,33 @@ int main() {
         expect(
             core::rules::check_move(state.rules_view(), outcome.move.from, outcome.move.to).empty(),
             "预算耗尽时返回合法着法");
+    }
+
+    // 只进入第一步的掷骰节点和它的第一个分支，预算就耗尽。该节点尚无完整评分。
+    {
+        const auto state = budget_test_state();
+        ai::detail::TranspositionTable table(4096);
+        ai::ExpectiminimaxConfig options;
+        options.min_depth = 3;
+        options.max_depth = 3;
+        options.node_budget = 2;
+        const auto partial = ai::detail::choose_expectiminimax(state, options, nullptr, {}, &table);
+        expect(partial.stats.depth_reached == 0 && table.size() == 0, "被打断的分支不能写入缓存");
+
+        options.node_budget = 0;
+        const auto first = ai::detail::choose_expectiminimax(state, options, nullptr, {}, &table);
+        const auto again = ai::detail::choose_expectiminimax(state, options, nullptr, {}, &table);
+        expect(again.move == first.move && again.stats.nodes < first.stats.nodes,
+               "完整子树可以跨手复用");
+        const ai::detail::NtupleWeights weights;
+        const auto changed =
+            ai::detail::choose_expectiminimax(state, options, &weights, {}, &table);
+        const auto independent = ai::detail::choose_expectiminimax(state, options, &weights);
+        expect(changed.move == independent.move && changed.stats.nodes == independent.stats.nodes,
+               "切换评估函数后不复用竞速表的结果");
+        const auto back = ai::detail::choose_expectiminimax(state, options, nullptr, {}, &table);
+        expect(back.move == first.move && back.stats.nodes == first.stats.nodes,
+               "切回竞速表后也不复用权重评估的结果");
     }
 
     // 17. 节点预算口径确定：同样输入两次调用得到同样的节点数与着法。

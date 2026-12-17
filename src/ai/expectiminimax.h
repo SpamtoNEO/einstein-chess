@@ -20,7 +20,7 @@ struct SearchStats {
     long long nodes = 0;            ///< 实际进入搜索的节点数（预算按这个口径计）
     long long chance_nodes = 0;     ///< 其中的机会节点数，单独暴露供诊断
     int depth_reached = 0;          ///< 完整搜完的最深层数。唯一着法或首层未完成时为 0
-    std::size_t tt_full_skips = 0;  ///< 置换表因表满放弃写入的次数
+    std::size_t tt_full_skips = 0;  ///< 置换表为保留本轮更深的结果而放弃写入的次数
     bool time_aborted = false;      ///< 本次决策是否被墙钟预算截断
     bool solved = false;            ///< 最近完整一轮的所有分支均已到终局或查到残局表
 };
@@ -63,12 +63,14 @@ struct SearchOutcome {
 /// @param options 深度与预算。设有预算时可将最大深度置零，算到底或用完预算即停止。
 /// @param ntuple 可选的 n-tuple 叶节点评估；为空时用竞速表
 /// @param probe 当前盘面的剩余棋子计数，留空时不查四子表
+/// @param cache 同一局共用的置换表，留空时只在本次决策内复用结果
 /// @return 选定的着法与本次搜索统计
 /// @throws std::invalid_argument 深度配置无效或枚举不到合法着法
 [[nodiscard]] SearchOutcome choose_expectiminimax(const core::GameState& state,
                                                   const ExpectiminimaxConfig& options,
                                                   const NtupleWeights* ntuple = nullptr,
-                                                  endgame::Probe probe = {});
+                                                  endgame::Probe probe = {},
+                                                  TranspositionTable* cache = nullptr);
 
 /// @brief 固定深度版的便捷入口，等价于只设 `max_depth` 的 `ExpectiminimaxConfig`。
 /// @param state 当前对局状态

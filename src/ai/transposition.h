@@ -3,12 +3,11 @@
 
 #pragma once
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <unordered_map>
+#include <vector>
 
-#include "core/game_state.h"
+#include "piece_positions.h"
 
 namespace ai::detail {
 
@@ -18,64 +17,77 @@ struct SearchValue {
     bool solved = false;  ///< 所有分支均已到终局或查到残局表，没有使用静态评估
 };
 
-/// @brief 缓存已完整搜索的机会节点（掷骰前），保留是否算到底的信息。
-/// @note 每个对象只在一次 `decide_move` 内使用，不跨手复用；键包含剩余深度。
+/// @brief 缓存已完整搜索的掷骰节点。同一局内可以复用同一视角、同一评估方式的结果。
 class TranspositionTable {
 public:
-    /// @param max_entries 最多保存的表项数；达到上限后停止插入
-    explicit TranspositionTable(std::size_t max_entries = 1'000'000);
+    /// @brief 查找和写入共用一次哈希。掷骰前的局面只需棋子位置、行棋方和剩余深度。
+    struct Key {
+        Key(const PiecePositions& positions, core::Side mover, int remaining);
 
-    /// @brief 查找一个机会节点在指定深度的搜索结果。
-    /// @param state 掷骰前的局面（`current_dice` 不参与键）
-    /// @param depth 剩余搜索层数；小于 1 时不查表
-    /// @param value 命中时写入值
-    /// @return 命中返回 true
-    [[nodiscard]] bool lookup(const core::GameState& state, int depth, SearchValue& value) const;
+        PiecePositions::Squares squares;
+        core::Side side;
+        int depth;
+        std::size_t hash;
+    };
 
-    /// @brief 保存一个机会节点在指定深度的搜索结果。
-    /// @param state 掷骰前的局面
-    /// @param depth 剩余搜索层数；小于 1 时不保存
-    /// @param value 根方视角的值
-    void store(const core::GameState& state, int depth, SearchValue value);
+    /// @param bucket_count 桶数必须是 2 的幂，每桶两项，默认共 32 MiB。
+    explicit TranspositionTable(std::size_t bucket_count = 1U << 19U);
 
-    /// @brief 清空所有表项。
+    /// @brief 同一局的下一次竞速评估搜索。换视角或切换四子表时丢弃之前的结果。
+    void begin_turn(core::Side root, bool use_endgame_table) noexcept;
+
+    /// @brief 使全部旧记录失效，保留已分配的空间。
     void clear() noexcept;
 
-    /// @brief 当前表项数。
-    [[nodiscard]] std::size_t size() const noexcept;
+    /// @brief 命中时写入值并刷新最近使用的回合。只查剩余深度为正的局面。
+    [[nodiscard]] bool lookup(const Key& key, SearchValue& value) noexcept;
 
-    /// @brief 累计命中次数，供测试和诊断使用。
-    [[nodiscard]] std::size_t hits() const noexcept;
+    /// @brief 保存完整结果。优先替换最久未使用的记录，同一回合优先保留深层结果。
+    void store(const Key& key, SearchValue value) noexcept;
 
-    /// @brief 累计未命中次数，供测试和诊断使用。
-    [[nodiscard]] std::size_t misses() const noexcept;
+    [[nodiscard]] std::size_t size() const noexcept {
+        return size_;
+    }
 
-    /// @brief 因表满而放弃写入的次数；非零表示当前上限正在限制表的效果。
-    [[nodiscard]] std::size_t full_skips() const noexcept;
+    [[nodiscard]] std::size_t hits() const noexcept {
+        return hits_;
+    }
+
+    /// @brief 本次搜索中因桶内两项都更深且刚用过而放弃写入的次数。
+    [[nodiscard]] std::size_t full_skips() const noexcept {
+        return full_skips_;
+    }
 
 private:
-    struct Key {
-        std::array<std::uint8_t, core::Board::kCellCount> cells{};
-        std::uint8_t side = 0;
-        /// 不同剩余深度的估值不能混用，保留完整深度。
-        std::uint32_t depth = 0;
+    struct Entry {
+        PiecePositions::Squares squares{};
+        core::Side side{};
+        bool solved{};
+        int depth{};
+        std::uint32_t age{};  ///< 最近一次写入或命中的回合，0 表示空位
+        double score{};
+
+        [[nodiscard]] bool matches(const Key& key) const noexcept {
+            return depth == key.depth && side == key.side && squares == key.squares;
+        }
     };
 
-    struct KeyHash {
-        std::size_t operator()(const Key& key) const noexcept;
+    struct alignas(64) Bucket {
+        Entry items[2];
     };
+    static_assert(sizeof(Bucket) == 64);
 
-    struct KeyEqual {
-        bool operator()(const Key& a, const Key& b) const noexcept;
-    };
+    void advance() noexcept;
+    [[nodiscard]] Entry& replacement(Bucket& bucket, const Key& key) noexcept;
 
-    [[nodiscard]] static Key make_key(const core::GameState& state, int depth);
-
-    std::unordered_map<Key, SearchValue, KeyHash, KeyEqual> entries_;
-    std::size_t max_entries_ = 0;
-    mutable std::size_t hits_ = 0;
-    mutable std::size_t misses_ = 0;
-    mutable std::size_t full_skips_ = 0;
+    std::vector<Bucket> buckets_;
+    std::uint32_t age_ = 1;
+    std::uint32_t first_age_ = 1;  ///< 本局首个有效回合，清表时只移动这条界线
+    core::Side root_ = core::Side::None;
+    bool use_endgame_table_ = false;
+    std::size_t size_ = 0;
+    std::size_t hits_ = 0;
+    std::size_t full_skips_ = 0;
 };
 
 }  // namespace ai::detail
