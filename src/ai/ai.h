@@ -35,23 +35,25 @@ public:
     }
 };
 
-/// @brief AI 档位预设；每个档位是一套搜索算法与评估函数的具名组合。
-/// @note 新增档位时：追加枚举值，并在 `kLevelPresets` 中登记 token、展示名与组合。
-///       搜索/评估分发由 `PlayerConfig` 统一完成，档位本身不写第二套 switch。
-/// 数值按声明顺序写入存档；只追加，不重排或删除已有值。
+/// @brief 存档记录预设的枚举值。新值追加在末尾，菜单顺序由 `kLevelPresets` 决定。
 enum class Level : std::uint8_t {
     Random,  ///< 在合法走法中均匀随机选择。
     Search,  ///< 固定深度的 Expectiminimax（期望搜索）+ 竞速胜率评估。
     Mcts,    ///< 蒙特卡洛树搜索，用竞速表安排走法的尝试顺序。
     Graph,   ///< 有界可达状态图上的反向归纳 + 竞速边界估值。
+    Greedy,  ///< 只比较走完一步后的局面。
 };
 
-/// @brief 一个档位预设：枚举值、命令行/CSV 标记、展示名与对应的组合配置。
+/// @brief GUI、CLI 和配对赛共用的预设。玩家按下棋方式选对手，算法名由配置给出。
 struct LevelPreset {
-    Level level;             ///< 枚举值
-    std::string_view token;  ///< 供 CLI、CSV 与测试使用的小写 ASCII 标记
-    std::string_view name;   ///< 供界面、日志与文档引用的中文展示名
-    PlayerConfig config;     ///< 该预设对应的搜索/评估组合
+    Level level;
+    std::string_view token;  ///< 配对赛的小写 ASCII 标记
+    std::string_view name;   ///< 玩家看到的对手名称
+    std::string_view hint;   ///< 选对手时展示的走棋特点
+    PlayerConfig config;
+
+    /// @brief 用算法名和一句话说明这个对手怎么下棋。
+    [[nodiscard]] std::string description() const;
 };
 
 /// @brief 档位预设表；新增档位只改这里与 `Level` 的枚举定义。
@@ -63,10 +65,14 @@ inline const auto kLevelPresets = [] {
     PlayerConfig mcts{SearchKind::Mcts};
     mcts.mcts.playouts = 1500;
     return std::array{
-        LevelPreset{Level::Search, "search", "期望搜索", PlayerConfig{SearchKind::Expectiminimax}},
-        LevelPreset{Level::Graph, "graph", "有界图搜索", graph},
-        LevelPreset{Level::Mcts, "mcts", "蒙特卡洛树搜索", mcts},
-        LevelPreset{Level::Random, "random", "随机", PlayerConfig{SearchKind::Random}},
+        LevelPreset{Level::Search, "search", "常规对弈", "提前想几步，考虑骰点和你的回应。",
+                    PlayerConfig{SearchKind::Expectiminimax}},
+        LevelPreset{Level::Graph, "graph", "逐层推演", "先看一遍所有走法，再逐层往后算。", graph},
+        LevelPreset{Level::Mcts, "mcts", "模拟对局", "反复模拟，重点研究有希望的走法。", mcts},
+        LevelPreset{Level::Random, "random", "随机陪练", "随机挑一种走法，适合熟悉规则。",
+                    PlayerConfig{SearchKind::Random}},
+        LevelPreset{Level::Greedy, "greedy", "只看一步", "挑眼前最有利的一步，不考虑你怎么回。",
+                    PlayerConfig{SearchKind::Greedy}},
     };
 }();
 
@@ -91,7 +97,7 @@ inline constexpr core::Board::Layout kDefaultLayout{1, 2, 5, 6, 3, 4};
 /// @note 更换默认档前按 docs/DESIGN.md 的约定进行配对比赛。
 inline constexpr Level kDefaultLevel = Level::Search;
 
-/// @brief 全部可选档位，由 `kLevelPresets` 派生，供界面生成下拉框与命令行菜单。
+/// @brief 全部预设编号，供校验存档和遍历测试使用。
 /// @note 长度由预设表推导，新增档位不需要再维护第二份列表。
 inline const auto kAllLevels = [] {
     std::array<Level, kLevelPresets.size()> levels{};

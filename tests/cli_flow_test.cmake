@@ -2,12 +2,12 @@
 include("${CMAKE_CURRENT_LIST_DIR}/cli_test_support.cmake")
 
 run_cli(continued cli_flow_save.txt --seed 42 --db flow.db)
-expect_output(continued "存档成功" "本局随机种子: 42" "电脑算法: 随机")
+expect_output(continued "存档成功" "本局随机种子: 42" "电脑对手: 随机陪练")
 if(NOT EXISTS "${work}/flow.db")
     message(FATAL_ERROR "存档没有写到指定位置")
 endif()
 run_cli(resumed cli_flow_load.txt --seed 99 --db flow.db)
-expect_output(resumed "【可用存档】" "flow" "已开始游戏 (电脑算法: 随机"
+expect_output(resumed "【可用存档】" "flow" "已开始游戏 (电脑对手: 随机陪练"
               "本局随机种子: 42" "【当前棋盘】" "R1")
 if(resumed MATCHES "没有找到任何存档")
     message(FATAL_ERROR "读档时误报空列表")

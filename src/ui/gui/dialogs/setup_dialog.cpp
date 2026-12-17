@@ -34,9 +34,8 @@ core::Pos to_pos(int x, int y) {
 
 SetupDialog::SetupDialog(QWidget* parent) : QDialog(parent) {
     setWindowTitle(QStringLiteral("布阵阶段"));
-    // 固定尺寸：网格是 5 列各 60px 的按钮，窗口可缩放会把按钮压变形。
-    // 相比只有阵营行时加高 40px，给“电脑算法”下拉框留出一行。
-    setFixedSize(400, 560);
+    // 棋盘按钮保持正方形，对手说明下方留出换行空间。
+    setFixedSize(400, 590);
 
     // 0 是“尚未分配编号”的哨兵值，update_grid_ui 据此填初值。
     layout_.fill(0);
@@ -55,15 +54,17 @@ SetupDialog::SetupDialog(QWidget* parent) : QDialog(parent) {
     side_layout->addWidget(blue_radio_);
     side_layout->addStretch();
     main_layout->addLayout(side_layout);
-    main_layout->addSpacing(10);
 
     // 自定义项没有预设编号，放在所有预设之后。
     auto* level_layout = new QHBoxLayout();
-    level_layout->addWidget(new QLabel(QStringLiteral("电脑算法：")));
+    level_layout->addWidget(new QLabel(QStringLiteral("电脑对手：")));
     level_combo_ = new QComboBox(this);
-    for (const ai::Level level : ai::kAllLevels) {
-        level_combo_->addItem(QString::fromStdString(ai::level_name(level)),
-                              static_cast<int>(level));
+    for (const auto& preset : ai::kLevelPresets) {
+        QString title = QString::fromUtf8(preset.name);
+        if (preset.level == ai::kDefaultLevel) {
+            title += QStringLiteral("（推荐）");
+        }
+        level_combo_->addItem(title, static_cast<int>(preset.level));
     }
     level_combo_->addItem(QStringLiteral("自定义…"));
     level_combo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -71,23 +72,25 @@ SetupDialog::SetupDialog(QWidget* parent) : QDialog(parent) {
     edit_button_ = new QPushButton(QStringLiteral("编辑"));
     edit_button_->setObjectName(QStringLiteral("editOpponent"));
     edit_button_->setAutoDefault(false);
-    edit_button_->hide();
     level_layout->addWidget(level_combo_, 1);
     level_layout->addWidget(edit_button_);
+    main_layout->addLayout(level_layout);
+    opponent_hint_ = new QLabel;
+    opponent_hint_->setObjectName(QStringLiteral("opponentHint"));
+    opponent_hint_->setWordWrap(true);
+    main_layout->addWidget(opponent_hint_);
+    update_opponent_hint();
     connect(edit_button_, &QPushButton::clicked, this, &SetupDialog::edit_opponent);
     connect(level_combo_, &QComboBox::currentIndexChanged, this, [this]() {
         const auto preset = level_combo_->currentData();
         if (preset.isValid()) {
             last_preset_ = static_cast<ai::Level>(preset.toInt());
-            edit_button_->hide();
         } else if (!custom_) {
             edit_opponent();
-        } else {
-            edit_button_->show();
+            return;
         }
+        update_opponent_hint();
     });
-    main_layout->addLayout(level_layout);
-    main_layout->addSpacing(10);
 
     main_layout->addWidget(new QLabel(QStringLiteral("点击亮起的格子循环切换数字 1~6：")));
 
@@ -221,6 +224,17 @@ ai::Opponent SetupDialog::get_opponent() const {
                                                              : *custom_;
 }
 
+void SetupDialog::update_opponent_hint() {
+    const bool custom = !level_combo_->currentData().isValid() && custom_.has_value();
+    edit_button_->setVisible(custom);
+    if (custom) {
+        opponent_hint_->setText(QString::fromStdString(custom_->name()));
+    } else {
+        const auto index = static_cast<std::size_t>(level_combo_->currentIndex());
+        opponent_hint_->setText(QString::fromStdString(ai::kLevelPresets.at(index).description()));
+    }
+}
+
 void SetupDialog::edit_opponent() {
     OpponentDialog dialog(get_opponent(), this);
     if (dialog.exec() != QDialog::Accepted) {
@@ -230,26 +244,7 @@ void SetupDialog::edit_opponent() {
         return;
     }
     custom_ = dialog.opponent();
-    const auto& config = custom_->config();
-    QString summary = QString::fromStdString(ai::player_name(config));
-    if (config.search == ai::SearchKind::Expectiminimax) {
-        const auto& search = config.expectiminimax;
-        if (search.time_budget_ms > 0) {
-            summary = QStringLiteral("期望 · %1 ms").arg(search.time_budget_ms);
-        } else if (search.node_budget > 0) {
-            summary = QStringLiteral("期望 · %1 节点").arg(search.node_budget);
-        } else {
-            summary = QStringLiteral("期望搜索 · %1 层").arg(search.max_depth);
-        }
-    } else if (config.search == ai::SearchKind::Mcts) {
-        summary = QStringLiteral("MCTS · %1 次").arg(config.mcts.playouts);
-    } else if (config.search == ai::SearchKind::Graph) {
-        summary = QStringLiteral("图搜索 · %1 节点").arg(config.graph.max_nodes);
-    }
-    const int index = level_combo_->currentIndex();
-    level_combo_->setItemText(index, summary);
-    level_combo_->setItemData(index, QString::fromStdString(custom_->name()), Qt::ToolTipRole);
-    edit_button_->show();
+    update_opponent_hint();
 }
 
 }  // namespace gui

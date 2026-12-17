@@ -111,7 +111,9 @@ int main() {
         expect(ai::is_valid_player_config(info.config), "预设组合合法");
         expect(info.config.expectiminimax.time_budget_ms == 0,
                "界面档位不设时间预算，避免机器负载影响走法");
-        expect(ai::player_name(info.config) == info.name, "组合展示名与预设一致");
+        expect(!info.hint.empty() &&
+                   info.description().find(ai::player_name(info.config)) != std::string::npos,
+               "预设说明同时给出走棋特点和实际算法");
         expect(ai::kAllLevels[i] == info.level, "档位列表顺序与元数据表一致");
         expect(ai::is_valid_level(info.level), "元数据表中的档位都是合法档位");
         expect(!info.token.empty(), "档位 token 非空");
@@ -135,7 +137,7 @@ int main() {
     expect(ai::level_name(static_cast<ai::Level>(99)) == "未知", "越界档位显示未知");
     expect(ai::level_token(static_cast<ai::Level>(99)).empty(), "越界档位没有 token");
 
-    // 档位名应与实际调用的搜索算法相符，计算预算可独立调整。
+    // 预设名面向玩家，校验实际算法，计算预算可独立调整。
     const auto uses_search = [](ai::Level level, ai::SearchKind kind) {
         const auto* preset = ai::level_preset(level);
         return preset != nullptr && preset->search == kind;
@@ -145,6 +147,7 @@ int main() {
     expect(uses_search(ai::Level::Mcts, ai::SearchKind::Mcts), "蒙特卡洛档使用 MCTS");
     expect(uses_search(ai::Level::Graph, ai::SearchKind::Graph), "图搜索档使用图搜索");
     expect(uses_search(ai::Level::Random, ai::SearchKind::Random), "随机档使用随机走子");
+    expect(uses_search(ai::Level::Greedy, ai::SearchKind::Greedy), "只看一步使用贪婪策略");
 
     expect(ai::parse_search_token("RANDOM") == ai::SearchKind::Random, "搜索 token 不区分大小写");
     expect(ai::parse_search_token("search") == ai::SearchKind::Expectiminimax,
@@ -215,14 +218,14 @@ int main() {
                "自定义参数的初值来自对应预设");
     }
 
-    // 所有档位都要走合法棋，搜索档还要抓住唯一的一步获胜机会。
+    // 除随机陪练外，所有预设都应抓住唯一的一步获胜机会。
     for (ai::Level level : ai::kAllLevels) {
         ai::set_random_seed(7);
         const core::Move move = ai::decide_move(state, level);
         expect(is_legal(state, move), std::string("档位返回合法着法：") + ai::level_name(level));
         if (level != ai::Level::Random) {
             expect(move == core::Move{{3, 3}, {4, 4}},
-                   std::string("搜索档不会放弃一步获胜：") + ai::level_name(level));
+                   std::string("不会放弃一步获胜：") + ai::level_name(level));
         }
     }
 

@@ -2,7 +2,7 @@
 include("${CMAKE_CURRENT_LIST_DIR}/cli_test_support.cmake")
 
 run_cli(session cli_session_input.txt --seed 42)
-expect_output(session "命令不合法" "没有找到任何存档" "电脑算法: 期望搜索"
+expect_output(session "命令不合法" "没有找到任何存档" "电脑对手: 常规对弈" "期望搜索" "只看一步"
               "你选择了红方" "布阵失败:" "【开始游戏】" "本局随机种子: 42"
               "你掷出了: 3" "输入已结束，本局结束。" "输入已结束，退出。")
 
@@ -14,7 +14,7 @@ function(expect_retries prompt attempts)
         message(FATAL_ERROR "未按预期重试 ${prompt}\n${session}")
     endif()
 endfunction()
-expect_retries("请选择电脑算法" 2)
+expect_retries("请选择电脑对手" 2)
 expect_retries("请选择你方颜色" 2)
 expect_retries("请输入 红方" 4)
 

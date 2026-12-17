@@ -308,7 +308,7 @@ int main(int argc, char* argv[]) {
                     // 相同的骰序；AI 的随机源用同一个种子重新播种。
                     game.restore_rng_state(saved->rng);
                     ai::set_random_seed(saved->rng.seed);
-                    std::cout << "已开始游戏 (电脑算法: " << saved->opponent.name()
+                    std::cout << "已开始游戏 (电脑对手: " << saved->opponent.name()
                               << "; 在你的回合输入 save 可以存档, 输入 exit 可以退出)\n\n";
                     game_loop(game, *save_manager, saved->opponent);
                 } else {
@@ -334,7 +334,7 @@ int main(int argc, char* argv[]) {
             std::cout << "\n输入已结束，退出。\n";
             return 0;
         }
-        std::cout << "电脑算法: " << opponent->name() << "\n\n";
+        std::cout << "电脑对手: " << opponent->name() << "\n\n";
 
         std::cout << "【选色阶段】\n";
 

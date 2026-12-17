@@ -145,12 +145,12 @@ std::optional<ai::Opponent> customize() {
 }  // namespace
 
 std::optional<ai::Opponent> choose_opponent() {
-    std::cout << "【算法选择】\n";
-    const auto custom = static_cast<int>(ai::kAllLevels.size()) + 1;
+    const auto custom = static_cast<int>(ai::kLevelPresets.size()) + 1;
     while (std::cin) {
-        std::cout << "请选择电脑算法:\n";
-        for (std::size_t i = 0; i < ai::kAllLevels.size(); ++i) {
-            std::cout << i + 1 << ". " << ai::level_name(ai::kAllLevels[i]) << '\n';
+        std::cout << "请选择电脑对手:\n";
+        for (std::size_t i = 0; i < ai::kLevelPresets.size(); ++i) {
+            const auto& preset = ai::kLevelPresets[i];
+            std::cout << i + 1 << ". " << preset.name << "  " << preset.description() << '\n';
         }
         std::cout << custom << ". 自定义\n请输入编号 (直接回车默认 "
                   << ai::level_name(ai::kDefaultLevel) << "): ";
@@ -173,7 +173,7 @@ std::optional<ai::Opponent> choose_opponent() {
                     }
                     opponent = std::move(*choice);
                 } else {
-                    opponent = ai::kAllLevels[static_cast<std::size_t>(*index - 1)];
+                    opponent = ai::kLevelPresets[static_cast<std::size_t>(*index - 1)].level;
                 }
             }
             opponent.prepare();

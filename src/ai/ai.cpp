@@ -148,6 +148,10 @@ void require_thinking_phase(const core::GameState& state) {
 
 }  // namespace
 
+std::string LevelPreset::description() const {
+    return player_name(config) + " · " + std::string(hint);
+}
+
 std::string level_name(Level level) {
     for (const LevelPreset& preset : kLevelPresets) {
         if (preset.level == level) {

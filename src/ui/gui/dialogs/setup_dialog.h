@@ -5,6 +5,7 @@
 
 #include <QComboBox>
 #include <QDialog>
+#include <QLabel>
 #include <QPushButton>
 #include <QRadioButton>
 #include <optional>
@@ -14,14 +15,14 @@
 
 namespace gui {
 
-/// @brief 布阵阶段对话框：选阵营 + 选电脑算法 + 点击己方三角区循环切换棋子编号。
+/// @brief 布阵阶段对话框：选阵营和电脑对手，点击己方三角区循环切换棋子编号。
 ///
 /// 5x5 按钮网格与棋盘同构：行下标 x 即 Pos.x（向下增大），列下标 y 即 Pos.y（向右增大）。
 /// 只有红/蓝三角区内的格子可点，其余格子禁用且显示为空。
 class SetupDialog : public QDialog {
     Q_OBJECT
 public:
-    /// @brief 搭 5x5 网格、阵营单选、档位下拉框与确认按钮，并把阵营重置成红方。
+    /// @brief 搭 5x5 网格、阵营单选、对手下拉框与确认按钮，并把阵营重置成红方。
     /// @param parent 父控件，模态执行时以它为父窗口
     explicit SetupDialog(QWidget* parent = nullptr);
 
@@ -53,6 +54,7 @@ private:
     QRadioButton* red_radio_ = nullptr;   ///< 红方（先手 / 左上），默认选中
     QRadioButton* blue_radio_ = nullptr;  ///< 蓝方（后手 / 右下）
     QComboBox* level_combo_ = nullptr;
+    QLabel* opponent_hint_ = nullptr;
     QPushButton* edit_button_ = nullptr;
     ai::Level last_preset_ = ai::kDefaultLevel;
     std::optional<ai::Opponent> custom_;
@@ -63,6 +65,8 @@ private:
 
     /// @brief 按当前阵营重画 5x5 网格：活动格着色并显示编号，其余格禁用清空。
     void update_grid_ui();
+    /// @brief 预设展示走棋特点，自定义展示实际参数和编辑按钮。
+    void update_opponent_hint();
     /// @brief 判断某格是否属于红方初始区（由 core::Board::start_index 判定）。
     bool is_red_region(int x, int y) const;
     /// @brief 判断某格是否属于蓝方初始区（由 core::Board::start_index 判定）。

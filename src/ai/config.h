@@ -19,7 +19,7 @@ namespace ai {
 
 /// @brief 决策者种类：搜索算法与启发式策略放在同一维度，因为它们都由 `decide_move()` 分发。
 ///
-/// `Random` 同时供界面和实验使用，`Greedy` 与 `Defense` 仅用于对照实验。
+/// 自定义对手和配对赛都可直接选择算法。玩家菜单的预设另见 `kLevelPresets`。
 enum class SearchKind : std::uint8_t {
     Random,          ///< 均匀随机，作为基线。
     Expectiminimax,  ///< 固定深度或迭代加深的期望搜索。

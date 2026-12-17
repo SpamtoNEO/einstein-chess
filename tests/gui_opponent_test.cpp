@@ -5,6 +5,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFileInfo>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QTimer>
@@ -144,7 +145,16 @@ void check_setup() {
     setup.show();
     auto* menu = setup.findChild<QComboBox*>();
     auto* edit = field<QPushButton>(setup, "editOpponent");
+    auto* hint = field<QLabel>(setup, "opponentHint");
     const auto layout = setup.get_layout();
+    expect(setup.get_opponent().level() == ai::kDefaultLevel, "开局选中默认对手");
+    for (const auto& preset : ai::kLevelPresets) {
+        menu->setCurrentIndex(menu->findData(static_cast<int>(preset.level)));
+        expect(menu->currentText().contains(QString::fromUtf8(preset.name)) &&
+                   hint->text() == QString::fromStdString(preset.description()) &&
+                   setup.get_opponent().level() == preset.level,
+               "切换预设时对手名称、说明和实际算法一致");
+    }
     const int graph = menu->findData(static_cast<int>(ai::Level::Graph));
     const int custom = menu->count() - 1;
     menu->setCurrentIndex(graph);
@@ -167,11 +177,14 @@ void check_setup() {
         apply->click();
     });
     menu->setCurrentIndex(custom);
-    expect(edit->isVisible() && !setup.get_opponent().level(), "应用自定义后布阵页可以再次编辑");
+    expect(edit->isVisible() && !setup.get_opponent().level() && hint->text().contains("321"),
+           "应用自定义后布阵页展示当前参数并允许再次编辑");
     QTimer::singleShot(0, &setup, cancel);
     edit->click();
     menu->setCurrentIndex(graph);
-    expect(setup.get_opponent().level() == ai::Level::Graph && !edit->isVisible(), "切回预设");
+    expect(setup.get_opponent().level() == ai::Level::Graph && !edit->isVisible() &&
+               !hint->text().contains("321"),
+           "切回预设后移除自定义参数");
     menu->setCurrentIndex(custom);
     const auto choice = setup.get_opponent();
     expect(choice.config().graph.max_nodes == 321 && layout == setup.get_layout(),

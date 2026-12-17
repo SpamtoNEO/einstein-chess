@@ -45,6 +45,9 @@ expect_contains(help "${MATCH_STDOUT}" "--param-a")
 expect_contains(help "${MATCH_STDOUT}" "--layouts-a")
 expect_contains(help "${MATCH_STDOUT}" "--report")
 
+run_match_tool(greedy 0 --games 2 --a greedy --search-b defense)
+expect_contains(greedy "${MATCH_STDOUT}" "greedy")
+
 # 2) 参数越界必须退出码 2，并在 stderr 里点出参数名与允许范围。
 run_match_tool(bad-param 2 --param-a depth=-1 --param-b depth=2 --games 2)
 expect_contains(bad-param "${MATCH_STDERR}" "depth")
