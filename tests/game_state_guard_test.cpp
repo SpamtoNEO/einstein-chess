@@ -158,7 +158,10 @@ int main() {
         // 即使快照里残留了能选中红 1 的骰点，掷骰阶段也不允许直接落子。
         auto state = game.get_state();
         state.current_dice = 1;
-        expect(throws_invalid([&] { (void)core::apply_move_and_settle(state, {0, 0}, {0, 1}); }),
+        expect(throws_invalid([&] {
+                   [[maybe_unused]] const core::GameState ignored =
+                       core::apply_move_and_settle(state, {0, 0}, {0, 1});
+               }),
                "直接结算拒绝阶段和骰点不符的局面");
 
         core::Game over;

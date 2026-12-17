@@ -418,7 +418,7 @@ int main() {
 
         bool positions_none_threw = false;
         try {
-            (void)core::Board::start_positions(core::Side::None);
+            [[maybe_unused]] const auto& ignored = core::Board::start_positions(core::Side::None);
         } catch (const std::invalid_argument&) {
             positions_none_threw = true;
         }

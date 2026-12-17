@@ -581,8 +581,10 @@ int main() {
         const json reply = botzone::handle_request(history);
         expect(read_move_reply(reply).complete, "从历史最后一条请求决定走法");
         expect(botzone::handle_line(turn.dump()) == reply, "单条请求与完整历史返回相同走法");
-        expect(throws_protocol_error(
-                   [] { (void)botzone::handle_line(R"({"phase":"move","color":0,"dice":1})"); }),
+        expect(throws_protocol_error([] {
+                   [[maybe_unused]] const json ignored =
+                       botzone::handle_line(R"({"phase":"move","color":0,"dice":1})");
+               }),
                "单条走子请求缺少棋盘时拒绝决策");
     }
 

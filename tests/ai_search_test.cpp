@@ -730,10 +730,12 @@ int main() {
         // 预先缓存两个非终局分支。第二层只能看到蓝方回应，轮到红方时仍要估分。
         for (core::Pos to : {core::Pos{3, 4}, core::Pos{4, 3}}) {
             const auto child = core::apply_move_and_settle(state, {3, 3}, to);
-            (void)ai::detail::search_chance_node(child, 1, core::Side::Red, nullptr, &table);
+            [[maybe_unused]] const double ignored =
+                ai::detail::search_chance_node(child, 1, core::Side::Red, nullptr, &table);
         }
         const auto hits = table.hits();
-        (void)ai::detail::search_chance_node(state, 2, core::Side::Red, nullptr, &table);
+        [[maybe_unused]] const double ignored =
+            ai::detail::search_chance_node(state, 2, core::Side::Red, nullptr, &table);
         expect(table.hits() == hits + 2 && table.lookup(state, 2, cached) && !cached.solved,
                "所有非终局分支都命中缓存时仍须传回未算到底的标记");
     }

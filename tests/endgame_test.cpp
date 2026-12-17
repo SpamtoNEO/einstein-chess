@@ -106,7 +106,7 @@ void check_searches() {
 
     bool rejected = false;
     try {
-        (void)endgame::table().win_rate(two, two.current_side);
+        [[maybe_unused]] const double ignored = endgame::table().win_rate(two, two.current_side);
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
@@ -115,7 +115,7 @@ void check_searches() {
 
 bool load_fails(const char* path) {
     try {
-        (void)endgame::load(path);
+        [[maybe_unused]] const endgame::Table ignored = endgame::load(path);
         return false;
     } catch (const std::runtime_error&) {
         return true;

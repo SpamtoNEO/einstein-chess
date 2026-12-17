@@ -304,7 +304,7 @@ core::Board::Layout decide_layout() {
 }
 
 void preload_endgame_table() {
-    (void)detail::endgame::table();
+    [[maybe_unused]] const detail::endgame::Table& ignored = detail::endgame::table();
 }
 
 core::Move decide_move(const core::GameState& state, const PlayerConfig& config) {
