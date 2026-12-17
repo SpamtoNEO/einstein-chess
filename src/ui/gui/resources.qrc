@@ -2,6 +2,7 @@
     <qresource prefix="/">
         <file>style.qss</file>
         <file>chevron_down.png</file>
+        <file>checkmark.png</file>
         <file>app_icon.png</file>
     </qresource>
 </RCC>

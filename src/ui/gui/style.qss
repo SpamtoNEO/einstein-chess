@@ -280,9 +280,24 @@ QDialog#opponentDialog QCheckBox {
     spacing: 7px;
 }
 
+/* 深色对话框上显式绘制边框、底色与勾号，避免系统主题把空框画成黑色。 */
 QDialog#opponentDialog QCheckBox::indicator {
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
+    border: 1px solid #93A1B6;
+    border-radius: 4px;
+    background-color: #27303F;
+}
+
+QDialog#opponentDialog QCheckBox::indicator:checked {
+    border-color: #E7EDF5;
+    background-color: #E7EDF5;
+    image: url(:/checkmark.png);
+}
+
+QDialog#opponentDialog QCheckBox::indicator:hover,
+QDialog#opponentDialog QCheckBox::indicator:focus {
+    border-color: #E0A84E;
 }
 
 QDialog#opponentDialog QLineEdit:disabled {
