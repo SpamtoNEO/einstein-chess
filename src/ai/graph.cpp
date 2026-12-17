@@ -60,12 +60,12 @@ struct StateKeyHash {
 
 /// @brief 一个着法对应的六个骰点结果。
 ///
-/// `children[d] >= 0` 时使用图节点值；为 -1 时使用 `boundary[d]`，后者是
-/// “走完该着法后，轮到对手时对手的胜率”。终局也走 `boundary`。
+/// `children[d] >= 0` 时使用对应节点的对手胜率。其余骰面共用走完这步后的
+/// 对手胜率 `boundary`，由终局、四子表或静态评估给出。
 struct MoveEdge {
     core::Move move{};
     std::array<int, core::kDiceFaceCount> children{};
-    std::array<double, core::kDiceFaceCount> boundary{};
+    double boundary = 0.0;
 };
 
 /// @brief 图节点。
@@ -163,16 +163,15 @@ void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t 
             const auto child_probe = parent_probe.after(state.board, move);
             if (child.winner != core::Side::None || child_probe.covered()) {
                 // 边界值始终按对手视角保存。查表已对骰点取平均，无需再生成六个节点。
-                const double opponent_win =
-                    child.winner == core::Side::None
-                        ? endgame::table().win_rate(child, child.current_side)
-                        : (child.winner == state.current_side ? 0.0 : 1.0);
-                edge.boundary.fill(opponent_win);
+                edge.boundary = child.winner == core::Side::None
+                                    ? endgame::table().win_rate(child, child.current_side)
+                                    : (child.winner == state.current_side ? 0.0 : 1.0);
                 edge.children.fill(-1);
                 edges.push_back(edge);
                 continue;
             }
 
+            bool needs_estimate = false;
             for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
                 core::GameState with_dice = child;
                 with_dice.current_dice = dice;
@@ -181,10 +180,14 @@ void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t 
                 const std::size_t slot = static_cast<std::size_t>(dice - 1);
                 edge.children[slot] = child_index;
                 if (child_index < 0) {
-                    edge.boundary[slot] = static_value(with_dice, ntuple);
+                    needs_estimate = true;
                 } else {
                     pending.push(child_index);
                 }
+            }
+            // 竞速表和 n-tuple 都不看骰点。预算耗尽后仍要逐面查找图中已有的节点。
+            if (needs_estimate) {
+                edge.boundary = static_value(child, ntuple);
             }
             edges.push_back(edge);
         }
@@ -217,7 +220,7 @@ double compute_value(int index, std::vector<GraphNode>& nodes, std::vector<doubl
             const int child_index = edge.children[dice_slot];
             const double opponent_win =
                 child_index >= 0 ? compute_value(child_index, nodes, values, ntuple, cancelled)
-                                 : static_cast<double>(edge.boundary[dice_slot]);
+                                 : edge.boundary;
             sum += 1.0 - opponent_win;
         }
         best = std::max(best, sum / static_cast<double>(core::kDiceFaceCount));
@@ -237,7 +240,7 @@ double move_value(const MoveEdge& edge, std::vector<GraphNode>& nodes, std::vect
         const int child_index = edge.children[dice_slot];
         const double opponent_win =
             child_index >= 0 ? compute_value(child_index, nodes, values, ntuple, cancelled)
-                             : static_cast<double>(edge.boundary[dice_slot]);
+                             : edge.boundary;
         sum += 1.0 - opponent_win;
     }
     return sum / static_cast<double>(core::kDiceFaceCount);

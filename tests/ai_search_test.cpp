@@ -600,6 +600,22 @@ int main() {
         expect(ai::decide_move(state, config) == win, "图搜索优先吃光对手，即使边界估值同分");
     }
 
+    // 三步的竞速分都为必胜，但斜走会被蓝 1 吃光。只要搜到一个这样的骰面就该避开。
+    {
+        core::GameState state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {2, 2}, core::Side::Red, 1);
+        put_piece(state, {4, 4}, core::Side::Blue, 1);
+
+        auto config = without_table(ai::Level::Graph);
+        config.graph.max_nodes = 1;
+        const core::Move diagonal{{2, 2}, {3, 3}};
+        expect(ai::decide_move(state, config) == diagonal, "只看竞速分时图搜索优先斜走");
+
+        // 根节点、下和右的全部骰面、斜走后的第一个骰面。
+        config.graph.max_nodes = 1 + 2 * core::kDiceFaceCount + 1;
+        expect(ai::decide_move(state, config) != diagonal, "共用边界分时仍保留搜到的吃子回应");
+    }
+
     // 蓝 6 先吃红 1，剩下的红 6 无论骰点都只能走到 (4,2)，蓝方再吃即胜。
     {
         core::GameState state = make_thinking_state(core::Side::Blue, 4);
