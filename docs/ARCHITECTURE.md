@@ -70,7 +70,7 @@ CLI 和 Botzone 直接等待选步结果。GUI 里，`GameWidget` 持有对局�
 - `Game::restore_rng_state()` 从种子开始重放已掷的次数。AI 用同一个种子和当前局面生成决策所需的随机数。
 - GUI 开局和读档都在 `enter_game()` 重置界面、更新快照并检查是否轮到电脑。CLI 读档后直接进入 `game_loop()`。
 - 同平台、同构建、同配置和同输入下，可以用 CLI [继续 GUI 的现场快照](USAGE.md#现场快照)。
-  Botzone 的限时搜索受机器负载影响，见[设计取舍](DESIGN.md)。
+  自定义对手和 Botzone 启用限时搜索时，机器负载会影响选步，见[设计取舍](DESIGN.md)。
 
 ## 修改功能时看哪里
 
@@ -78,7 +78,7 @@ CLI 和 Botzone 直接等待选步结果。GUI 里，`GameWidget` 持有对局�
 | --- | --- | --- |
 | 合法着法与胜负 | `src/core`，只依赖标准库 | [规则对照](../tests/core_rules_test.cpp) |
 | 电脑算法与档位 | [档位预设](../src/ai/ai.h)和 `src/ai` 各算法，依赖 `core` | [档位测试](../tests/ai_level_test.cpp)和[配对比赛](MATCH.md) |
-| 保存和恢复 | `src/storage`，使用局面、AI 档位和 SQLite | [存档往返](../tests/storage_roundtrip_test.cpp)和[续局骰序](../tests/cli_flow_test.cmake) |
+| 保存和恢复 | `src/storage`，使用局面、对手、骰子随机流和 SQLite | [存档往返](../tests/storage_roundtrip_test.cpp)和[续局骰序](../tests/cli_flow_test.cmake) |
 | 棋盘点击与显示 | `src/ui/gui`，使用 Qt Widgets | [鼠标操作](../tests/gui_game_widget_test.cpp)和[状态提示](../tests/gui_status_test.cpp) |
 | 平台消息 | `src/ui/botzone`，使用 JSON，独立于 Qt 和 SQLite | [协议测试](../tests/botzone_protocol_test.cpp)和[程序入口测试](../tests/botzone_process_test.cmake) |
 

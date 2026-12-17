@@ -106,9 +106,10 @@ cmake --build build --target einstein_train_ntuple --parallel 8
 
 ## 7. 配置与测量
 
-n-tuple 不是档位，没有独立的展示名与存档取值；它在 `einstein_match` 中使用
-`--search-a mcts --eval-a ntuple`（或 `--search-a search --eval-a ntuple`）选择。
-存档只保存档位预设，读档往返见 [存档格式](SAVE_FORMAT.md)。
+GUI 和 CLI 在[自定义对手](USAGE.md#自定义对手)中选择 n-tuple 评估。
+[存档](SAVE_FORMAT.md)记录显式选择的绝对路径，留空时在续玩时重新查找默认权重。
+同一路径下的权重内容若有变化，电脑走法也可能改变。
+配对赛可用 `--search-a mcts --eval-a ntuple` 或 `--search-a search --eval-a ntuple`。
 
 按[配对比赛](MATCH.md)的协议比较权重时，固定搜索算法、预算、种子与布阵，换色后按组统计。
 记录模型内容摘要。用 MCTS 比较模型时，要区分走法排序和截断估值。只有统计了实际截断次数，
