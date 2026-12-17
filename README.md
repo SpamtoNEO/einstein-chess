@@ -86,7 +86,7 @@ cmake --build build --parallel 8
 
 ## ⚠️ 使用边界
 
-- GUI 和 CLI 可以选用预设或[自定义对手](docs/USAGE.md#自定义对手)。预设按算法区分，菜单顺序不表示难度高低。
+- GUI 和 CLI 都能[选择电脑对手](docs/USAGE.md#选择电脑对手)。默认用“常规对弈”，也可以[自定义算法和参数](docs/USAGE.md#自定义对手)。
 - 桌面版以 Windows + MSYS2 UCRT64 为主要验证环境。其他平台的验证范围见[构建说明](docs/BUILD.md)。
 - 棋盘需要鼠标操作。窗口缩放期间，已显示的临时提示会保留弹出时的位置。
 

@@ -31,7 +31,7 @@ Windows 下可执行文件带 `.exe` 后缀。`--help` 列出全部参数与默�
 
 | 参数                    | 含义                                                        | 默认   |
 | ----------------------- | ----------------------------------------------------------- | ------ |
-| `--a` / `--b`           | 含计算预算的档位预设（`search`、`graph`、`mcts`、`random`） | 期望搜索（竞速表） |
+| `--a` / `--b`           | 含计算预算的[界面预设](../src/ai/ai.h)，用 `--help` 查看可选标记 | 期望搜索（竞速表） |
 | `--search-a` / `--search-b` | 决策者：`random`、`search`、`mcts`、`graph`、`greedy`、`defense` | `search` |
 | `--eval-a` / `--eval-b` | 静态评估方法（`race`、`ntuple`）                          | `race` |
 | `--weights-a` / `--weights-b` | n-tuple 权重路径；空表示默认路径；给了权重就必须用 `--eval-* ntuple` | 空     |
@@ -50,7 +50,10 @@ Windows 下可执行文件带 `.exe` 后缀。`--help` 列出全部参数与默�
 [算法默认值](../src/ai/config.h)。比较同一预算时可以显式指定，例如 `--param-a playouts=1500`。
 `--param-*` 在所有选项读完后按顺序应用，`--weights-*` 单独记录并按最终评估方式校验。
 
-`random`、`greedy`、`defense` 这三种不做搜索的决策者都只配 `race` 评估，写 `ntuple` 会在开赛前报错。评估为 `ntuple` 但省略权重路径时，运行时按默认路径加载。`greedy` 与 `defense` 是一手基线，只用来当对照组：前者走完看竞速表打分，后者在对手六个骰面里数“能进角的面”和“能吃掉我方领跑子的面”。
+`random`、`greedy`、`defense` 只配 `race` 评估，写 `ntuple` 会在开赛前报错。
+三种搜索选用 `ntuple` 但省略权重路径时，运行时按默认路径加载。
+`--a greedy` 对应“只看一步”，比较走完这步后的竞速分。防守可用 `--search-a defense`，
+它统计对手能进角或吃掉我方领跑子的骰面数。
 
 ### 布阵来源
 
