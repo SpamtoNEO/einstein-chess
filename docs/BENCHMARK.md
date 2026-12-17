@@ -72,8 +72,9 @@ cmake --build build-bench --target einstein_benchmark --parallel 8
 
 ## 解读
 
-固定深度的结果不能直接推算限时搜索的耗时。测试 Botzone 预算时，用 `--time-budget` 配合
-`--min-depth`、`--depth` 测量，并留意进程启动、平台调度等额外开销。
+固定深度的结果不能直接推算限时搜索的耗时。用 `--time-budget` 配合 `--min-depth`、`--depth`
+可以模拟 Botzone 的搜索预算。基准关闭四子表，每次采样都从空置换表开始，未计入进程启动和平台调度。
+要看连续走棋时的搜索复用和整手响应时间，见[实验台账](EXPERIMENTS.md)第 3.20 节。
 每行的节点数与到达深度来自计时后另跑的一次搜索，限时模式下可能与某次采样不同。
 
 ## 局限
