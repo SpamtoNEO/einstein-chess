@@ -5,18 +5,27 @@
 
 #pragma once
 
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <optional>
 #include <random>
 #include <vector>
 
+#include "ai.h"
 #include "core/board.h"
 #include "core/game_state.h"
 #include "core/rules.h"
 #include "core/types.h"
 
 namespace ai::detail {
+
+/// @brief 只传递停止请求，不通过此标志发布其他数据。取消时直接退出整次决策。
+inline void check_cancelled(const std::atomic_bool* cancelled) {
+    if (cancelled && cancelled->load(std::memory_order_relaxed)) {
+        throw SearchCancelled{};
+    }
+}
 
 /// @brief 与最高分相差不超过此值就算并列。只影响选步，不修改搜索回传的分数。
 inline constexpr double kMoveTieEpsilon = 1.0e-12;

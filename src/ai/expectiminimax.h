@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 
 #include "config.h"
@@ -39,10 +40,12 @@ struct SearchOutcome {
 /// @param tt 机会节点置换表；Expectiminimax 生产路径总是传入，MCTS 叶节点修正传空表示
 ///           本次叶搜索不另建表（不是用户可选项）
 /// @param probe 启用四子表时传入当前局面的棋子计数
+/// @param cancelled 与外层 MCTS 共用的取消标志
 /// @return root 视角的局面值
 [[nodiscard]] double search_move_node(const core::GameState& state, int depth, core::Side root,
                                       const NtupleWeights* ntuple = nullptr,
-                                      TranspositionTable* tt = nullptr, endgame::Probe probe = {});
+                                      TranspositionTable* tt = nullptr, endgame::Probe probe = {},
+                                      const std::atomic_bool* cancelled = nullptr);
 
 /// @brief 掷骰节点的期望值，对 1..kDiceFaceCount 点等概率求平均。
 /// @param state 当前对局状态
@@ -64,13 +67,15 @@ struct SearchOutcome {
 /// @param ntuple 可选的 n-tuple 叶节点评估；为空时用竞速表
 /// @param probe 当前盘面的剩余棋子计数，留空时不查四子表
 /// @param cache 同一局共用的置换表，留空时只在本次决策内复用结果
+/// @param cancelled 本次决策的取消标志，留空时只检查搜索预算
 /// @return 选定的着法与本次搜索统计
 /// @throws std::invalid_argument 深度配置无效或枚举不到合法着法
 [[nodiscard]] SearchOutcome choose_expectiminimax(const core::GameState& state,
                                                   const ExpectiminimaxConfig& options,
                                                   const NtupleWeights* ntuple = nullptr,
                                                   endgame::Probe probe = {},
-                                                  TranspositionTable* cache = nullptr);
+                                                  TranspositionTable* cache = nullptr,
+                                                  const std::atomic_bool* cancelled = nullptr);
 
 /// @brief 固定深度版的便捷入口，等价于只设 `max_depth` 的 `ExpectiminimaxConfig`。
 /// @param state 当前对局状态

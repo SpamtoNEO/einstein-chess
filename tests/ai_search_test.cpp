@@ -5,6 +5,7 @@
 /// 改善竞速、同分时推进/斜向优先、降级选子、Botzone 式 current_side 与
 /// player1_side 不一致、固定种子复现，以及整局双方都由 AI 走子不产非法着法。
 
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -21,6 +22,8 @@
 #include "ai/ai_internal.h"
 #include "ai/expectiminimax.h"
 #include "ai/fnv1a.h"
+#include "ai/graph.h"
+#include "ai/mcts.h"
 #include "ai/ntuple.h"
 #include "ai/piece_positions.h"
 #include "ai/race_eval.h"
@@ -992,6 +995,57 @@ int main() {
         expect(
             core::rules::check_move(state.rules_view(), outcome.move.from, outcome.move.to).empty(),
             "墙钟耗尽时返回合法着法");
+    }
+
+    {
+        core::Game game(2026);
+        game.prepare_new_game(core::Side::Red);
+        game.submit_layout(core::Side::Red, ai::kDefaultLayout);
+        game.submit_layout(core::Side::Blue, ai::kDefaultLayout);
+        game.roll_dice();
+        const auto& state = game.get_state();
+        const std::atomic_bool stop{true};
+        const auto cancelled = [](auto search) {
+            try {
+                search();
+            } catch (const ai::SearchCancelled&) {
+                return true;
+            }
+            return false;
+        };
+
+        // 直接调用各搜索入口，避免只测到 decide_move 在分发前的检查。
+        expect(cancelled([&] {
+                   [[maybe_unused]] const auto ignored = ai::detail::choose_expectiminimax(
+                       state, ai::ExpectiminimaxConfig{}, nullptr, {}, nullptr, &stop);
+               }),
+               "取消期望搜索时不交付保底走法");
+        expect(cancelled([&] {
+                   [[maybe_unused]] const auto ignored =
+                       ai::detail::choose_mcts(state, {}, nullptr, {}, &stop);
+               }),
+               "MCTS 在模拟之间检查取消请求");
+        expect(cancelled([&] {
+                   [[maybe_unused]] const auto ignored = ai::detail::search_move_node(
+                       state, 4, state.current_side, nullptr, nullptr, {}, &stop);
+               }),
+               "MCTS 的叶节点补搜也能取消");
+        expect(cancelled([&] {
+                   [[maybe_unused]] const auto ignored =
+                       ai::detail::choose_graph(state, {}, nullptr, {}, &stop);
+               }),
+               "建图时能取消");
+        expect(cancelled([&] {
+                   [[maybe_unused]] const auto ignored =
+                       ai::decide_move(state, ai::Level::Random, &stop);
+               }),
+               "已经取消的任务不进入算法分发");
+
+        const std::atomic_bool active{false};
+        for (const auto level : ai::kAllLevels) {
+            expect(ai::decide_move(state, level, &active) == ai::decide_move(state, level),
+                   "未取消时各档位与同步调用选步一致");
+        }
     }
 
     return test_support::finish();

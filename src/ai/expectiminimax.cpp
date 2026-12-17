@@ -34,8 +34,8 @@ namespace {
 // 终局值略高于/低于任何 [0,1] 的胜率，并让"更早获胜/更晚失败"更优。
 constexpr double kTerminalDepthBonus = 1.0e-6;
 
-// 每 kTimeCheckMask + 1 个节点检查一次时间，避免每个节点都读时钟。
-constexpr long long kTimeCheckMask = 255;
+// 取消请求和时钟共用检查间隔，避免在每个节点读取。
+constexpr long long kCheckMask = 255;
 
 /// @brief 一次决策内的节点计数与停机条件。
 ///
@@ -45,6 +45,7 @@ constexpr long long kTimeCheckMask = 255;
 /// `time_aborted` 供调用方判断这次决策是否被截断。
 struct SearchContext {
     TranspositionTable* table = nullptr;
+    const std::atomic_bool* cancelled = nullptr;
     long long nodes = 0;         ///< 进入搜索的节点数：节点预算按这个口径计
     long long chance_nodes = 0;  ///< 机会节点数：只做统计，不参与预算
     long long node_budget = 0;   ///< <=0 表示不限
@@ -60,8 +61,12 @@ struct SearchContext {
             aborted = true;
             return true;
         }
+        if ((nodes & kCheckMask) != 0) {
+            return false;
+        }
+        check_cancelled(cancelled);
         if (deadline != std::chrono::steady_clock::time_point::max() &&
-            (nodes & kTimeCheckMask) == 0 && std::chrono::steady_clock::now() >= deadline) {
+            std::chrono::steady_clock::now() >= deadline) {
             aborted = true;
             time_aborted = true;
             return true;
@@ -284,9 +289,11 @@ SearchValue chance_node_impl(const core::GameState& state, int depth, core::Side
 }  // namespace
 
 double search_move_node(const core::GameState& state, int depth, core::Side root,
-                        const NtupleWeights* ntuple, TranspositionTable* tt, endgame::Probe probe) {
+                        const NtupleWeights* ntuple, TranspositionTable* tt, endgame::Probe probe,
+                        const std::atomic_bool* cancelled) {
     SearchContext ctx;
     ctx.table = tt;
+    ctx.cancelled = cancelled;
     return move_node_impl(state, depth, root, LeafEvaluator(state.board, ntuple),
                           PiecePositions(state.board), ctx, probe);
 }
@@ -304,7 +311,7 @@ double search_chance_node(const core::GameState& state, int depth, core::Side ro
 SearchOutcome choose_expectiminimax(const core::GameState& state,
                                     const ExpectiminimaxConfig& options,
                                     const NtupleWeights* ntuple, endgame::Probe probe,
-                                    TranspositionTable* cache) {
+                                    TranspositionTable* cache, const std::atomic_bool* cancelled) {
     if (!options.valid_depth()) {
         throw std::invalid_argument("搜索深度与预算不匹配");
     }
@@ -336,6 +343,7 @@ SearchOutcome choose_expectiminimax(const core::GameState& state,
 
     SearchContext ctx;
     ctx.table = cache != nullptr ? cache : &fresh_table();
+    ctx.cancelled = cancelled;
     ctx.node_budget = options.node_budget;
     if (options.time_budget_ms > 0) {
         ctx.deadline =

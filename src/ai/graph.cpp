@@ -123,7 +123,8 @@ int add_node(const core::GameState& state, endgame::Probe probe, std::size_t bud
 /// @brief 从根局面展开有界图；超出预算的边写入静态边界值。
 void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t budget,
                  const NtupleWeights* ntuple, std::vector<GraphNode>& nodes,
-                 std::unordered_map<StateKey, int, StateKeyHash>& index) {
+                 std::unordered_map<StateKey, int, StateKeyHash>& index,
+                 const std::atomic_bool* cancelled) {
     nodes.clear();
     index.clear();
     // 预算可配置到 200 万；按预算一次性 reserve 会提前吃掉大块内存。
@@ -140,6 +141,7 @@ void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t 
     std::queue<int> pending;
     pending.push(root_index);
     while (!pending.empty()) {
+        check_cancelled(cancelled);
         const int node_index = pending.front();
         pending.pop();
         if (nodes[static_cast<std::size_t>(node_index)].expanded) {
@@ -193,12 +195,13 @@ void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t 
 
 /// @brief 计算节点值；图是 DAG，用记忆化递归避免显式拓扑排序。
 double compute_value(int index, std::vector<GraphNode>& nodes, std::vector<double>& values,
-                     const NtupleWeights* ntuple) {
+                     const NtupleWeights* ntuple, const std::atomic_bool* cancelled) {
     const std::size_t slot = static_cast<std::size_t>(index);
     if (!std::isnan(values[slot])) {
         return values[slot];
     }
 
+    check_cancelled(cancelled);
     GraphNode& node = nodes[slot];
     if (!node.expanded || node.edges.empty()) {
         node.value = static_value(node.state, ntuple);
@@ -212,9 +215,9 @@ double compute_value(int index, std::vector<GraphNode>& nodes, std::vector<doubl
         for (int dice = 0; dice < core::kDiceFaceCount; ++dice) {
             const std::size_t dice_slot = static_cast<std::size_t>(dice);
             const int child_index = edge.children[dice_slot];
-            const double opponent_win = child_index >= 0
-                                            ? compute_value(child_index, nodes, values, ntuple)
-                                            : static_cast<double>(edge.boundary[dice_slot]);
+            const double opponent_win =
+                child_index >= 0 ? compute_value(child_index, nodes, values, ntuple, cancelled)
+                                 : static_cast<double>(edge.boundary[dice_slot]);
             sum += 1.0 - opponent_win;
         }
         best = std::max(best, sum / static_cast<double>(core::kDiceFaceCount));
@@ -227,14 +230,14 @@ double compute_value(int index, std::vector<GraphNode>& nodes, std::vector<doubl
 
 /// @brief 根着法的胜率：对六个骰点的“当前方胜率”取平均。
 double move_value(const MoveEdge& edge, std::vector<GraphNode>& nodes, std::vector<double>& values,
-                  const NtupleWeights* ntuple) {
+                  const NtupleWeights* ntuple, const std::atomic_bool* cancelled) {
     double sum = 0.0;
     for (int dice = 0; dice < core::kDiceFaceCount; ++dice) {
         const std::size_t dice_slot = static_cast<std::size_t>(dice);
         const int child_index = edge.children[dice_slot];
-        const double opponent_win = child_index >= 0
-                                        ? compute_value(child_index, nodes, values, ntuple)
-                                        : static_cast<double>(edge.boundary[dice_slot]);
+        const double opponent_win =
+            child_index >= 0 ? compute_value(child_index, nodes, values, ntuple, cancelled)
+                             : static_cast<double>(edge.boundary[dice_slot]);
         sum += 1.0 - opponent_win;
     }
     return sum / static_cast<double>(core::kDiceFaceCount);
@@ -243,7 +246,8 @@ double move_value(const MoveEdge& edge, std::vector<GraphNode>& nodes, std::vect
 }  // namespace
 
 core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
-                        const NtupleWeights* ntuple, endgame::Probe probe) {
+                        const NtupleWeights* ntuple, endgame::Probe probe,
+                        const std::atomic_bool* cancelled) {
     const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
     if (const auto move = direct_move(state, moves)) {
         return *move;
@@ -254,7 +258,7 @@ core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
 
     std::vector<GraphNode> nodes;
     std::unordered_map<StateKey, int, StateKeyHash> index;
-    build_graph(state, probe, budget, ntuple, nodes, index);
+    build_graph(state, probe, budget, ntuple, nodes, index, cancelled);
     if (nodes.empty()) {
         return moves[0];
     }
@@ -268,7 +272,7 @@ core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
     std::vector<ScoredMove> scores;
     scores.reserve(root.edges.size());
     for (const MoveEdge& edge : root.edges) {
-        scores.push_back({edge.move, move_value(edge, nodes, values, ntuple)});
+        scores.push_back({edge.move, move_value(edge, nodes, values, ntuple, cancelled)});
     }
     return pick_best_move(state, scores);
 }

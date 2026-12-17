@@ -400,7 +400,7 @@ const NtupleWeights& cached_ntuple_weights(const std::string& path) {
         std::filesystem::file_time_type modified{};
         NtupleWeights weights;
     };
-    static std::optional<CacheEntry> cache;
+    thread_local std::optional<CacheEntry> cache;
 
     std::error_code ec;
     const std::filesystem::file_time_type modified = std::filesystem::last_write_time(path, ec);

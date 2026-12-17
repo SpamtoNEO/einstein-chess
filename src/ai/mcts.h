@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include "ai.h"
 #include "core/game_state.h"
 #include "core/types.h"
@@ -20,10 +22,12 @@ class NtupleWeights;
 /// @param config 模拟次数、截断时的补搜深度与探索系数
 /// @param ntuple 用于走法排序和截断估值的可选权重，留空时用竞速表
 /// @param probe 当前盘面的剩余棋子计数，留空时不查四子表
+/// @param cancelled 模拟和叶节点补搜共用的取消标志
 /// @return 一步合法走法
 /// @throws std::invalid_argument 枚举不到任何合法着法
 [[nodiscard]] core::Move choose_mcts(const core::GameState& state, const MctsConfig& config,
                                      const NtupleWeights* ntuple = nullptr,
-                                     endgame::Probe probe = {});
+                                     endgame::Probe probe = {},
+                                     const std::atomic_bool* cancelled = nullptr);
 
 }  // namespace ai::detail

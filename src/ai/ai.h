@@ -3,13 +3,15 @@
 ///
 /// 各档位共用同一套布阵，走子策略由 `kLevelPresets` 指定。
 /// 决策只读传入的局面，合法着法与胜负判定复用 core。
-/// 对局按单线程设计，使用 n-tuple 时会更新进程内的权重缓存。
+/// 决策线程各自维护随机种子和 n-tuple 权重缓存。
 
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <string>
@@ -24,6 +26,14 @@ namespace ai {
 namespace detail {
 class TranspositionTable;
 }
+
+/// @brief 调用方撤销了本次决策，搜索不再返回走法。正常用完预算时仍会选步。
+class SearchCancelled final : public std::exception {
+public:
+    const char* what() const noexcept override {
+        return "搜索已取消";
+    }
+};
 
 /// @brief AI 档位预设；每个档位是一套搜索算法与评估函数的具名组合。
 /// @note 新增档位时：追加枚举值，并在 `kLevelPresets` 中登记 token、展示名与组合。
@@ -164,7 +174,7 @@ inline constexpr auto kAllLevels = [] {
 void preload_endgame_table();
 
 /// @brief 显式设置随机种子，便于测试/复现。
-/// 种子对整个进程生效。走子时用种子和局面构造随机引擎，限时搜索仍受负载影响。
+/// 在执行决策的线程调用。走子时用种子和局面构造随机引擎，限时搜索仍受负载影响。
 void set_random_seed(unsigned int seed);
 
 /// @brief 估算当前行棋方的胜率，范围 [0, 1]。
@@ -184,27 +194,34 @@ public:
 
 private:
     std::unique_ptr<detail::TranspositionTable> table_;
-    friend core::Move decide_move(const core::GameState&, const PlayerConfig&, SearchCache*);
+    friend core::Move decide_move(const core::GameState&, const PlayerConfig&, SearchCache*,
+                                  const std::atomic_bool*);
 };
 
 /// @brief 按搜索/评估组合选择一步走法。
 /// @param state 当前对局状态，只读
 /// @param config 组合配置；`Random` 只能与 `Race` 组合
 /// @param cache 可选的对局缓存。留空时每次决策独立，重放固定节点预算时应留空。
+/// @param cancelled 本次请求的取消标志，可留空。调用方须保持它有效至决策结束。
 /// @return 一步合法走法
+/// @throws SearchCancelled 检测到调用方取消
 /// @throws std::invalid_argument 组合非法、阶段不对或没有合法着法
 /// @throws std::runtime_error 所需的四子表或 n-tuple 权重缺失、格式不符或校验失败
 /// @note 这是唯一的组合入口；`decide_move(Level)` 只是查预设后转调本函数。
 [[nodiscard]] core::Move decide_move(const core::GameState& state, const PlayerConfig& config,
-                                     SearchCache* cache = nullptr);
+                                     SearchCache* cache = nullptr,
+                                     const std::atomic_bool* cancelled = nullptr);
 
 /// @brief 为当前回合方选择一步走法。
 /// @param state 当前对局状态，只读
 /// @param level AI 档位，默认 `kDefaultLevel`
+/// @param cancelled 本次请求的取消标志，生命周期与组合接口相同
 /// @return 一步合法走法；具体策略由 level 决定
+/// @throws SearchCancelled 检测到调用方取消
 /// @throws std::invalid_argument phase 不是 `Thinking`，
 ///         或 level 不是已定义的档位
 /// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）
-[[nodiscard]] core::Move decide_move(const core::GameState& state, Level level = kDefaultLevel);
+[[nodiscard]] core::Move decide_move(const core::GameState& state, Level level = kDefaultLevel,
+                                     const std::atomic_bool* cancelled = nullptr);
 
 }  // namespace ai

@@ -97,10 +97,9 @@ private:
 
 /// @brief 按路径缓存权重：跨决策复用同一份已加载的权重。
 /// @param path 权重文件路径
-/// @return 缓存对象的引用，生命周期到进程结束
+/// @return 当前线程的缓存引用，重新加载权重或线程退出前有效
 /// @throws std::runtime_error 文件不存在、读取失败或格式不符
-/// @note 只在单线程内使用（界面与命令行各自只有一条决策线程）。文件被替换时
-///       以修改时间判定并重新加载，因此训练完新权重不必重启进程。
+/// @note 文件被替换时按修改时间判定并重新加载，因此训练完新权重不必重启进程。
 [[nodiscard]] const NtupleWeights& cached_ntuple_weights(const std::string& path);
 
 }  // namespace ai::detail

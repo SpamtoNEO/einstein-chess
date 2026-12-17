@@ -85,10 +85,16 @@ struct Search {
     const core::Side root;
     const MctsConfig& config;
     const NtupleWeights* ntuple;
+    const std::atomic_bool* cancelled;
     std::mt19937 rng;
 
-    Search(const core::GameState& state, const MctsConfig& options, const NtupleWeights* weights)
-        : root(state.current_side), config(options), ntuple(weights), rng(make_engine(state)) {
+    Search(const core::GameState& state, const MctsConfig& options, const NtupleWeights* weights,
+           const std::atomic_bool* stop)
+        : root(state.current_side),
+          config(options),
+          ntuple(weights),
+          cancelled(stop),
+          rng(make_engine(state)) {
     }
 
     double position_value(const core::GameState& state) const {
@@ -204,7 +210,7 @@ double Search::simulate(DecisionNode& node, const core::GameState& state, int re
     if (remaining == 0) {
         const int depth = config.leaf_search_depth;
         return depth <= 0 ? position_value(state)
-                          : search_move_node(state, depth, root, ntuple, nullptr, probe);
+                          : search_move_node(state, depth, root, ntuple, nullptr, probe, cancelled);
     }
     // 双方能直接获胜时都走胜着，累计收益仍从根方看。
     if (node.win_index >= 0) {
@@ -254,16 +260,18 @@ core::Move most_visited_move(const DecisionNode& root) {
 }  // namespace
 
 core::Move choose_mcts(const core::GameState& state, const MctsConfig& config,
-                       const NtupleWeights* ntuple, endgame::Probe probe) {
+                       const NtupleWeights* ntuple, endgame::Probe probe,
+                       const std::atomic_bool* cancelled) {
     const auto moves = core::rules::collect_legal_moves(state.rules_view());
     if (const auto move = direct_move(state, moves)) {
         return *move;
     }
 
     const int playouts = std::max(1, config.playouts);
-    Search search(state, config, ntuple);
+    Search search(state, config, ntuple, cancelled);
     auto& root_node = search.expand(state, moves);
     for (int playout = 0; playout < playouts; ++playout) {
+        check_cancelled(cancelled);
         search.simulate(root_node, state, kMaxPlies, probe);
     }
     return most_visited_move(root_node);

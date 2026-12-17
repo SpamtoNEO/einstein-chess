@@ -41,10 +41,8 @@ namespace ai {
 
 namespace {
 
-// 全局只保存种子，抽签引擎在每次决策时按“种子 + 局面”现构造：同一局面在同一种子下
-// 必须给出同一决策，否则读档后的续玩会和存档前分叉，而存档里并没有 AI 的内部状态。
-// 用原子量保存种子，保证 `set_random_seed()` 与并发的只读决策之间没有数据竞争。
-std::atomic<std::uint32_t> g_seed{std::random_device{}()};
+// 每条决策线程独立播种，另一局开始时不会改变正在搜索的局面的抽签结果。
+thread_local std::uint32_t g_seed = std::random_device{}();
 
 // 标准 FNV-1a 64；编码顺序固定为“行棋方、阶段、骰点、每方格子的方与编号”。
 // 没有骰点时写 0；骰点 1~6 直接写值，避免依赖 optional 的内存表示。
@@ -69,7 +67,7 @@ namespace detail {
 
 // 每个决策点一个独立引擎：输入只由种子与局面决定，因此决策与调用次数、调用顺序无关。
 std::mt19937 make_engine(const core::GameState& state) {
-    const std::uint64_t mixed = hash_state(state) ^ g_seed.load(std::memory_order_relaxed);
+    const std::uint64_t mixed = hash_state(state) ^ g_seed;
     return std::mt19937(static_cast<std::uint32_t>(mixed ^ (mixed >> 32)));
 }
 
@@ -298,7 +296,7 @@ double estimate_win_rate(const core::GameState& state) {
 }
 
 void set_random_seed(unsigned int seed) {
-    g_seed.store(static_cast<std::uint32_t>(seed), std::memory_order_relaxed);
+    g_seed = static_cast<std::uint32_t>(seed);
 }
 
 core::Board::Layout decide_layout() {
@@ -318,8 +316,9 @@ void SearchCache::clear() noexcept {
     table_->clear();
 }
 
-core::Move decide_move(const core::GameState& state, const PlayerConfig& config,
-                       SearchCache* cache) {
+core::Move decide_move(const core::GameState& state, const PlayerConfig& config, SearchCache* cache,
+                       const std::atomic_bool* cancelled) {
+    detail::check_cancelled(cancelled);
     require_thinking_phase(state);
     // 入口校验局面：搜索内部对"棋子位置与骰面是否自洽"是暗含假设的，外部传进来的
     // 坏局面会让搜索给出穿越棋盘的着法，而不是在调用边界报错。
@@ -352,24 +351,26 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config,
             return detail::choose_defense_move(state);
         case SearchKind::Expectiminimax:
             return detail::choose_expectiminimax(state, config.expectiminimax, weights, probe,
-                                                 cache != nullptr ? cache->table_.get() : nullptr)
+                                                 cache != nullptr ? cache->table_.get() : nullptr,
+                                                 cancelled)
                 .move;
         case SearchKind::Mcts:
-            return detail::choose_mcts(state, config.mcts, weights, probe);
+            return detail::choose_mcts(state, config.mcts, weights, probe, cancelled);
         case SearchKind::Graph:
-            return detail::choose_graph(state, config.graph, weights, probe);
+            return detail::choose_graph(state, config.graph, weights, probe, cancelled);
         default:
             throw std::invalid_argument("未知的 AI 搜索算法");
     }
 }
 
-core::Move decide_move(const core::GameState& state, Level level) {
+core::Move decide_move(const core::GameState& state, Level level,
+                       const std::atomic_bool* cancelled) {
     const PlayerConfig* config = level_preset(level);
     if (config == nullptr) {
         // 枚举值由调用方 static_cast 伪造时显式报错，而不是静默降级到某个档位。
         throw std::invalid_argument("未知的 AI 档位");
     }
-    return decide_move(state, *config);
+    return decide_move(state, *config, nullptr, cancelled);
 }
 
 }  // namespace ai
