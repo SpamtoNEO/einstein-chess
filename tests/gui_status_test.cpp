@@ -133,7 +133,7 @@ int main(int argc, char** argv) {
         storage::SaveManager manager(storage::kDefaultSceneDbPath);
         const auto saved = manager.load_game(std::string(storage::kSceneSlot));
         expect(saved && saved->state.phase == core::Phase::ThrowingDice &&
-                   saved->ai_level == ai::Level::Search && saved->rng.rolls == 0,
+                   saved->opponent.level() == ai::Level::Search && saved->rng.rolls == 0,
                "开局现场快照记录待掷骰阶段、AI 档位和零次掷骰");
 
         auto* roll = find_button(widget, QStringLiteral("掷骰子"));

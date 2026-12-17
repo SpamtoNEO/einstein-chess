@@ -30,7 +30,7 @@ Botzone 在同一进程中保留四子表和本局的[搜索缓存](DESIGN.md#�
 实际落子每次都完整判胜。两条路径都把结果交给 `settle_after_move()`，由它更新阶段、换边或结束对局，并清除骰点。
 
 CLI 和 Botzone 直接等待选步结果。GUI 里，`GameWidget` 持有对局和一条常驻的工作线程。
-电脑掷出骰点后，界面把局面副本、档位和种子交给工作线程里的 [AiWorker](../src/ui/gui/ai_worker.cpp)。
+电脑掷出骰点后，界面把局面副本、对手配置和种子交给工作线程里的 [AiWorker](../src/ui/gui/ai_worker.cpp)。
 如果存档里电脑已经掷骰，直接用已有点数。界面收到结果且骰点展示完毕后，才由界面线程落子。
 
 打开保存对话框会暂停计时。计算可以继续，结果暂存到对话框关闭，确保保存的是点击时的局面。
@@ -63,7 +63,8 @@ CLI 和 Botzone 直接等待选步结果。GUI 里，`GameWidget` 持有对局�
 
 ## 存档如何接着玩
 
-[存档模块](../src/storage/save_manager.cpp)负责 SQLite 读写，按[存档格式](SAVE_FORMAT.md)保存局面、AI 档位、随机种子和已掷次数。
+[存档模块](../src/storage/save_manager.cpp)负责 SQLite 读写，按[存档格式](SAVE_FORMAT.md)保存局面、对手、随机种子和已掷次数。
+[对手](../src/ai/opponent.h)保存预设编号或一份自定义参数。两种选择最终都向搜索传入 `PlayerConfig`。
 只有棋盘还不够。例如保存时玩家已经掷出 3，读档要让玩家接着走这一步，下一次掷骰也要接着原来的序列。
 
 - `Game::restore_rng_state()` 从种子开始重放已掷的次数。AI 用同一个种子和当前局面生成决策所需的随机数。

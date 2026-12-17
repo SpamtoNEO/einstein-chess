@@ -9,19 +9,19 @@
 #include <memory>
 #include <variant>
 
-#include "ai/ai.h"
+#include "ai/opponent.h"
 #include "core/game.h"
 
 namespace gui {
 
 /// @brief 每次请求有独立的局面副本。两条线程只通过取消标志共享可变状态。
 struct AiTask {
-    AiTask(const core::Game& game, ai::Level opponent)
-        : state(game.get_state()), level(opponent), seed(game.seed()) {
+    AiTask(const core::Game& game, const ai::Opponent& choice)
+        : state(game.get_state()), opponent(choice), seed(game.seed()) {
     }
 
     const core::GameState state;
-    const ai::Level level;
+    const ai::Opponent opponent;
     const unsigned int seed;
     std::atomic_bool cancelled{false};
 };

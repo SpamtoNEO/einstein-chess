@@ -10,13 +10,16 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <iomanip>
 #include <limits>
+#include <locale>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "core/board.h"
@@ -35,8 +38,10 @@ namespace {
 constexpr int kNoDice = -1;
 
 /// @brief 存档库结构版本，写进 PRAGMA user_version。
-/// @note 只随 `saves` 表的列布局或 data 编码格式变化而递增；产品版本号与它无关。
+/// @note 预设和自定义对手共用同一张表，按每条存档自己的对手字段区分。
 constexpr int kSchemaVersion = 1;
+
+constexpr std::string_view kCustomOpponent = "custom";
 
 /// @brief 存档名上限（字节）。界面只允许 8 个汉字左右，这里留足余量。
 constexpr std::size_t kMaxSlotNameLength = 64;
@@ -124,15 +129,98 @@ std::uint64_t parse_checked_unsigned(const std::string& token, const std::string
     return value;
 }
 
-// 格式的准确定义见 `docs/SAVE_FORMAT.md`：第一行是标量头，第二行是棋盘格。枚举按底层
-// 整数值写出，dice 无值写 kNoDice，棋盘格正数红、负数蓝、0 空。档位缺失或非法直接
-// 报错，不静默回落到默认档。
-[[nodiscard]] std::string serialize(const core::GameState& state, ai::Level level,
+// 自定义对手的第三行只记录当前算法用到的字段。权重文件可包含空格和反斜杠。
+void write_custom(std::ostream& out, const ai::PlayerConfig& config) {
+    out << ai::search_token(config.search);
+    if (ai::supports_endgame(config.search)) {
+        out << ' ' << ai::eval_token(config.eval) << ' ' << config.use_endgame_table;
+        if (config.search == ai::SearchKind::Expectiminimax) {
+            const auto& search = config.expectiminimax;
+            out << ' ' << search.max_depth << ' ' << search.min_depth << ' ' << search.node_budget
+                << ' ' << search.time_budget_ms;
+        } else if (config.search == ai::SearchKind::Mcts) {
+            const auto& mcts = config.mcts;
+            out << ' ' << mcts.playouts << ' ' << mcts.leaf_search_depth << ' '
+                << std::setprecision(std::numeric_limits<double>::max_digits10) << mcts.exploration;
+        } else {
+            out << ' ' << config.graph.max_nodes;
+        }
+        if (config.eval == ai::EvalKind::Ntuple) {
+            out << ' ' << std::quoted(config.weights_path);
+        }
+    }
+    out << '\n';
+}
+
+ai::Opponent read_custom(std::istream& in) {
+    std::string line;
+    if (!std::getline(in, line)) {
+        throw std::runtime_error("反序列化失败: 缺少自定义对手参数");
+    }
+    std::istringstream row(line);
+    const auto token = [&]() {
+        std::string value;
+        if (!(row >> value)) {
+            throw std::runtime_error("反序列化失败: 自定义对手参数不足");
+        }
+        return value;
+    };
+    const auto search = ai::parse_search_token(token());
+    if (!search) {
+        throw std::runtime_error("反序列化失败: 未知的搜索算法");
+    }
+    ai::PlayerConfig config{*search};
+    if (ai::supports_endgame(*search)) {
+        const auto eval = ai::parse_eval_token(token());
+        const auto endgame = token();
+        if (!eval || (endgame != "0" && endgame != "1")) {
+            throw std::runtime_error("反序列化失败: 评估方法或四子表开关无效");
+        }
+        config.eval = *eval;
+        config.use_endgame_table = endgame == "1";
+        if (*search == ai::SearchKind::Expectiminimax) {
+            auto& options = config.expectiminimax;
+            options.max_depth = parse_checked(token(), "最大深度");
+            options.min_depth = parse_checked(token(), "起始深度");
+            options.node_budget = parse_checked(token(), "节点预算");
+            options.time_budget_ms = parse_checked(token(), "每步限时");
+        } else if (*search == ai::SearchKind::Mcts) {
+            config.mcts.playouts = parse_checked(token(), "模拟次数");
+            config.mcts.leaf_search_depth = parse_checked(token(), "叶节点补搜");
+            const auto value = token();
+            const auto* end = value.data() + value.size();
+            const auto result = std::from_chars(value.data(), end, config.mcts.exploration);
+            if (result.ec != std::errc{} || result.ptr != end) {
+                throw std::runtime_error("反序列化失败: 探索系数无效");
+            }
+        } else {
+            config.graph.max_nodes = parse_checked(token(), "图节点上限");
+        }
+        if (*eval == ai::EvalKind::Ntuple) {
+            row >> std::ws;
+            if (row.peek() != '"' || !(row >> std::quoted(config.weights_path))) {
+                throw std::runtime_error("反序列化失败: 缺少带引号的权重路径");
+            }
+        }
+    }
+    if (std::string extra; row >> extra) {
+        throw std::runtime_error("反序列化失败: 自定义对手参数有多余内容");
+    }
+    try {
+        return ai::Opponent(std::move(config));
+    } catch (const std::invalid_argument& e) {
+        throw std::runtime_error(std::string("反序列化失败: ") + e.what());
+    }
+}
+
+// 预设存档只有头部和棋盘两行。自定义存档额外保存一行参数。
+[[nodiscard]] std::string serialize(const core::GameState& state, const ai::Opponent& opponent,
                                     core::RngState rng) {
     // 写库前先校验档位与局面：非法档位不能写进数据库，否则会在读档时才暴露，
     // 还可能覆盖掉同名槽位里的好档。
-    if (!ai::is_valid_level(level)) {
-        throw std::invalid_argument("非法的 AI 档位: " + std::to_string(static_cast<int>(level)));
+    const auto level = opponent.level();
+    if (level && !ai::is_valid_level(*level)) {
+        throw std::invalid_argument("非法的 AI 档位: " + std::to_string(static_cast<int>(*level)));
     }
     if (state.phase == core::Phase::LayOut) {
         throw std::invalid_argument("布阵阶段的对局不能存档");
@@ -150,13 +238,19 @@ std::uint64_t parse_checked_unsigned(const std::string& token, const std::string
     }
 
     std::ostringstream oss;
+    oss.imbue(std::locale::classic());
 
     // 第一行：标量头部，空格分隔，顺序见 `docs/SAVE_FORMAT.md`。
     oss << static_cast<int>(state.player1_side) << ' ' << static_cast<int>(state.current_side)
         << ' ' << state.phase_code() << ' ' << state.current_dice.value_or(kNoDice) << ' '
         << static_cast<int>(state.winner) << ' ' << static_cast<int>(state.player1_ready) << ' '
-        << static_cast<int>(state.player2_ready) << ' ' << static_cast<int>(level) << ' '
-        << rng.seed << ' ' << rng.rolls << '\n';
+        << static_cast<int>(state.player2_ready) << ' ';
+    if (level) {
+        oss << static_cast<int>(*level);
+    } else {
+        oss << kCustomOpponent;
+    }
+    oss << ' ' << rng.seed << ' ' << rng.rolls << '\n';
 
     // 第二行：只有棋盘，格间一个空格、行尾不留空格。
     bool first_cell = true;
@@ -179,18 +273,21 @@ std::uint64_t parse_checked_unsigned(const std::string& token, const std::string
         }
     }
     oss << '\n';
+    if (!level) {
+        write_custom(oss, opponent.config());
+    }
     return oss.str();
 }
 
 // 只负责把文本安全地还原成字段，领域合法性交给 core::validate_state，避免两处漂移；
 // 这里只守住 validate_state 看不到的格式边界：整数 token 的格式（溢出、负数零）、
 // 棋盘格范围（防止 -INT_MIN 溢出）、ready 的窄化、档位/种子/已掷次数的必填与范围，
-// 以及两行之后不能有额外内容。
+// 以及完整记录之后不能有额外内容。
 SavedGame deserialize(const std::string& data) {
     std::istringstream iss(data);
     core::GameState state;
 
-    // 第一步：第一行的标量必须全部到位，且每个都是完整的整数。按行取 token，
+    // 第一步：第一行的标量必须全部到位。按行取 token，
     // 缺字段不会吃掉第二行的棋盘格，多出来的字段也能单独报出来。
     constexpr std::array<const char*, 7> kMetadataNames{
         "player1_side", "current_side",  "phase",        "dice",
@@ -272,11 +369,14 @@ SavedGame deserialize(const std::string& data) {
 
     // 头部最后三个标量：AI 档位、随机种子、已掷次数，三个都必填。
     // 先按整数验范围再窄化：Level 的底层类型是 uint8_t，直接转换会让 257 变成 1。
-    const int level_int = parse_checked(header_tail_tokens[0], "AI 档位");
-    const ai::Level level = static_cast<ai::Level>(level_int);
-    if (static_cast<int>(level) != level_int || !ai::is_valid_level(level)) {
-        throw std::runtime_error("反序列化失败: AI 档位 " + std::to_string(level_int) +
-                                 " 不在可选范围内");
+    std::optional<ai::Level> level;
+    if (header_tail_tokens[0] != kCustomOpponent) {
+        const int level_int = parse_checked(header_tail_tokens[0], "AI 档位");
+        level = static_cast<ai::Level>(level_int);
+        if (static_cast<int>(*level) != level_int || !ai::is_valid_level(*level)) {
+            throw std::runtime_error("反序列化失败: AI 档位 " + std::to_string(level_int) +
+                                     " 不在可选范围内");
+        }
     }
     const std::uint32_t seed = static_cast<std::uint32_t>(parse_checked_unsigned(
         header_tail_tokens[1], "随机种子", std::numeric_limits<std::uint32_t>::max()));
@@ -317,8 +417,9 @@ SavedGame deserialize(const std::string& data) {
     if (std::string extra; board_stream >> extra) {
         throw std::runtime_error("反序列化失败: 棋盘行还有额外内容");
     }
+    auto opponent = level ? ai::Opponent(*level) : read_custom(iss);
     if (std::string extra_line; iss >> extra_line) {
-        throw std::runtime_error("反序列化失败: 棋盘行之后还有额外内容");
+        throw std::runtime_error("反序列化失败: 存档末尾还有额外内容");
     }
 
     // 字段都还原后统一交给 validate_state 做状态机校验，这里不重复检查阶段与骰子的关系。
@@ -334,7 +435,7 @@ SavedGame deserialize(const std::string& data) {
         throw std::runtime_error("反序列化失败: 布阵阶段的对局不能读档");
     }
 
-    return SavedGame{state, level, core::RngState{seed, rolls}};
+    return SavedGame{state, std::move(opponent), core::RngState{seed, rolls}};
 }
 
 }  // namespace
@@ -402,7 +503,7 @@ void SaveManager::ensure_schema() {
 }
 
 void SaveManager::save_game(const std::string& slot_name, const core::GameState& state,
-                            ai::Level level, core::RngState rng) {
+                            const ai::Opponent& opponent, core::RngState rng) {
     ensure_schema();
     if (slot_name.empty()) {
         throw std::invalid_argument("存档名不能为空");
@@ -417,7 +518,7 @@ void SaveManager::save_game(const std::string& slot_name, const core::GameState&
     // INSERT OR REPLACE：主键冲突时先删旧行再插入新行，timestamp 也随之刷新。
     Statement stmt(db_, "INSERT OR REPLACE INTO saves (name, data) VALUES (?, ?);");
     stmt.bind(1, slot_name);
-    stmt.bind(2, serialize(state, level, rng));
+    stmt.bind(2, serialize(state, opponent, rng));
     stmt.step();
 }
 

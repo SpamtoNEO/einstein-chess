@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "ai/ai.h"
+#include "ai/opponent.h"
 #include "cli_options.h"
 #include "core/game.h"
 #include "core/game_state.h"
@@ -32,10 +33,9 @@ bool read_line(std::string& line) {
     return static_cast<bool>(std::getline(std::cin, line));
 }
 
-// 询问存档名并立即保存，直接回车使用 autosave；level 与 rng 是当局的档位与随机流，
-// 一并写入存档。返回 false 表示输入已结束，调用方应结束本局。
-bool save(storage::SaveManager& save_manager, const core::GameState& state, ai::Level level,
-          core::RngState rng) {
+// 直接回车使用 autosave，局面、对手配置和随机流一起写入。返回 false 表示输入结束。
+bool save(storage::SaveManager& save_manager, const core::GameState& state,
+          const ai::Opponent& opponent, core::RngState rng) {
     std::cout << "请输入存档名 (直接回车默认名为 autosave) : ";
     std::string save_name;
     if (!read_line(save_name)) {
@@ -47,7 +47,7 @@ bool save(storage::SaveManager& save_manager, const core::GameState& state, ai::
     // 同名槽位会被覆盖（见 SaveManager::save_game）。写库失败不应该终止进程，
     // 打印原因后继续对局，由玩家决定是否重试。
     try {
-        save_manager.save_game(save_name, state, level, rng);
+        save_manager.save_game(save_name, state, opponent, rng);
         std::cout << "存档成功\n";
     } catch (const std::exception& e) {
         std::cout << "存档失败: " << e.what() << "\n";
@@ -83,8 +83,8 @@ std::optional<ai::Level> choose_ai_level() {
 }
 
 // 单局主循环，直到 phase 进入 GameOver 才返回。人类回合先掷骰再输入走法，
-// 输错不消耗回合；AI 回合自动掷骰并走一步。ai_level 是当局档位，整局不变。
-void game_loop(core::Game& game, storage::SaveManager& save_manager, ai::Level ai_level) {
+// 输错不消耗回合；AI 回合自动掷骰并走一步。对手配置整局不变。
+void game_loop(core::Game& game, storage::SaveManager& save_manager, const ai::Opponent& opponent) {
     // 种子决定骰序与 AI 走法，出问题时这是复现整局所需的第一条信息；
     // 每次进入对局打印一次，读档后的续玩也一样。
     std::cout << "本局随机种子: " << game.seed() << "（可用 --seed " << game.seed()
@@ -109,7 +109,7 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, ai::Level a
                 }
 
                 if (pause == "save") {
-                    if (!save(save_manager, state, ai_level, game.rng_state())) {
+                    if (!save(save_manager, state, opponent, game.rng_state())) {
                         return;
                     }
                     // 回到循环开头重新提示掷骰。
@@ -151,7 +151,7 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, ai::Level a
 
                 // save / exit 在等待走子时同样可用。
                 if (move_input == "save") {
-                    if (!save(save_manager, state, ai_level, game.rng_state())) {
+                    if (!save(save_manager, state, opponent, game.rng_state())) {
                         return;
                     }
                     continue;
@@ -190,7 +190,7 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, ai::Level a
                 // 落子会清空骰点，先留一份用于显示。
                 const int ai_dice = state.current_dice.value_or(0);
 
-                const core::Move move = ai::decide_move(state, ai_level);
+                const core::Move move = ai::decide_move(state, opponent.config());
                 game.make_move(move.from, move.to);
 
                 std::cout << "电脑掷出了: " << ai_dice << "，从 (" << move.from.x << ","
@@ -323,16 +323,17 @@ int main(int argc, char* argv[]) {
                 const auto& slot = saves[static_cast<std::size_t>(*save_number - 1)];
                 const auto saved = save_manager->load_game(slot);
                 if (saved) {
+                    if (saved->state.phase != core::Phase::GameOver) {
+                        saved->opponent.prepare();
+                    }
                     game.load_game(saved->state);
                     // 随机流来自存档：只有还原种子与已掷次数，续玩才会走出与存档前
                     // 相同的骰序；AI 的随机源用同一个种子重新播种。
                     game.restore_rng_state(saved->rng);
                     ai::set_random_seed(saved->rng.seed);
-                    // 档位来自存档本身：同一份档案每次读都恢复成同一个档位，
-                    // 不受主菜单里临时选择的档位影响。
-                    std::cout << "已开始游戏 (电脑算法: " << ai::level_name(saved->ai_level)
+                    std::cout << "已开始游戏 (电脑算法: " << saved->opponent.name()
                               << "; 在你的回合输入 save 可以存档, 输入 exit 可以退出)\n\n";
-                    game_loop(game, *save_manager, saved->ai_level);
+                    game_loop(game, *save_manager, saved->opponent);
                 } else {
                     std::cout << "该存档槽位没有数据。\n";
                 }

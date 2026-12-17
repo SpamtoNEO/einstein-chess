@@ -122,6 +122,46 @@ int main() {
     const test_support::TestDirectory sandbox;
     {
         storage::SaveManager manager(":memory:");
+        const auto state = make_full_state();
+        for (const auto search : ai::kSearchKinds) {
+            auto config = ai::custom_defaults(search);
+            if (ai::supports_endgame(search)) {
+                config.eval = ai::EvalKind::Ntuple;
+                config.weights_path = R"(D:\棋局 数据\权重.bin)";
+                config.use_endgame_table = false;
+            }
+            config.expectiminimax = {0, 4, 150000, 600};
+            config.mcts = {123, 0, 1.2345678901234567};
+            config.graph.max_nodes = 27000;
+            manager.save_game("自定义", state, ai::Opponent(config), {99, 2});
+            const auto saved = manager.load_game("自定义");
+            expect(saved && !saved->opponent.level() && saved->rng.seed == 99 &&
+                       saved->rng.rolls == 2 && same_state(saved->state, state),
+                   "自定义对手连同局面和骰序一起恢复");
+            if (!saved) {
+                continue;
+            }
+            const auto& actual = saved->opponent.config();
+            expect(actual.search == search && actual.eval == config.eval &&
+                       actual.endgame_enabled() == config.endgame_enabled() &&
+                       actual.weights_path == config.weights_path,
+                   "读取自定义算法、评估和带空格的路径不依赖权重文件在场");
+            if (search == ai::SearchKind::Expectiminimax) {
+                const auto& options = actual.expectiminimax;
+                expect(options.max_depth == 0 && options.min_depth == 4 &&
+                           options.node_budget == 150000 && options.time_budget_ms == 600,
+                       "恢复逐层加深的两项预算与深度");
+            } else if (search == ai::SearchKind::Mcts) {
+                expect(actual.mcts.playouts == 123 && actual.mcts.leaf_search_depth == 0 &&
+                           actual.mcts.exploration == config.mcts.exploration,
+                       "模拟次数、补搜深度和探索系数无损恢复");
+            } else if (search == ai::SearchKind::Graph) {
+                expect(actual.graph.max_nodes == 27000, "恢复图节点预算");
+            }
+        }
+    }
+    {
+        storage::SaveManager manager(":memory:");
         const auto full = make_full_state();
         constexpr core::RngState rng{7, 3};
         for (const auto level : ai::kAllLevels) {
@@ -129,7 +169,7 @@ int main() {
         }
         for (const auto level : ai::kAllLevels) {
             const auto saved = manager.load_game(ai::level_name(level));
-            expect(saved && saved->ai_level == level && same_state(saved->state, full),
+            expect(saved && saved->opponent.level() == level && same_state(saved->state, full),
                    "各档位独立保存并恢复局面");
             expect(saved && saved->rng.seed == rng.seed && saved->rng.rolls == rng.rolls,
                    "随机种子和已掷次数一起恢复");
@@ -150,17 +190,18 @@ int main() {
         const auto full_saved = manager.load_game("完整对局");
         expect(full_saved.has_value(), "完整存档可读");
         expect(full_saved && same_state(full_saved->state, full), "完整存档的棋盘与骰子逐格往返");
-        expect(full_saved && full_saved->ai_level == ai::Level::Random, "完整存档恢复档位");
+        expect(full_saved && full_saved->opponent.level() == ai::Level::Random, "完整存档恢复档位");
 
         const auto over_saved = manager.load_game("终局");
         expect(over_saved && same_state(over_saved->state, game_over), "终局存档往返胜者与空骰子");
-        expect(over_saved && over_saved->ai_level == ai::kDefaultLevel, "终局存档恢复默认档");
+        expect(over_saved && over_saved->opponent.level() == ai::kDefaultLevel,
+               "终局存档恢复默认档");
 
         // 同名保存必须覆盖旧局面，而不是新增一行或保留旧数据。
         manager.save_game("完整对局", game_over, ai::Level::Search, core::RngState{});
         const auto overwritten = manager.load_game("完整对局");
         expect(overwritten && same_state(overwritten->state, game_over), "同名存档覆盖旧局面");
-        expect(overwritten && overwritten->ai_level == ai::Level::Search,
+        expect(overwritten && overwritten->opponent.level() == ai::Level::Search,
                "覆盖同名存档同时更新档位");
 
         // 列表应恰好有两个槽位；同名覆盖不能产生重复项。
@@ -206,7 +247,7 @@ int main() {
         expect(invalid_level_threw, "save_game 拒绝未知档位");
         const auto preserved = manager.load_game("终局");
         expect(preserved && same_state(preserved->state, game_over) &&
-                   preserved->ai_level == ai::kDefaultLevel,
+                   preserved->opponent.level() == ai::kDefaultLevel,
                "非法档位不覆盖已有槽位");
 
         // 非法局面、布阵阶段、非法档位被拒绝后，列表数量保持不变。
@@ -219,7 +260,7 @@ int main() {
         const core::GameState game_over = make_game_over_state();
         const auto saved = reopened.load_game("完整对局");
         expect(saved && same_state(saved->state, game_over), "重开数据库后局面仍在");
-        expect(saved && saved->ai_level == ai::Level::Search, "重开数据库后档位仍在");
+        expect(saved && saved->opponent.level() == ai::Level::Search, "重开数据库后档位仍在");
     }
 
     // 连接全部析构后再删文件，否则 Windows 上会因文件被占用而失败。

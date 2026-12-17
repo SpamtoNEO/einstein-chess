@@ -14,7 +14,7 @@
 #include <optional>
 #include <vector>
 
-#include "ai/ai.h"
+#include "ai/opponent.h"
 #include "ai_worker.h"
 #include "components/board_widget.h"
 #include "components/dice_widget.h"
@@ -41,14 +41,14 @@ public:
     /// @brief 开新局：重置对局状态，提交双方布阵后刷新界面。
     /// @param human_side 人类的阵营，另一阵营自动交给 AI
     /// @param human_layout 人类布阵，下标 0~5 对应 Board::setup_custom 的落位顺序
-    /// @param ai_level 本局电脑档位，来自布阵对话框；整局保持不变
+    /// @param opponent 布阵对话框选定的对手，整局保持不变
     void start_new_game(core::Side human_side, const core::Board::Layout& human_layout,
-                        ai::Level ai_level);
+                        ai::Opponent opponent);
     /// @brief 用存档快照覆盖当前对局；若快照停在 AI 回合会立刻把回合交给 AI。
     /// @param state 从 SaveManager 读出的完整状态
-    /// @param ai_level 存档记录的电脑档位
+    /// @param opponent 存档记录的对手
     /// @param rng 存档记录的种子和已掷次数
-    void load_game_state(const core::GameState& state, ai::Level ai_level, core::RngState rng);
+    void load_game_state(const core::GameState& state, ai::Opponent opponent, core::RngState rng);
     /// @brief 测试专用：覆盖三段界面延迟，默认值保持产品节奏。
     /// @param roll_ms 点击掷骰到真正掷骰的延迟
     /// @param after_move_ms 人类走子后到 AI 掷骰的延迟
@@ -82,7 +82,7 @@ private slots:
 
 private:
     /// @brief 接管准备好的对局，重置界面并按当前行棋方安排下一步。
-    void enter_game(core::Game&& game, ai::Level level);
+    void enter_game(core::Game&& game, ai::Opponent opponent);
 
     /// @brief 暂停两个延迟定时器时需要记住的剩余时间。
     /// @note nullopt 表示该定时器当时没有运行；有值表示恢复时应等待的毫秒数。
@@ -140,7 +140,7 @@ private:
     std::vector<core::Pos> get_reachable_positions(core::Pos from) const;
 
     core::Game game_;                        ///< 唯一的对局对象，所有规则进出的门
-    ai::Level ai_level_{ai::kDefaultLevel};  ///< 本局电脑档位；开新局/读档时写入，之后不变
+    ai::Opponent opponent_;                  ///< 本局对手，开新局或读档时替换
     bool game_aborted_{false};               ///< true 时对局因电脑回合异常而中止，禁止继续操作
     QString abort_reason_;                   ///< 中止原因，仅在 game_aborted_ 为 true 时有效
     BoardWidget* board_widget_ = nullptr;    ///< 棋盘绘制者，也是 cell_clicked 的来源

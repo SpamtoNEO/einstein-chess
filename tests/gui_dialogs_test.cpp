@@ -98,7 +98,10 @@ void check_save_pause(bool accept) {
         return;
     }
     const auto thinking = make_ai_thinking_state();
-    widget.load_game_state(thinking, ai::kDefaultLevel, core::RngState{});
+    ai::PlayerConfig config{ai::SearchKind::Graph};
+    config.graph.max_nodes = 31;
+    config.use_endgame_table = false;
+    widget.load_game_state(thinking, ai::Opponent(config), core::RngState{});
 
     bool opened = false;
     QTimer::singleShot(0, &widget, [&] {
@@ -129,6 +132,11 @@ void check_save_pause(bool accept) {
     const auto saved = storage::SaveManager(storage::kDefaultDbPath).load_game("paused");
     if (accept) {
         expect(saved && test_support::same_state(saved->state, thinking), "保存的是暂停时的局面");
+        expect(saved && !saved->opponent.level() &&
+                   saved->opponent.config().search == ai::SearchKind::Graph &&
+                   saved->opponent.config().graph.max_nodes == 31 &&
+                   !saved->opponent.config().endgame_enabled(),
+               "后台选步时存档也保留自定义参数");
     } else {
         expect(!saved, "取消保存不产生存档");
     }

@@ -49,16 +49,21 @@ void check_stale_reply(const core::GameState& thinking) {
     };
 
     constexpr core::RngState rng{123, 1};
-    widget.load_game_state(thinking, ai::kDefaultLevel, rng);
+    ai::PlayerConfig config{ai::SearchKind::Mcts};
+    config.mcts.playouts = 39;
+    widget.load_game_state(thinking, ai::Opponent(config), rng);
     const auto first = current;
     expect(first && first->seed == rng.seed && test_support::same_state(first->state, thinking),
            "读取已掷骰存档时立即提交原局面与种子");
     if (!first) {
         return;
     }
+    expect(first->opponent.config().search == ai::SearchKind::Mcts &&
+               first->opponent.config().mcts.playouts == 39,
+           "选步任务收到自定义参数");
     const core::Move move{{4, 4}, {3, 3}};
     reply(first, move);
-    widget.load_game_state(thinking, ai::kDefaultLevel, rng);
+    widget.load_game_state(thinking, ai::Opponent(config), rng);
     expect(first->cancelled && current != first, "再次读入相同存档也要取消旧任务");
     test_support::spin_events(5);
     expect(history->count() == 0, "旧任务的合法走法不能落在新局上");

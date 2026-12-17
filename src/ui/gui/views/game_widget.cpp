@@ -168,28 +168,28 @@ GameWidget::~GameWidget() {
 }
 
 void GameWidget::start_new_game(core::Side human_side, const core::Board::Layout& human_layout,
-                                ai::Level ai_level) {
+                                ai::Opponent opponent) {
     core::Game next;
     next.prepare_new_game(human_side);
     next.submit_layout(human_side, human_layout);
     const core::Side ai_side = core::opposite_side(human_side);
     next.submit_layout(ai_side, ai::decide_layout());
-    enter_game(std::move(next), ai_level);
+    enter_game(std::move(next), std::move(opponent));
 }
 
-void GameWidget::load_game_state(const core::GameState& state, ai::Level ai_level,
+void GameWidget::load_game_state(const core::GameState& state, ai::Opponent opponent,
                                  core::RngState rng) {
     // 局面和骰序都恢复成功后才替换当前对局。
     core::Game next(rng.seed);
     next.load_game(state);
     next.restore_rng_state(rng);
-    enter_game(std::move(next), ai_level);
+    enter_game(std::move(next), std::move(opponent));
 }
 
-void GameWidget::enter_game(core::Game&& game, ai::Level level) {
+void GameWidget::enter_game(core::Game&& game, ai::Opponent opponent) {
     cancel_pending_actions();
     game_ = std::move(game);
-    ai_level_ = level;
+    opponent_ = std::move(opponent);
 
     game_aborted_ = false;
     abort_reason_.clear();
@@ -219,7 +219,7 @@ void GameWidget::snapshot_scene() noexcept {
         if (!scene_save_) {
             scene_save_.emplace(storage::kDefaultSceneDbPath);
         }
-        scene_save_->save_game(std::string(storage::kSceneSlot), game_.get_state(), ai_level_,
+        scene_save_->save_game(std::string(storage::kSceneSlot), game_.get_state(), opponent_,
                                game_.rng_state());
     } catch (const std::exception& error) {
         // 快照是排查辅助，写不进去不能打断对局；只提示一次，避免刷屏。
@@ -287,7 +287,7 @@ void GameWidget::on_save_clicked() {
         }
         std::string name = dialog.get_save_name();
         storage::SaveManager save_manager(storage::kDefaultDbPath);
-        save_manager.save_game(name, game_.get_state(), ai_level_, game_.rng_state());
+        save_manager.save_game(name, game_.get_state(), opponent_, game_.rng_state());
         show_message(QStringLiteral("游戏已保存"));
     } catch (const std::exception& e) {
         QMessageBox::critical(this, QStringLiteral("保存失败"), QString::fromUtf8(e.what()));
@@ -470,7 +470,7 @@ void GameWidget::handle_ai_turn() {
 }
 
 void GameWidget::start_ai_search() {
-    ai_task_ = std::make_shared<AiTask>(game_, ai_level_);
+    ai_task_ = std::make_shared<AiTask>(game_, opponent_);
     emit ai_requested(ai_task_);
 }
 

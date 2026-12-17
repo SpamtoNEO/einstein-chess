@@ -32,8 +32,9 @@ int main() {
     const std::string board = "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 -1\n";
     write_raw(db, header + board);
     const auto saved = manager.load_game("slot");
-    expect(saved && saved->state.current_dice == 1 && saved->ai_level == ai::Level::Search &&
-               saved->rng.seed == 42 && saved->rng.rolls == 3,
+    expect(saved && saved->state.current_dice == 1 &&
+               saved->opponent.level() == ai::Level::Search && saved->rng.seed == 42 &&
+               saved->rng.rolls == 3,
            "正常样本能按存档字段顺序读回");
 
     // 同样是红方行棋，发起方改成蓝方后，存档应记录另一方思考。
@@ -81,6 +82,24 @@ int main() {
     reject("缺少种子", prefix + "1 3\n" + board);
     reject("缺少掷骰次数", prefix + "1 42\n" + board);
     reject("非法档位", prefix + "99 42 3\n" + board);
+    const auto custom = prefix + "custom 42 3\n" + board;
+    reject("自定义对手缺少参数行", custom);
+    reject("未知算法", custom + "invalid\n");
+    reject("未知评估", custom + "graph unknown 0 10\n");
+    reject("预设后不能附加参数", header + board + "random\n");
+    reject("基线算法多余字段", custom + "random 1\n");
+    reject("四子表开关越界", custom + "graph race 2 50\n");
+    reject("图节点数越界", custom + "graph race 0 2000001\n");
+    reject("逐层加深没有停止条件", custom + "search race 1 0 1 0 0\n");
+    reject("起始深度超过上限", custom + "search race 1 3 4 0 800\n");
+    reject("阈值不能溢出", custom + "search race 1 0 1 4294967297 0\n");
+    reject("非法模拟次数", custom + "mcts race 0 0 0 1.5\n");
+    reject("补搜深度越界", custom + "mcts race 0 1 9 1.5\n");
+    reject("探索系数非有限数", custom + "mcts race 1 100 3 inf\n");
+    reject("探索系数尾随垃圾", custom + "mcts race 0 7 3 0.2x\n");
+    reject("权重路径引号缺失", custom + "graph ntuple 1 50 data.bin\n");
+    reject("权重路径引号未闭合", custom + "graph ntuple 1 50 \"a b\n");
+    reject("额外配置行", custom + "greedy\ndefense\n");
     reject("档位非整数", prefix + "abc 42 3\n" + board);
     reject("越界档位不能窄化为合法值", prefix + "257 42 3\n" + board);
     reject("档位溢出", prefix + "2147483648 42 3\n" + board);
