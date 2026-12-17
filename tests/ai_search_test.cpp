@@ -600,20 +600,34 @@ int main() {
         expect(ai::decide_move(state, config) == win, "图搜索优先吃光对手，即使边界估值同分");
     }
 
-    // 三步的竞速分都为必胜，但斜走会被蓝 1 吃光。只要搜到一个这样的骰面就该避开。
+    // 三步的竞速分都为必胜，但斜走会被蓝 1 吃光。掷出 1 走蓝 1，掷出 2～6 都走蓝 2。
     {
         core::GameState state = make_thinking_state(core::Side::Red, 1);
         put_piece(state, {2, 2}, core::Side::Red, 1);
         put_piece(state, {4, 4}, core::Side::Blue, 1);
+        put_piece(state, {4, 0}, core::Side::Blue, 2);
 
         auto config = without_table(ai::Level::Graph);
         config.graph.max_nodes = 1;
         const core::Move diagonal{{2, 2}, {3, 3}};
         expect(ai::decide_move(state, config) == diagonal, "只看竞速分时图搜索优先斜走");
 
-        // 根节点、下和右的全部骰面、斜走后的第一个骰面。
-        config.graph.max_nodes = 1 + 2 * core::kDiceFaceCount + 1;
+        // 根节点、下和右各两组、斜走后的第一组。若每个骰面都占一个名额，就搜不到蓝 1。
+        config.graph.max_nodes = 1 + 2 * 2 + 1;
         expect(ai::decide_move(state, config) != diagonal, "共用边界分时仍保留搜到的吃子回应");
+    }
+
+    // 向下只怕蓝 1，向右和斜走只怕蓝 2。两组若各算一半，三步同分就会误选斜走。
+    {
+        core::GameState state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {2, 2}, core::Side::Red, 1);
+        put_piece(state, {4, 2}, core::Side::Blue, 1);
+        put_piece(state, {3, 4}, core::Side::Blue, 2);
+
+        auto config = without_table(ai::Level::Graph);
+        config.graph.max_nodes = 1 + 3 * 2;
+        expect(ai::decide_move(state, config) == core::Move{{2, 2}, {3, 2}},
+               "图搜索按骰面概率加权，避开五个骰面都能走的蓝 2");
     }
 
     // 蓝 6 先吃红 1，剩下的红 6 无论骰点都只能走到 (4,2)，蓝方再吃即胜。

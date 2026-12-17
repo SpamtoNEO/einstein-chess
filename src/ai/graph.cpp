@@ -1,9 +1,8 @@
 /// @file src/ai/graph.cpp
 /// @brief 有界可达状态图上的反向归纳。
 ///
-/// 节点是“棋盘 + 行棋方 + 当前骰点”的决策局面；走一步后对 1..kDiceFaceCount 点分别生成子节点，
-/// 节点值定义为“当前行棋方的胜率”。图按走子顺序展开，达到节点预算后用竞速表或
-/// n-tuple 估值截断，再从叶子向根回传。预算按节点数而不是墙钟，保证可复现。
+/// 同一棋盘、同一行棋方下，可选棋子相同的骰面共用一个决策节点。
+/// 按广度优先展开到节点上限，再从边界向根回传当前行棋方的胜率。
 
 #include "graph.h"
 
@@ -34,6 +33,48 @@
 namespace ai::detail {
 
 namespace {
+
+constexpr std::size_t kPieceSetCount = 1U << core::Board::kPiecesPerSide;
+using DiceGroups = std::array<std::size_t, core::kDiceFaceCount>;
+
+constexpr unsigned piece_bit(int id) {
+    return 1U << (id - 1);
+}
+
+// 每个编号占一位。按存活编号查表，得到各骰面所在组的第一个下标。
+const auto kDiceGroups = [] {
+    std::array<DiceGroups, kPieceSetCount> groups{};
+    for (std::size_t alive = 1; alive < groups.size(); ++alive) {
+        std::array<std::size_t, kPieceSetCount> first_slot{};
+        first_slot.fill(core::kDiceFaceCount);
+        const auto is_alive = [alive](int id) { return (alive & piece_bit(id)) != 0; };
+        for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
+            const auto slot = static_cast<std::size_t>(dice - 1);
+            unsigned choices = 0;
+            for (int id : core::rules::selectable_ids_for(dice, is_alive)) {
+                if (id > 0) {
+                    choices |= piece_bit(id);
+                }
+            }
+            first_slot[choices] = std::min(first_slot[choices], slot);
+            groups[alive][slot] = first_slot[choices];
+        }
+    }
+    return groups;
+}();
+
+const DiceGroups& dice_groups(const core::GameState& state) {
+    unsigned alive = 0;
+    for (std::size_t x = 0; x < core::Board::kSize; ++x) {
+        for (std::size_t y = 0; y < core::Board::kSize; ++y) {
+            const auto& piece = state.board.at({x, y});
+            if (piece.side == state.current_side) {
+                alive |= piece_bit(piece.id);
+            }
+        }
+    }
+    return kDiceGroups[alive];
+}
 
 /// @brief 决策局面的紧凑键；不包含 player1_side，因为它不影响走子与估值。
 struct StateKey {
@@ -172,12 +213,18 @@ void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t 
             }
 
             bool needs_estimate = false;
+            const auto& groups = dice_groups(child);
             for (int dice = 1; dice <= core::kDiceFaceCount; ++dice) {
+                const auto slot = static_cast<std::size_t>(dice - 1);
+                // 回传时仍逐面取平均，同组骰面各占一份概率。
+                if (groups[slot] != slot) {
+                    edge.children[slot] = edge.children[groups[slot]];
+                    continue;
+                }
                 core::GameState with_dice = child;
                 with_dice.current_dice = dice;
                 with_dice.phase = core::Phase::Thinking;
                 const int child_index = add_node(with_dice, child_probe, budget, nodes, index);
-                const std::size_t slot = static_cast<std::size_t>(dice - 1);
                 edge.children[slot] = child_index;
                 if (child_index < 0) {
                     needs_estimate = true;
@@ -185,7 +232,7 @@ void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t 
                     pending.push(child_index);
                 }
             }
-            // 竞速表和 n-tuple 都不看骰点。预算耗尽后仍要逐面查找图中已有的节点。
+            // 竞速表和 n-tuple 都不看骰点。预算耗尽后仍要逐组查找图中已有的节点。
             if (needs_estimate) {
                 edge.boundary = static_value(child, ntuple);
             }
