@@ -342,20 +342,30 @@ SearchOutcome choose_expectiminimax(const core::GameState& state,
             std::chrono::steady_clock::now() + std::chrono::milliseconds(options.time_budget_ms);
     }
 
+    std::vector<ScoredMove> scores;
+    scores.reserve(moves.size());
     // 每走一步，所有棋子到目标角的横纵距离之和至少减少一格。即使不设上限也能算到底。
     for (int depth = first_depth; options.max_depth == 0 || depth <= options.max_depth; ++depth) {
-        std::vector<ScoredMove> scores;
-        scores.reserve(moves.size());
+        scores.clear();
         bool solved = true;
-
-        for (const core::Move& move : moves) {
+        const auto search = [&](const core::Move& move) {
             const auto value =
                 search_after_move(state, move, depth, root, eval, positions, ctx, probe);
+            if (!ctx.aborted) {
+                solved = solved && value.solved;
+                scores.push_back({move, value.score});
+            }
+        };
+
+        // 加深中断时会走上一轮选中的棋。先搜它，让下一手有机会复用已算完的子树。
+        search(outcome.move);
+        for (const core::Move& move : moves) {
             if (ctx.aborted) {
                 break;
             }
-            solved = solved && value.solved;
-            scores.push_back({move, value.score});
+            if (move != outcome.move) {
+                search(move);
+            }
         }
 
         if (ctx.aborted) {

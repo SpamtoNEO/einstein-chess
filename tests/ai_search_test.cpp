@@ -887,6 +887,25 @@ int main() {
             "预算耗尽时返回合法着法");
     }
 
+    // 红方斜走在枚举中排最后，但第一层选中了它。蓝方在边线上，只有一步回应。
+    {
+        auto state = make_thinking_state(core::Side::Red, 1);
+        put_piece(state, {0, 0}, core::Side::Red, 1);
+        put_piece(state, {4, 0}, core::Side::Blue, 1);
+        ai::detail::TranspositionTable table(1);
+        ai::ExpectiminimaxConfig options;
+        // 第一层估分三次，第二层只够算完一个分支（掷骰和回应各一次），第六个节点中断。
+        options.node_budget = 6;
+        const auto result = ai::detail::choose_expectiminimax(state, options, nullptr, {}, &table);
+        const core::Move diagonal{{0, 0}, {1, 1}};
+        expect(result.stats.depth_reached == 1 && result.move == diagonal,
+               "第二层中断后沿用第一层选中的斜走");
+        const auto child = core::apply_move_and_settle(state, diagonal.from, diagonal.to);
+        ai::detail::SearchValue cached;
+        expect(table.size() == 1 && table.lookup(table_key(child, 1), cached),
+               "加深时先算完上一层选中的走法并缓存结果");
+    }
+
     // 只进入第一步的掷骰节点和它的第一个分支，预算就耗尽。该节点尚无完整评分。
     {
         const auto state = budget_test_state();
