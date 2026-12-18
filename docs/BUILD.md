@@ -1,12 +1,13 @@
 # 构建与测试
 
-在仓库根目录执行命令。需要支持 C++17 的编译器、CMake 3.20 或更高版本以及对应的构建工具。
+在仓库根目录执行命令。需要 C 和 C++ 编译器、CMake 3.20 或更高版本以及对应的构建工具。
+项目代码使用 C++17，内置的 SQLite 和 miniaudio 使用 C。
 默认构建还需要 Qt6 Widgets。仓库已附 SQLite、nlohmann/json 和 miniaudio 源码。
-GUI 把音乐与音效编入程序，无需安装 Qt Multimedia 或另行复制音频文件。
+GUI 把[美术与音频素材](../THIRD_PARTY_NOTICES.md#素材来源)编入程序，无需安装 Qt Multimedia 或另行复制图片和音频。
 
 ## 从零构建
 
-以下命令适用于单配置生成器。Windows 课程环境使用 MSYS2 UCRT64 下的 GCC 和 Qt6。
+以下命令适用于单配置生成器。本机在 Windows 的 MSYS2 UCRT64 环境下用 GCC 和 Qt 6 验证。
 如需指定生成器，可在首次配置时加 `-G "MinGW Makefiles"`。
 
 ```sh
@@ -16,7 +17,7 @@ ctest --test-dir build --output-on-failure
 ```
 
 并行度按机器的内存和 CPU 调整。单配置构建的程序位于 `build/bin/`。
-Visual Studio 等多配置生成器在构建时加 `--config Release`，测试时加 `-C Release`。
+Visual Studio 等多配置生成器在构建时加 `--config Release`，测试时加 `-C Release`，程序位于 `build/bin/Release/`。
 
 ## 只构建需要的程序
 
@@ -37,9 +38,11 @@ cmake --build build --target einstein_gui --parallel 8
 
 构建 GUI、CLI、Botzone 或配对赛时会自动运行[生成器](../tools/endgame_build.cpp)，在可执行文件旁写出
 `data/endgame4.bin`（约 52 MiB）。文件缺失或生成器更新后才会重建。若校验失败，删除损坏的
-`endgame4.bin` 后再构建。生成的表不进 Git，源码目录里的 `data/` 另存 n-tuple 对照权重。
+`endgame4.bin` 后再构建。生成的表不进 Git。
 
 换电脑演示时保留程序旁的 `data/` 目录，另备编译器运行库，图形界面还需 Qt。
+Windows 和 Linux 从可执行文件旁查表，其他本地平台从工作目录查表。
+[仓库中的权重](../data/ntuple_einstein_v3.bin)不会自动复制。若要在仓库外演示 n-tuple，还需按[权重查找规则](NTUPLE.md#6-权重文件)另行放置。
 Botzone 需要把表上传到用户存储空间，设置见[协议说明](BOTZONE.md)。
 
 ## 无 GUI 构建

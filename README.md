@@ -36,7 +36,7 @@
 
 ## 🚀 快速开始
 
-需要 CMake ≥ 3.20 与 C++17 编译器；GUI 还需要 Qt6。
+需要 CMake ≥ 3.20、C 编译器和支持 C++17 的 C++ 编译器。GUI 还需要 Qt 6 Widgets。以下命令使用单配置生成器。
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -67,6 +67,7 @@ cmake --build build --parallel 8
 .
 ├── .clang-format         # 格式基线，CI 用它做 --dry-run 检查
 ├── .github/workflows/    # CI：构建、测试与格式检查
+├── data/                 # 可选的 n-tuple 评估权重
 ├── docs/                 # 使用、设计、开发与实验记录
 ├── src/
 │   ├── core/             # 纯 C++：棋盘、规则、局面校验、对局对象
@@ -81,7 +82,7 @@ cmake --build build --parallel 8
 ├── benchmarks/           # 单步耗时测量与 AI 换边配对比赛
 ├── tools/                # 四子表生成器、n-tuple 权重训练器与仓库自检
 ├── third_party/          # SQLite、nlohmann/json 与 miniaudio
-├── CMakeLists.txt        # C++17、统一 -Werror、产物输出到 build/bin
+├── CMakeLists.txt        # 构建选项、编译告警与产物目录
 ├── LICENSE
 └── THIRD_PARTY_NOTICES.md
 ```
@@ -94,18 +95,13 @@ cmake --build build --parallel 8
 
 ## 📄 许可证
 
-本项目以 **MIT License** 发布，完整文本见 [LICENSE](LICENSE)。Qt 在构建时动态链接（LGPLv3），
-仓库只分发源码，不包含 Qt 的源码或二进制；SQLite amalgamation 为 public domain，
-nlohmann/json 为 MIT，miniaudio 采用 MIT-0。第三方组件的版本与分发边界见
-[第三方组件与许可证说明](THIRD_PARTY_NOTICES.md)。
+本项目采用 [MIT 许可证](LICENSE)。第三方组件及素材的来源、许可和二进制分发注意事项见
+[第三方说明](THIRD_PARTY_NOTICES.md)。
 
-发布包含 Qt DLL 的便携包时，请按 notices 的清单附上 LGPLv3 文本与 Qt 版权声明，并保留用户替换
-Qt 动态库的能力。
+## 👥 作者与 AI 使用说明
 
-## 👥 作者
+**Spamton NEO** 发起项目，参与规则、命令行和对局逻辑的实现，负责设计取舍、验证和最终交付。
+开发中使用 AI 编程助手讨论方案、编写和重构代码、设计测试、分析实验及整理文档。
 
-- **Spamton NEO**：项目发起、设计取舍、规则与协议实现、测试与文档的定稿。
-- [应用图标](src/ui/gui/resources/icons/app_icon.png)和[对局美术素材](src/ui/gui/resources/art)使用 AI 生成。
-- 两首配乐使用 Lyria 生成。实录音效的作者见[音乐与音效](THIRD_PARTY_NOTICES.md#音乐与音效)。
-- 开发过程使用 AI 编程助手参与方案讨论、代码与注释起草、测试设计与代码审查；所有改动经作者
-  审阅并在本地构建、跑完全部测试后合入，错误由作者负责。
+应用图标和主要美术贴图由 AI 生成，两首配乐使用 Lyria 生成。音效制作使用 AI 辅助剪辑和合成，
+其中掷骰、落子、吃子和按钮声取材于实录。详见[素材来源](THIRD_PARTY_NOTICES.md#素材来源)。

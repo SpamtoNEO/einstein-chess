@@ -1,6 +1,6 @@
 # 第三方组件与许可证说明
 
-本项目以 **MIT License** 发布，全文见[项目许可证](LICENSE)。下文列出代码来源、第三方组件与分发要求。
+本项目以 **MIT License** 发布，全文见[项目许可证](LICENSE)。下文列出代码和素材来源、第三方组件与分发注意事项。
 本文件不构成法律意见，具体义务以各许可证原文为准。
 
 ## 期望搜索与竞速表
@@ -10,7 +10,7 @@
 
 ## 仓库内置的第三方代码
 
-这些文件随仓库一起分发，使用时需要保留各自的许可证与版权声明。
+这些文件随仓库一起分发，各组件的许可见下文。
 
 ### SQLite
 
@@ -59,15 +59,25 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## 音乐与音效
+## 素材来源
 
-[GUI 音频](src/ui/gui/resources/audio)随程序内置。主页和布阵使用《The Last Hand Dealt》，对局使用
-《The Weighted Piece》。项目作者使用 Lyria 生成两首原曲，游戏版调整了段落音量和循环接点。
+[应用图标](src/ui/gui/resources/icons/app_icon.png)和[美术图集](src/ui/gui/resources/art)中的主页插图、棋盘纹理、棋子、骰子与结算图案使用 AI 生成。
+在实际对局中，程序按窗口大小绘制棋盘格、棋子编号和可走位置。贴图不参与走法判断。
 
-掷骰声取自 2BACH 的 [Dice (1) pour on felt.wav](https://freesound.org/people/2BACH/sounds/185963/)，
-落子、吃子和按钮声取自 MattyCauldron 的 [Chess Pieces](https://freesound.org/people/MattyCauldron/sounds/765866/)。
-两份录音均标注 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)，游戏版截取片段、
-过滤低频杂音并调整音量。按钮声由两段短促的碰撞声变调后叠加而成。胜利提示音是单独合成的三音和弦。
+### 音乐与音效
+
+项目作者用 Lyria 生成两首配乐，选定版本后调整段落音量和循环接点。音效剪辑、处理和合成有 AI 辅助。
+[音频文件](src/ui/gui/resources/audio)随程序内置。
+
+| 用途 | 文件 | 来源与处理 |
+| --- | --- | --- |
+| 主页与布阵配乐 | `menu.mp3` | 《The Last Hand Dealt》 |
+| 对局配乐 | `game.mp3` | 《The Weighted Piece》 |
+| 掷骰 | `dice.wav` | 2BACH 的 [Dice (1) pour on felt.wav](https://freesound.org/people/2BACH/sounds/185963/) |
+| 落子、吃子、按钮 | `move.wav`、`capture.wav`、`button.wav` | MattyCauldron 的 [Chess Pieces](https://freesound.org/people/MattyCauldron/sounds/765866/)。按钮声由两段碰撞声变调后叠加 |
+| 胜利提示 | `victory.wav` | 单独合成的三音和弦 |
+
+两份原始录音均标注 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。游戏版截取片段，过滤低频杂音并调整音量。
 
 ## 构建时依赖
 
@@ -79,7 +89,7 @@ SOFTWARE.
 - **使用模块**：Core、Gui、Widgets
 - **许可证**：LGPLv3（本项目按 Qt 的 LGPLv3 选项使用；Qt 同时提供 GPLv3 与商业许可）
 - **获取方式**：构建 GUI 时由 CMake 的 `find_package(Qt6)` 在用户环境中查找；仓库不包含 Qt 的源码、DLL 或静态库
-- **链接方式**：动态链接，用户可替换 Qt 库
+- **链接方式**：本项目验证的 MSYS2 构建动态链接 Qt，用户可替换 Qt 库
 - **项目主页**：<https://www.qt.io/>
 - **LGPLv3 文本**：<https://www.gnu.org/licenses/lgpl-3.0.html>
 - **GPLv3 文本**：<https://www.gnu.org/licenses/gpl-3.0.html>
@@ -94,7 +104,7 @@ SOFTWARE.
 
 ## 分发二进制时
 
-只发布源码时无需附许可证全文；把 `einstein_gui.exe` 等可执行文件与相关 DLL 打包分发时，按下面的条目处理。
+本仓库提供源码。若另行打包程序与 DLL，请按实际包含的组件核对许可。Qt 部分可参阅 [Qt 的 LGPL 说明](https://www.qt.io/development/open-source-lgpl-obligations)。
 
 1. **Qt**：附 LGPLv3 与 GPLv3 两份文本，保留 Qt 的版权与许可证声明，保留用户替换 Qt 动态库的能力，提供 Qt 源码的获取方式或书面要约，并在显著位置说明该二进制使用了 Qt。
 2. **编译器运行时**：GCC/MinGW-w64 的 `libstdc++` 与 `libgcc` 为 GPLv3 加 GCC Runtime Library Exception，例外条款让本项目自身不受 GPL 约束，但单独分发这两个 DLL 要附 GPLv3 文本，并按 GPLv3 第 6 节提供源码或书面要约；`libwinpthread` 与 mingw-w64 运行时为 BSD 式许可，需保留版权与许可声明。MSVC 运行时按微软的可再分发条款处理；Clang/libc++ 为 Apache-2.0 WITH LLVM-exception。

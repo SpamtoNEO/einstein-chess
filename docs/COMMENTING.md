@@ -18,7 +18,7 @@
   从右侧能看出类型时可用 `auto`。容器下标用 `std::size_t`，有负值的坐标计算用有符号类型，
   缩窄前先校验范围。用命名转换，避免 C 风格强制转换。
 - 用类型表达限制。无值用 `std::optional`，有序候选用合适的容器，先进先出的队列用 `std::queue`。
-  棋盘大小和每方棋子数取自 `core::Board`。写入存档的枚举只能追加，不能重排或复用编号。
+  棋盘大小和每方棋子数取自 `core::Board`。存档中的阵营和阶段编码要与[存档格式](SAVE_FORMAT.md)一致，菜单顺序不参与编码。
 - 对只借用、不保存的文本用 `std::string_view`。需要跨调用保留文本时由持有者保存字符串。
   Qt 字面量用 `QStringLiteral`，UTF-8 字节转显示文本用 `QString::fromUtf8`。
 - 查询结果不应被忽略时标 `[[nodiscard]]`。只需副作用或验证异常时，用 `[[maybe_unused]]` 标记接收结果的变量
@@ -52,6 +52,7 @@
 | 怎么玩，哪些走法合法 | [使用说明](USAGE.md)、[棋盘规则](RULES.md) |
 | 程序如何分工，为什么这样选 | [架构说明](ARCHITECTURE.md)、[设计取舍](DESIGN.md) |
 | 存档和平台消息有哪些字段 | [存档格式](SAVE_FORMAT.md)、[Botzone 协议](BOTZONE.md) |
+| 哪些素材由 AI 制作，第三方素材从哪里来 | [素材来源](../THIRD_PARTY_NOTICES.md#素材来源) |
 | 用哪些档位和默认参数 | [档位与平台预设](../src/ai/ai.h)、[算法配置](../src/ai/config.h) |
 | 如何构建、运行和添加测试 | [构建说明](BUILD.md)、[测试指南](../tests/README.md) |
 | 如何测量速度与棋力 | [性能基准](BENCHMARK.md)、[配对比赛](MATCH.md) |
