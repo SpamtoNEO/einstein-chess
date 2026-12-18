@@ -22,6 +22,7 @@ add_library(einstein_gui_lib STATIC
     components/toast_widget.cpp
 
     dialogs/panel_dialog.cpp
+    dialogs/help_dialog.cpp
     dialogs/save_load_dialog.cpp
 )
 

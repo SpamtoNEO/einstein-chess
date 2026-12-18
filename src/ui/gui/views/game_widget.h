@@ -39,7 +39,7 @@ class GameWidget : public QWidget {
 public:
     /// @brief 创建控件并启动工作线程，等待开局或读档。
     /// @param parent 父控件，生命周期交给 Qt 对象树
-    /// @param actions 主窗口提供的声音和全屏操作
+    /// @param actions 主窗口提供的声音、全屏和帮助操作
     explicit GameWidget(QWidget* parent = nullptr, const WindowActions& actions = {});
     /// @brief 撤销本手搜索，等待工作线程退出。
     ~GameWidget() override;
@@ -55,6 +55,8 @@ public:
     /// @param opponent 存档记录的对手
     /// @param rng 存档记录的种子和已掷次数
     void load_game_state(const core::GameState& state, ai::Opponent opponent, core::RngState rng);
+    /// @brief 打开走棋帮助，关闭后从原局面继续。
+    void show_help();
     /// @brief 测试专用：覆盖三段界面延迟，默认值保持产品节奏。
     /// @param roll_ms 点击掷骰到真正掷骰的延迟
     /// @param after_move_ms 人类走子后到 AI 掷骰的延迟
@@ -105,6 +107,8 @@ private:
         std::optional<int> ai_remaining_ms;
     };
 
+    /// @brief 暂停棋盘，返回的守卫离开作用域时恢复计时并处理暂存的电脑走法。
+    [[nodiscard]] auto pause_for_dialog();
     /// @brief 读取并暂停 roll_timer_ / ai_timer_，返回各自剩余时间。
     /// @return 可直接传给 resume_action_timers 的快照
     PendingActions pause_action_timers();
@@ -127,7 +131,7 @@ private:
     void handle_ai_turn();
     /// @brief 在展示骰点的同时开始计算。
     void start_ai_search();
-    /// @brief 结果到达、展示结束、保存关闭三个条件都满足时才处理本手。
+    /// @brief 结果到达、展示结束、对话框关闭三个条件都满足时才处理本手。
     void finish_ai_turn();
     /// @brief 走子失败时返回原因，成功时统一记录、刷新并安排下一回合。
     [[nodiscard]] std::optional<QString> try_move(core::Move move);
@@ -165,8 +169,8 @@ private:
 
     QThread ai_thread_;
     std::shared_ptr<AiTask> ai_task_;    ///< 对象身份区分每一手，即使重复读入同一局面
-    std::optional<AiResult> ai_result_;  ///< 仅界面线程访问，等展示或保存结束后消费
-    bool saving_{false};                 ///< 保存对话框的嵌套事件循环仍可收到计算结果
+    std::optional<AiResult> ai_result_;  ///< 仅界面线程访问，等展示结束和对话框关闭后消费
+    bool paused_{false};                 ///< 对话框的嵌套事件循环仍可收到计算结果
 
     // 开新局或读档时必须能取消旧回调。
     QTimer roll_timer_;

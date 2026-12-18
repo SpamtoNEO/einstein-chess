@@ -12,6 +12,7 @@
 #include <exception>
 
 #include "components/window_actions.h"
+#include "dialogs/help_dialog.h"
 #include "dialogs/panel_dialog.h"
 #include "dialogs/save_load_dialog.h"
 #include "services/audio_player.h"
@@ -42,6 +43,9 @@ MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio)
 
     WindowActions actions;
     actions.display = display_;
+    actions.help = new QAction(QStringLiteral("帮助"), this);
+    actions.help->setShortcut(Qt::Key_F1);
+    addAction(actions.help);
     if (audio) {
         const auto toggle = [this, audio](const QString& text, auto set_enabled) {
             auto* action = new QAction(text, this);
@@ -59,6 +63,17 @@ MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio)
     pages->addWidget(menu);
     pages->addWidget(setup);
     pages->addWidget(game);
+
+    connect(actions.help, &QAction::triggered, this, [this, pages, game, setup] {
+        if (pages->currentWidget() == game) {
+            game->show_help();
+            return;
+        }
+        const auto topic =
+            pages->currentWidget() == setup ? HelpDialog::Topic::Setup : HelpDialog::Topic::Play;
+        HelpDialog dialog(this, topic);
+        dialog.exec();
+    });
 
     if (audio) {
         qApp->installEventFilter(this);

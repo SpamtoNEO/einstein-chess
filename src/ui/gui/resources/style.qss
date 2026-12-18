@@ -208,13 +208,25 @@ QPushButton[variant="primary"]:disabled {
     border: 1px solid #7B7369;
 }
 
-/* 布阵侧栏。只有中间的预设列表或参数表单会滚动。 */
-QScrollArea#opponentScroll, QScrollArea#opponentScroll > QWidget > QWidget {
+/* 布阵选项和游戏帮助共用分页按钮，标题与操作按钮不随正文滚动。 */
+QLabel#helpKey {
+    color: #FFCB78;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+QLabel#helpBody {
+    color: #F2EDE5;
+    font-size: 15px;
+}
+
+QScrollArea#opponentScroll, QScrollArea#opponentScroll > QWidget > QWidget,
+QScrollArea#helpScroll, QScrollArea#helpScroll > QWidget > QWidget {
     background: transparent;
     border: none;
 }
 
-QPushButton[variant="opponentMode"] {
+QPushButton[variant="tab"] {
     padding: 5px 12px;
     font-size: 13px;
     color: #D1CFCA;
@@ -222,7 +234,7 @@ QPushButton[variant="opponentMode"] {
     border-color: #514F4E;
 }
 
-QPushButton[variant="opponentMode"]:checked {
+QPushButton[variant="tab"]:checked {
     color: #FFCF80;
     background-color: #433525;
     border-color: #BD9050;
@@ -234,7 +246,7 @@ QPushButton[variant="preset"] {
     border-color: transparent;
 }
 
-QPushButton[variant="preset"]:hover, QPushButton[variant="opponentMode"]:hover {
+QPushButton[variant="preset"]:hover, QPushButton[variant="tab"]:hover {
     background-color: #343539;
 }
 

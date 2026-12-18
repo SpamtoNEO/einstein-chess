@@ -29,6 +29,7 @@
 #include "components/move_history.h"
 #include "components/result_overlay.h"
 #include "core/rules.h"
+#include "dialogs/help_dialog.h"
 #include "dialogs/panel_dialog.h"
 #include "dialogs/save_load_dialog.h"
 #include "storage/save_manager.h"
@@ -238,21 +239,30 @@ void GameWidget::on_roll_dice_timeout() {
     }
 }
 
+auto GameWidget::pause_for_dialog() {
+    // 对话框的嵌套事件循环仍会接收搜索结果。先暂存，关闭后再继续走棋。
+    paused_ = true;
+    const PendingActions paused = pause_action_timers();
+    return qScopeGuard([this, paused]() {
+        paused_ = false;
+        resume_action_timers(paused);
+        finish_ai_turn();
+    });
+}
+
+void GameWidget::show_help() {
+    [[maybe_unused]] const auto resume = pause_for_dialog();
+    HelpDialog dialog(this);
+    dialog.exec();
+}
+
 void GameWidget::on_save_clicked() {
     if (abort_reason_) {
         toast_->show_message(QStringLiteral("对局已中止，无法保存"));
         return;
     }
 
-    // 对话框的嵌套事件循环仍会接收搜索结果，只暂存，不能改变点击保存时的局面。
-    saving_ = true;
-    const PendingActions paused = pause_action_timers();
-    // 作用域守卫：确认、取消、异常都按剩余时间恢复；放在 try 外，catch 弹窗期间也保持暂停。
-    [[maybe_unused]] const auto resume_guard = qScopeGuard([this, paused]() {
-        saving_ = false;
-        resume_action_timers(paused);
-        finish_ai_turn();
-    });
+    [[maybe_unused]] const auto resume = pause_for_dialog();
 
     // 对话框只收集名字，写库在调用方；kDefaultDbPath 是相对名，
     // 工作目录已切到 exe 所在目录，存档就落在 exe 旁边。
@@ -462,11 +472,11 @@ void GameWidget::on_ai_finished(const std::shared_ptr<AiTask>& task, const AiRes
 }
 
 void GameWidget::finish_ai_turn() {
-    if (!ai_result_ || saving_ || ai_timer_.isActive()) {
+    if (!ai_result_ || paused_ || ai_timer_.isActive()) {
         return;
     }
 
-    // 结果、定时器、保存窗口都能触发这里。先取走结果，确保同一手只处理一次。
+    // 结果、定时器、关闭对话框都能触发这里。先取走结果，确保同一手只处理一次。
     const auto result = std::move(*ai_result_);
     ai_result_.reset();
     ai_task_.reset();

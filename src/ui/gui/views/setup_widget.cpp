@@ -138,7 +138,7 @@ void SetupWidget::add_opponent_controls(QVBoxLayout& column) {
     auto* custom = new QPushButton(QStringLiteral("自定义"));
     for (auto* button : {preset, custom}) {
         button->setCheckable(true);
-        theme::set_variant(button, QStringLiteral("opponentMode"));
+        theme::set_variant(button, QStringLiteral("tab"));
         mode->addButton(button);
         row->addWidget(button);
     }

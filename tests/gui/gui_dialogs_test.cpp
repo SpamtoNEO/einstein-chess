@@ -1,5 +1,5 @@
 /// @file tests/gui/gui_dialogs_test.cpp
-/// @brief 存读档的列表、名称校验、覆盖确认与模态期间的电脑回合暂停。
+/// @brief 存读档、游戏帮助与模态期间的电脑回合暂停。
 
 #include <QApplication>
 #include <QDialog>
@@ -10,6 +10,7 @@
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QPushButton>
+#include <QStackedWidget>
 #include <QString>
 #include <QTimer>
 #include <QWidget>
@@ -29,6 +30,8 @@
 #include "test_directory.h"
 #include "test_support.h"
 #include "views/game_widget.h"
+#include "views/menu_widget.h"
+#include "views/setup_widget.h"
 
 using test_support::expect;
 using test_support::find_button;
@@ -129,6 +132,79 @@ void check_save_pause(bool accept) {
     expect(test_support::wait_until([&] { return history->count() == 1; }, 3000,
                                     "关闭保存对话框后电脑完成回合"),
            accept ? "确认保存后恢复排队动作" : "取消保存后恢复排队动作");
+}
+
+void check_help() {
+    const test_support::TestDirectory sandbox;
+    gui::MainWindow window;
+    window.show();
+    window.activateWindow();
+    QApplication::processEvents();
+    auto* menu = window.findChild<gui::MenuWidget*>();
+    auto* setup = window.findChild<gui::SetupWidget*>();
+    auto* game = window.findChild<gui::GameWidget*>();
+    if (!menu || !setup || !game) {
+        expect(false, "帮助用例找到三个页面");
+        return;
+    }
+    auto* start = find_button(*menu, "开始新游戏");
+    auto* random = setup->findChild<QPushButton*>("random");
+    auto* play = find_button(*setup, "按默认布阵开局");
+    auto* help = find_button(*game, "帮助");
+    auto* history = game->findChild<QListWidget*>("historyList");
+    if (!start || !random || !play || !help || !history) {
+        expect(false, "可以从主页开局并在对局页查帮助");
+        return;
+    }
+
+    start->click();
+    random->click();
+    bool opened = false;
+    QTimer::singleShot(0, &window, [&] {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!dialog) {
+            return;
+        }
+        opened = true;
+        auto* pages = dialog->findChild<QStackedWidget*>();
+        auto* rules = find_button(*dialog, "走棋规则");
+        expect(pages && has_label(*pages->currentWidget(), "补齐剩余"),
+               "布阵时按 F1 直接看摆棋方法");
+        if (rules) {
+            rules->click();
+        }
+        expect(pages && has_label(*pages->currentWidget(), "吃子"), "切换到走棋示例");
+        QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        QApplication::sendEvent(dialog, &escape);
+    });
+    QKeyEvent f1(QEvent::KeyPress, Qt::Key_F1, Qt::NoModifier);
+    QApplication::sendEvent(setup, &f1);
+    expect(opened && setup->isVisible() && random->isChecked(), "Esc 只关帮助，布阵页保留选择");
+    if (!opened) {
+        return;
+    }
+
+    play->click();
+    game->set_action_delays(1, 1, 100);
+    game->load_game_state(make_ai_thinking_state(), ai::Level::Random, {});
+    opened = false;
+    QTimer::singleShot(0, &window, [&] {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!dialog) {
+            return;
+        }
+        opened = true;
+        auto* pages = dialog->findChild<QStackedWidget*>();
+        expect(pages && has_label(*pages->currentWidget(), "吃子"), "对局中默认显示走棋示例");
+        expect(test_support::expect_remains_false([&] { return history->count() != 0; }, 300,
+                                                  "查帮助期间电脑走子"),
+               "查帮助期间棋盘暂停");
+        dialog->reject();
+    });
+    help->click();
+    expect(opened && game->isVisible(), "关闭帮助后回到原对局");
+    expect(test_support::wait_until([&] { return history->count() == 1; }, 3000, "电脑落子"),
+           "关闭帮助后电脑完成之前的回合");
 }
 
 void check_empty_database() {
@@ -254,6 +330,7 @@ int main(int argc, char* argv[]) {
     check_overwrite_confirmation();
     check_save_pause(false);
     check_save_pause(true);
+    check_help();
     check_broken_database();
     return test_support::finish();
 }
