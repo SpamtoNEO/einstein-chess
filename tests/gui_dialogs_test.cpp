@@ -1,9 +1,10 @@
 /// @file tests/gui_dialogs_test.cpp
 /// @brief 存读档的列表、名称校验、覆盖确认与模态期间的电脑回合暂停。
 
-#include <QAbstractButton>
 #include <QApplication>
 #include <QDialog>
+#include <QKeyEvent>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
@@ -21,6 +22,7 @@
 #include "core/types.h"
 #include "dialogs/save_load_dialog.h"
 #include "gui_fixture.h"
+#include "main_window.h"
 #include "qt_wait.h"
 #include "storage/save_manager.h"
 #include "storage/sqlite_wrapper.h"
@@ -35,18 +37,36 @@ using test_support::make_ai_thinking_state;
 
 namespace {
 
-/// @brief 下一个模态 QMessageBox 出现时点击指定标准按钮，避免测试卡在 exec()。
-void click_next_message_box(QMessageBox::StandardButton button) {
-    QTimer::singleShot(0, [button]() {
-        auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
-        if (box == nullptr) {
+/// @brief 触发模态提示。省略按钮名时按回车，验证实际的默认操作。
+void check_prompt(QPushButton& trigger, const QString& expected_text, const QString& reply = {}) {
+    bool opened = false;
+    QObject context;
+    QTimer::singleShot(0, &context, [&]() {
+        auto* prompt = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!prompt || prompt == trigger.window()) {
             return;
         }
-        QAbstractButton* target = box->button(button);
-        if (target != nullptr) {
-            target->click();
+        expect(!qobject_cast<QMessageBox*>(prompt), "提示使用游戏内卡片");
+        for (auto* label : prompt->findChildren<QLabel*>()) {
+            if (label->text().remove('\n').contains(expected_text)) {
+                opened = true;
+                expect(label->minimumSizeHint().width() <= label->width(),
+                       "提示文字没有被水平截断");
+            }
+        }
+        if (reply.isEmpty()) {
+            QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            QApplication::sendEvent(prompt, &enter);
+        } else if (auto* button = find_button(*prompt, reply)) {
+            button->click();
+        }
+        if (prompt->isVisible()) {
+            expect(false, "提示卡片响应按钮或回车");
+            prompt->reject();
         }
     });
+    trigger.click();
+    expect(opened, "游戏内卡片显示预期提示");
 }
 
 /// @brief 保存对话框进入嵌套事件循环后，观察电脑是否暂停，再确认或取消。
@@ -175,28 +195,26 @@ int main(int argc, char* argv[]) {
         expect(dialog.result() == QDialog::Accepted, "保存接受非空名称");
     }
 
-    // 同名保存必须二次确认：选 No 保持对话框，选 Yes 才接受。
+    // 连续回车不能误覆盖，取消后可以在原窗口继续编辑。
     {
+        const QString name(60, QLatin1Char('W'));
+        storage::SaveManager manager(storage::kDefaultDbPath);
+        manager.save_game(name.toStdString(), make_ai_thinking_state(), ai::Level::Random,
+                          core::RngState{});
         gui::SaveLoadDialog dialog(gui::DialogMode::Save);
-        QLineEdit* input = dialog.findChild<QLineEdit*>();
-        expect(input != nullptr, "覆盖用例有名称输入框");
-        if (input != nullptr) {
-            input->setText("alpha");
+        dialog.show();
+        auto* input = dialog.findChild<QLineEdit*>();
+        auto* save = find_button(dialog, "保存");
+        expect(input && save, "覆盖用例有名称输入框和保存按钮");
+        if (input && save) {
+            input->setText(name);
+            check_prompt(*save, "覆盖存档");
+            expect(dialog.isVisible() && input->text() == name, "默认回车不覆盖，保留输入");
+            check_prompt(*save, name, "取消");
+            expect(dialog.isVisible() && input->text() == name, "取消覆盖后仍可编辑");
+            check_prompt(*save, "覆盖存档", "覆盖");
+            expect(dialog.result() == QDialog::Accepted, "明确同意覆盖后接受存档");
         }
-        click_next_message_box(QMessageBox::No);
-        expect(QMetaObject::invokeMethod(&dialog, "on_confirm_clicked"), "覆盖确认槽可调用");
-        expect(dialog.result() != QDialog::Accepted, "拒绝覆盖后对话框不关闭");
-    }
-    {
-        gui::SaveLoadDialog dialog(gui::DialogMode::Save);
-        QLineEdit* input = dialog.findChild<QLineEdit*>();
-        expect(input != nullptr, "覆盖接受用例有名称输入框");
-        if (input != nullptr) {
-            input->setText("alpha");
-        }
-        click_next_message_box(QMessageBox::Yes);
-        expect(QMetaObject::invokeMethod(&dialog, "on_confirm_clicked"), "覆盖接受槽可调用");
-        expect(dialog.result() == QDialog::Accepted, "确认覆盖后接受对话框");
     }
 
     // 先取消，确认没有写入，再验证同一名称的正常保存。
@@ -216,6 +234,15 @@ int main(int argc, char* argv[]) {
         constructor_threw = true;
     }
     expect(constructor_threw, "保存对话框向上抛出 schema 错误");
+
+    gui::MainWindow window;
+    window.show();
+    auto* load = find_button(window, "读取存档");
+    expect(load != nullptr, "主页有读取按钮");
+    if (load) {
+        check_prompt(*load, "读取失败", "确定");
+        expect(load->isVisible() && load->isEnabled(), "关闭读档错误提示后仍可操作主页");
+    }
 
     return test_support::finish();
 }

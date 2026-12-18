@@ -14,8 +14,6 @@
 #include <type_traits>
 #include <utility>
 
-#include "theme.h"
-
 namespace gui {
 
 namespace {
@@ -53,29 +51,6 @@ QLineEdit* number_row(QVBoxLayout& column, const QString& title, const QString& 
 void show_row(QWidget* field, bool visible) {
     field->parentWidget()->setVisible(visible);
 }
-
-class TimeLimitDialog final : public PanelDialog {
-public:
-    explicit TimeLimitDialog(QWidget* parent)
-        : PanelDialog(QStringLiteral("启用限时搜索？"), 388, parent) {
-        auto* message = new QLabel(QStringLiteral(
-            "机器负载会影响搜索深度。\n即使局面和骰点相同，读档后电脑也可能改变走法。"
-            "\n\n实际等待时间可能超过设定的时限。"));
-        message->setWordWrap(true);
-        column_->addWidget(message);
-
-        auto* buttons = new QHBoxLayout;
-        auto* cancel = new QPushButton(QStringLiteral("取消"));
-        auto* enable = new QPushButton(QStringLiteral("启用限时"));
-        cancel->setDefault(true);
-        theme::set_variant(enable, QStringLiteral("primary"));
-        buttons->addWidget(cancel, 1);
-        buttons->addWidget(enable, 1);
-        column_->addLayout(buttons);
-        connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
-        connect(enable, &QPushButton::clicked, this, &QDialog::accept);
-    }
-};
 
 }  // namespace
 
@@ -153,14 +128,7 @@ OpponentDialog::OpponentDialog(const ai::Opponent& original, QWidget* parent)
         column_->addWidget(label);
     }
 
-    auto* buttons = new QHBoxLayout;
-    auto* cancel = new QPushButton(QStringLiteral("取消"));
-    auto* apply_button = new QPushButton(QStringLiteral("应用"));
-    apply_button->setDefault(true);
-    theme::set_variant(apply_button, QStringLiteral("primary"));
-    buttons->addWidget(cancel, 1);
-    buttons->addWidget(apply_button, 1);
-    column_->addLayout(buttons);
+    auto* apply_button = add_actions(QStringLiteral("应用"));
 
     connect(browse, &QPushButton::clicked, this, [this]() {
         const auto file =
@@ -174,7 +142,6 @@ OpponentDialog::OpponentDialog(const ai::Opponent& original, QWidget* parent)
     connect(evaluation_, &QComboBox::currentIndexChanged, this, &OpponentDialog::refresh_fields);
     connect(nodes_, &QLineEdit::textChanged, this, &OpponentDialog::refresh_fields);
     connect(timed_, &QCheckBox::clicked, this, &OpponentDialog::confirm_time_limit);
-    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
     connect(apply_button, &QPushButton::clicked, this, &OpponentDialog::apply);
     refresh_fields();
 }
@@ -246,8 +213,12 @@ void OpponentDialog::refresh_fields() {
 
 void OpponentDialog::confirm_time_limit() {
     if (timed_->isChecked()) {
-        TimeLimitDialog dialog(this);
-        timed_->setChecked(dialog.exec() == QDialog::Accepted);
+        timed_->setChecked(PanelDialog::confirm(
+            this, QStringLiteral("启用限时搜索？"),
+            QStringLiteral(
+                "机器负载会影响搜索深度。\n即使局面和骰点相同，读档后电脑也可能改变走法。"
+                "\n\n实际等待时间可能超过设定的时限。"),
+            QStringLiteral("启用限时")));
     }
     refresh_fields();
     if (timed_->isChecked()) {

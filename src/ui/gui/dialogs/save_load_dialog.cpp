@@ -6,9 +6,7 @@
 
 #include "save_load_dialog.h"
 
-#include <QHBoxLayout>
 #include <QLabel>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QString>
 #include <QVBoxLayout>
@@ -16,7 +14,6 @@
 #include <string>
 
 #include "storage/save_manager.h"
-#include "theme.h"
 
 namespace gui {
 
@@ -54,16 +51,8 @@ SaveLoadDialog::SaveLoadDialog(DialogMode mode, QWidget* parent)
     list_widget_->setVisible(!saves.empty());
     column_->addWidget(list_widget_);
 
-    auto* actions = new QHBoxLayout;
-    auto* cancel = new QPushButton(QStringLiteral("取消"));
-    auto* confirm_btn = new QPushButton(mode_ == DialogMode::Save ? QStringLiteral("保存")
-                                                                  : QStringLiteral("读取"));
-    confirm_btn->setDefault(true);
-    theme::set_variant(confirm_btn, QStringLiteral("primary"));
-    actions->addWidget(cancel, 1);
-    actions->addWidget(confirm_btn, 1);
-    column_->addLayout(actions);
-    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
+    auto* confirm_btn =
+        add_actions(mode_ == DialogMode::Save ? QStringLiteral("保存") : QStringLiteral("读取"));
     connect(confirm_btn, &QPushButton::clicked, this, &SaveLoadDialog::on_confirm_clicked);
     confirm_btn->setEnabled(false);
     if (mode_ == DialogMode::Save) {
@@ -84,34 +73,27 @@ SaveLoadDialog::SaveLoadDialog(DialogMode mode, QWidget* parent)
 }
 
 void SaveLoadDialog::on_confirm_clicked() {
-    // 两种模式的合格条件不同，但处理方式一致：不合格就 warning 并 return，
-    // 合格才 accept()，让 exec() 返回 QDialog::Accepted 交给调用方继续。
     if (mode_ == DialogMode::Save) {
         const QString name = name_input_->text().trimmed();
         if (name.isEmpty()) {
-            QMessageBox::warning(this, QStringLiteral("错误"), QStringLiteral("存档名不能为空"));
+            PanelDialog::alert(this, QStringLiteral("无法保存"),
+                               QStringLiteral("存档名不能为空。"));
             return;
         }
 
-        // 同名保存最终由 SaveManager 的 INSERT OR REPLACE 覆盖；覆盖会丢失旧档，
-        // 所以先让用户确认一次，默认按钮选 No，避免回车误覆盖。
         if (!list_widget_->findItems(name, Qt::MatchExactly).isEmpty()) {
-            const auto answer = QMessageBox::question(
-                this, QStringLiteral("覆盖存档"), QStringLiteral("已存在同名存档，确定要覆盖吗？"),
-                QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-            if (answer != QMessageBox::Yes) {
+            const auto message =
+                QStringLiteral("存档“%1”已存在。\n覆盖后将无法恢复原来的对局。").arg(name);
+            if (!PanelDialog::confirm(this, QStringLiteral("覆盖存档？"), message,
+                                      QStringLiteral("覆盖"))) {
                 return;
             }
         }
-        accept();
-    } else {
-        // 同步确认时再次检查当前选择。
-        if (!list_widget_->currentItem()) {
-            QMessageBox::warning(this, QStringLiteral("错误"), QStringLiteral("请选择一个存档"));
-            return;
-        }
-        accept();
+    } else if (!list_widget_->currentItem()) {
+        PanelDialog::alert(this, QStringLiteral("无法读取"), QStringLiteral("请选择一个存档。"));
+        return;
     }
+    accept();
 }
 
 std::string SaveLoadDialog::get_save_name() const {

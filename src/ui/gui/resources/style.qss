@@ -1,7 +1,7 @@
 /* 爱因斯坦棋 · 界面样式
    红蓝标识阵营，琥珀色提示主要操作。自绘棋盘与结算用色见 theme.h。 */
 
-#appRoot, QMessageBox, QFileDialog {
+#appRoot, QFileDialog {
     background-color: #191B20;
 }
 

@@ -9,11 +9,11 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QVBoxLayout>
 
 #include "dialogs/opponent_dialog.h"
+#include "dialogs/panel_dialog.h"
 #include "theme.h"
 
 namespace gui {
@@ -196,8 +196,7 @@ void SetupWidget::confirm() {
         board_->fill_default();
     }
     if (!core::Board::is_valid_layout(board_->pieces())) {
-        QMessageBox::warning(this, QStringLiteral("布阵错误"),
-                             QStringLiteral("请摆好每一枚棋子。"));
+        PanelDialog::alert(this, QStringLiteral("布阵错误"), QStringLiteral("请摆好每一枚棋子。"));
         return;
     }
     emit game_requested(board_->side(), board_->pieces(), get_opponent());

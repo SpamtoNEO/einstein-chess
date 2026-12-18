@@ -6,13 +6,13 @@
 #include <QAction>
 #include <QApplication>
 #include <QEvent>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 #include <exception>
 
 #include "components/audio_actions.h"
+#include "dialogs/panel_dialog.h"
 #include "dialogs/save_load_dialog.h"
 #include "services/audio_player.h"
 #include "storage/save_manager.h"
@@ -73,7 +73,7 @@ MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio) : QWidget(parent), a
                         pages->setCurrentWidget(game);
                     },
                     [this](const QString& message) {
-                        QMessageBox::critical(this, QStringLiteral("开局失败"), message);
+                        PanelDialog::alert(this, QStringLiteral("开局失败"), message);
                     });
             });
 
@@ -101,12 +101,12 @@ MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio) : QWidget(parent), a
                 pages->setCurrentWidget(game);
             } else {
                 // 记录可能在对话框打开后已被删除，所以查不到不算异常。
-                QMessageBox::warning(this, QStringLiteral("错误"),
-                                     QStringLiteral("找不到该存档。"));
+                PanelDialog::alert(this, QStringLiteral("读取失败"),
+                                   QStringLiteral("找不到该存档。"));
             }
         } catch (const std::exception& e) {
             // 数据库打不开或反序列化对损坏数据抛异常，报错并留在菜单页。
-            QMessageBox::critical(this, QStringLiteral("读取失败"), QString::fromUtf8(e.what()));
+            PanelDialog::alert(this, QStringLiteral("读取失败"), QString::fromUtf8(e.what()));
         }
     });
 }

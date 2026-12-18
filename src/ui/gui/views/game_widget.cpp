@@ -11,7 +11,6 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
-#include <QMessageBox>
 #include <QScopeGuard>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -28,6 +27,7 @@
 #include "ai/ai.h"
 #include "components/result_overlay.h"
 #include "core/rules.h"
+#include "dialogs/panel_dialog.h"
 #include "dialogs/save_load_dialog.h"
 #include "storage/save_manager.h"
 #include "theme.h"
@@ -312,7 +312,7 @@ void GameWidget::on_save_clicked() {
         save_manager.save_game(name, game_.get_state(), opponent_, game_.rng_state());
         show_message(QStringLiteral("游戏已保存"));
     } catch (const std::exception& e) {
-        QMessageBox::critical(this, QStringLiteral("保存失败"), QString::fromUtf8(e.what()));
+        PanelDialog::alert(this, QStringLiteral("保存失败"), QString::fromUtf8(e.what()));
     }
 }
 
