@@ -1,7 +1,7 @@
 # 棋盘规则
 
 本文说明本项目采用的 5×5 爱因斯坦棋规则口径。规则以 Botzone 爱因斯坦棋裁判代码为准，
-本仓库的判定实现在 `src/core/rules.cpp`，回归用例在 `tests/core_rules_test.cpp`；
+本仓库的判定实现在 `src/core/rules.cpp`，回归用例在 `tests/core/core_rules_test.cpp`；
 两者与本文件冲突时，先核对裁判代码，再同步这三处。
 
 ## 1. 棋盘与坐标

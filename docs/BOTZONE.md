@@ -76,5 +76,5 @@ ctest --test-dir build -L botzone --output-on-failure
 echo '{"requests":[],"responses":[]}' | ./build/bin/einstein_botzone
 ```
 
-[协议测试](../tests/botzone_protocol_test.cpp)核对字段与走法，[进程测试](../tests/botzone_process_test.cmake)
+[协议测试](../tests/botzone/botzone_protocol_test.cpp)核对字段与走法，[进程测试](../tests/botzone/botzone_process_test.cmake)
 检查连续收发、重启、异常退出和读表失败。核对已提交的版本时，以当时上传的源码和数据文件为准。
