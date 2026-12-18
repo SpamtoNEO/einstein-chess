@@ -9,6 +9,7 @@ add_library(einstein_gui_lib STATIC
     views/menu_widget.cpp
     views/game_widget.cpp
 
+    components/board_art.cpp
     components/board_widget.cpp
     components/dice_widget.cpp
     components/result_overlay.cpp

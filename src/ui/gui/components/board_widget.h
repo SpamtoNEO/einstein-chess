@@ -4,11 +4,11 @@
 #pragma once
 
 #include <QMouseEvent>
-#include <QPixmap>
 #include <QWidget>
 #include <optional>
 #include <vector>
 
+#include "board_art.h"
 #include "core/game_state.h"
 #include "core/types.h"
 
@@ -47,9 +47,7 @@ protected:
     void mousePressEvent(QMouseEvent* event) override;
 
 private:
-    QPixmap pieces_{QStringLiteral(":/art/pieces.png")};
-    QPixmap scaled_pieces_;  ///< 当前格宽和屏幕缩放比例下的红蓝棋子
-    QPixmap cloth_{QStringLiteral(":/art/cloth.png")};
+    BoardArt art_;
     core::GameState current_state_;          ///< 最近一次 update_state 的整份快照，未刷新前是空盘
     std::optional<core::Pos> selected_pos_;  ///< 当前选中的起点
     std::vector<core::Pos> selectable_pieces_;  ///< 本回合可选棋子位置
