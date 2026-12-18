@@ -14,6 +14,7 @@
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
+#include "ai/ai.h"
 #include "components/board_row.h"
 #include "components/opponent_editor.h"
 #include "dialogs/panel_dialog.h"
@@ -210,8 +211,8 @@ QWidget* SetupWidget::make_presets() {
 void SetupWidget::switch_opponent(bool custom) {
     // 首次沿用当前预设，之后直接切页，保留尚未填完的参数。
     if (custom && !editor_) {
-        const ai::Opponent initial(static_cast<ai::Level>(presets_->checkedId()));
-        editor_ = new OpponentEditor(initial.config());
+        const auto level = static_cast<ai::Level>(presets_->checkedId());
+        editor_ = new OpponentEditor(ai::level_preset(level));
         options_->addWidget(scrollable(editor_));
         connect(editor_, &OpponentEditor::changed, this, &SetupWidget::update_actions);
     }
@@ -274,9 +275,9 @@ void SetupWidget::confirm() {
     emit game_requested(board_->side(), board_->pieces(), *opponent);
 }
 
-std::optional<ai::Opponent> SetupWidget::get_opponent() const {
+std::optional<ai::PlayerConfig> SetupWidget::get_opponent() const {
     if (options_->currentIndex() == 0) {
-        return ai::Opponent(static_cast<ai::Level>(presets_->checkedId()));
+        return ai::level_preset(static_cast<ai::Level>(presets_->checkedId()));
     }
     return editor_->opponent();
 }

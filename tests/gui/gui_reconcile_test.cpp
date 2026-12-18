@@ -51,19 +51,18 @@ void check_stale_reply(const core::GameState& thinking) {
     constexpr core::RngState rng{123, 1};
     ai::PlayerConfig config{ai::SearchKind::Mcts};
     config.mcts.playouts = 39;
-    widget.load_game_state(thinking, ai::Opponent(config), rng);
+    widget.load_game_state(thinking, config, rng);
     const auto first = current;
     expect(first && first->seed == rng.seed && test_support::same_state(first->state, thinking),
            "读取已掷骰存档时立即提交原局面与种子");
     if (!first) {
         return;
     }
-    expect(first->opponent.config().search == ai::SearchKind::Mcts &&
-               first->opponent.config().mcts.playouts == 39,
+    expect(first->opponent.search == ai::SearchKind::Mcts && first->opponent.mcts.playouts == 39,
            "选步任务收到自定义参数");
     const core::Move move{{4, 4}, {3, 3}};
     reply(first, move);
-    widget.load_game_state(thinking, ai::Opponent(config), rng);
+    widget.load_game_state(thinking, config, rng);
     expect(first->cancelled && current != first, "再次读入相同存档也要取消旧任务");
     test_support::spin_events(5);
     expect(history->count() == 0, "旧任务的合法走法不能落在新局上");
@@ -85,7 +84,7 @@ void check_resume_ai(const core::GameState& thinking) {
 
     auto* history = widget.findChild<QListWidget*>("historyList");
     expect(history != nullptr, "对局页暴露历史列表");
-    widget.load_game_state(thinking, ai::kDefaultLevel, core::RngState{});
+    widget.load_game_state(thinking, ai::level_preset(), core::RngState{});
 
     expect(test_support::wait_until([&] { return history != nullptr && history->count() == 1; },
                                     3000, "载入后 AI 完成该回合"),
@@ -97,7 +96,7 @@ void check_resume_ai(const core::GameState& thinking) {
 }
 
 void check_ai_error_recovery(const core::GameState& thinking) {
-    // 用合法局面 + 非法档位触发 decide_move 的异常。不能用缺子或已满足胜利
+    // 用合法局面 + 非法算法触发 decide_move 的异常。不能用缺子或已满足胜利
     // 条件的快照：load_game_state 会先做局面校验，这类数据在入口就被拒绝，
     // 测不到工作线程的异常传递。非法枚举值能通过局面校验。
     gui::GameWidget widget;
@@ -114,7 +113,8 @@ void check_ai_error_recovery(const core::GameState& thinking) {
     expect(board != nullptr, "对局页暴露棋盘");
     expect(roll != nullptr, "对局页暴露掷骰按钮");
     expect(save != nullptr, "对局页暴露保存按钮");
-    widget.load_game_state(thinking, static_cast<ai::Level>(99), core::RngState{});
+    widget.load_game_state(thinking, ai::PlayerConfig{static_cast<ai::SearchKind>(99)},
+                           core::RngState{});
 
     expect(
         test_support::wait_until([&] { return has_label(widget, QString::fromUtf8("对局异常")); },
@@ -127,7 +127,7 @@ void check_ai_error_recovery(const core::GameState& thinking) {
     expect(save != nullptr && !save->isEnabled(), "中止态禁用保存按钮");
 
     // 中止态必须能被下一次读档清除，否则玩家只能重启程序。
-    widget.load_game_state(thinking, ai::kDefaultLevel, core::RngState{});
+    widget.load_game_state(thinking, ai::level_preset(), core::RngState{});
     expect(test_support::wait_until([&] { return history != nullptr && history->count() == 1; },
                                     3000, "中止后读档能继续完成回合"),
            "合法读档清除中止态");
@@ -150,8 +150,9 @@ void check_cancel_old_timer(const core::GameState& thinking) {
 
     auto* history = widget.findChild<QListWidget*>("historyList");
     expect(history != nullptr, "对局页暴露历史列表");
-    widget.load_game_state(thinking, ai::kDefaultLevel, core::RngState{});
-    widget.start_new_game(core::Side::Blue, {1, 2, 3, 4, 5, 6}, ai::Level::Search);
+    widget.load_game_state(thinking, ai::level_preset(), core::RngState{});
+    widget.start_new_game(core::Side::Blue, {1, 2, 3, 4, 5, 6},
+                          ai::level_preset(ai::Level::Search));
 
     expect(test_support::wait_until([&] { return has_label(widget, QStringLiteral("思考中")); },
                                     3000, "新局掷骰完成"),
@@ -186,7 +187,7 @@ void check_exit_to_menu(const core::GameState& thinking) {
     std::shared_ptr<gui::AiTask> task;
     QObject::connect(&widget, &gui::GameWidget::ai_requested,
                      [&](const auto& request) { task = request; });
-    widget.load_game_state(thinking, ai::kDefaultLevel, core::RngState{});
+    widget.load_game_state(thinking, ai::level_preset(), core::RngState{});
     if (!exit) {
         return;
     }

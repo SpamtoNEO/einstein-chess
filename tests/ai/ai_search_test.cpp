@@ -225,7 +225,7 @@ void check_invalid_state() {
     core::GameState idle;
     bool phase_threw = false;
     try {
-        [[maybe_unused]] const core::Move ignored = ai::decide_move(idle);
+        [[maybe_unused]] const core::Move ignored = ai::decide_move(idle, ai::level_preset());
     } catch (const std::invalid_argument&) {
         phase_threw = true;
     }
@@ -237,7 +237,7 @@ void check_invalid_state() {
     put_piece(no_dice, {4, 4}, core::Side::Blue, 1);
     bool no_move_threw = false;
     try {
-        [[maybe_unused]] const core::Move ignored = ai::decide_move(no_dice);
+        [[maybe_unused]] const core::Move ignored = ai::decide_move(no_dice, ai::level_preset());
     } catch (const std::invalid_argument&) {
         no_move_threw = true;
     }
@@ -414,13 +414,14 @@ void check_cancellation() {
            "建图时能取消");
     expect(cancelled([&] {
                [[maybe_unused]] const auto ignored =
-                   ai::decide_move(state, ai::Level::Random, &stop);
+                   ai::decide_move(state, ai::level_preset(ai::Level::Random), nullptr, &stop);
            }),
            "已经取消的任务不进入算法分发");
 
     const std::atomic_bool active{false};
-    for (const auto level : ai::kAllLevels) {
-        expect(ai::decide_move(state, level, &active) == ai::decide_move(state, level),
+    for (const auto& preset : ai::kLevelPresets) {
+        expect(ai::decide_move(state, preset.config, nullptr, &active) ==
+                   ai::decide_move(state, preset.config),
                "未取消时各档位与同步调用选步一致");
     }
 }

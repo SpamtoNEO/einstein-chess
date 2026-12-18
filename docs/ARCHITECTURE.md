@@ -73,13 +73,15 @@ CLI 和 Botzone 直接等待选步结果。GUI 里，`GameWidget` 持有对局�
 ## 存档如何接着玩
 
 [存档模块](../src/storage/save_manager.cpp)负责 SQLite 读写，按[存档格式](SAVE_FORMAT.md)保存局面、对手、随机种子和已掷次数。
-[对手](../src/ai/opponent.h)保存预设编号或一份自定义参数。两种选择最终都向搜索传入 `PlayerConfig`。
+CLI 和 GUI 在选定对手时就得到一份 [PlayerConfig](../src/ai/config.h)。对局、后台任务和存档共用这套参数。
+[对手配置校验](../src/ai/opponent.h)在存取时不读外部文件，开始或继续对局时才加载所需资源。
+
 只有棋盘还不够。例如保存时玩家已经掷出 3，读档要让玩家接着走这一步，下一次掷骰也要接着原来的序列。
 
 - `Game::restore_rng_state()` 从种子开始重放已掷的次数。AI 用同一个种子和当前局面生成决策所需的随机数。
 - GUI 开局和读档都在 `enter_game()` 重置界面、更新快照并检查是否轮到电脑。CLI 读档后直接进入 `game_loop()`。
 - 同平台、同构建、同配置和同输入下，可以用 CLI [继续 GUI 的现场快照](USAGE.md#现场快照)。
-  自定义对手和 Botzone 启用限时搜索时，机器负载会影响选步，见[设计取舍](DESIGN.md)。
+  启用限时搜索时，机器负载会影响选步，见[设计取舍](DESIGN.md)。
 
 ## 修改功能时看哪里
 

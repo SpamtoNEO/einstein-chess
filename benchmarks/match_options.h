@@ -38,21 +38,21 @@ struct LayoutSource {
 
 /// @brief 命令行选项；默认值在这里唯一登记。
 struct Options {
-    ai::PlayerConfig a = *ai::level_preset(ai::kDefaultLevel);  ///< A 方组合
-    ai::PlayerConfig b = *ai::level_preset(ai::kDefaultLevel);  ///< B 方组合
-    std::string weights_a;                                      ///< A 方 n-tuple 权重路径
-    std::string weights_b;                                      ///< B 方 n-tuple 权重路径
-    std::vector<std::string> params_a;                          ///< A 方参数覆盖项
-    std::vector<std::string> params_b;                          ///< B 方参数覆盖项
-    int games = benchmark::kDefaultGames;                       ///< 总对局数
-    std::uint32_t seed = benchmark::kDefaultSeed;               ///< 基准种子
-    LayoutSource layouts_a;                                     ///< A 方布阵来源
-    LayoutSource layouts_b;                                     ///< B 方布阵来源
-    std::string start_from;                                     ///< 起始局面文件；空表示从空盘开
-    int max_plies = benchmark::kDefaultMaxPlies;                ///< 单局手数上限
-    std::string csv_path;                                       ///< 逐局 CSV 输出路径
-    std::vector<std::string> report_paths;                      ///< 报告模式读入的 CSV
-    bool help = false;                                          ///< 显示帮助
+    ai::PlayerConfig a = ai::level_preset();       ///< A 方组合
+    ai::PlayerConfig b = ai::level_preset();       ///< B 方组合
+    std::string weights_a;                         ///< A 方 n-tuple 权重路径
+    std::string weights_b;                         ///< B 方 n-tuple 权重路径
+    std::vector<std::string> params_a;             ///< A 方参数覆盖项
+    std::vector<std::string> params_b;             ///< B 方参数覆盖项
+    int games = benchmark::kDefaultGames;          ///< 总对局数
+    std::uint32_t seed = benchmark::kDefaultSeed;  ///< 基准种子
+    LayoutSource layouts_a;                        ///< A 方布阵来源
+    LayoutSource layouts_b;                        ///< B 方布阵来源
+    std::string start_from;                        ///< 起始局面文件；空表示从空盘开
+    int max_plies = benchmark::kDefaultMaxPlies;   ///< 单局手数上限
+    std::string csv_path;                          ///< 逐局 CSV 输出路径
+    std::vector<std::string> report_paths;         ///< 报告模式读入的 CSV
+    bool help = false;                             ///< 显示帮助
 };
 
 /// @brief 打印命令行说明；默认值取自 Options，避免与执行器配置分叉。

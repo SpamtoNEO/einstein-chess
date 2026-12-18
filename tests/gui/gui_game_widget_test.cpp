@@ -84,7 +84,7 @@ void check_computer_capture() {
     int captures = 0;
     QObject::connect(&widget, &gui::GameWidget::piece_moved,
                      [&](bool captured, bool won) { captures += captured && !won; });
-    widget.load_game_state(state, ai::Level::Random, {});
+    widget.load_game_state(state, ai::PlayerConfig{ai::SearchKind::Random}, {});
     expect(history &&
                test_support::wait_until([&] { return history->count() == 1; }, 3000, "电脑吃子") &&
                history->item(0)->text().contains(QStringLiteral("电脑 B1 (1,0)→(0,0) 吃 R2")),
@@ -132,7 +132,7 @@ struct GamePage {
     void start(const core::GameState& state) {
         events = {};
         widget.set_action_delays(1, 5000, 5000);
-        widget.load_game_state(state, ai::Level::Random, {});
+        widget.load_game_state(state, ai::PlayerConfig{ai::SearchKind::Random}, {});
     }
 };
 
@@ -164,7 +164,8 @@ void check_move_and_reload(GamePage& page) {
            "读入骰面、选子和无效点击都不重播，普通落子只响一次");
 
     // 骰点是 3 时只有 3 号可选：点 1 号棋子既不进入选中，也不会把随后的点击当成走子。
-    page.widget.load_game_state(human_turn_state(), ai::Level::Random, core::RngState{});
+    page.widget.load_game_state(human_turn_state(), ai::PlayerConfig{ai::SearchKind::Random},
+                                core::RngState{});
     expect(empty && !empty->isHidden(), "读档清空列表后恢复提示");
     const int before_ignored = page.history->count();
     click_cell(page.board, {0, 0});
@@ -186,7 +187,7 @@ void check_capture_or_reselect(GamePage& page) {
            "合法落点优先吃己方棋子，即使目标也可选");
     expect(page.events.captures == 1 && page.events.victories == 0, "吃己方棋子也用吃子音效");
 
-    page.widget.load_game_state(two_choices, ai::Level::Random, {});
+    page.widget.load_game_state(two_choices, ai::PlayerConfig{ai::SearchKind::Random}, {});
     click_cell(page.board, {1, 2});
     click_cell(page.board, {1, 1});
     expect(page.history->count() == 0, "反向点击只能改选，不落子");
@@ -242,7 +243,7 @@ void check_corner_win_and_reload(GamePage& page) {
     // 读回同一终局时，即使上一场动画尚未结束，也应该直接展示棋盘。
     const auto finished = core::apply_move_and_settle(winning_state(), {3, 4}, {4, 4});
     const int before_reload = page.events.moves;
-    page.widget.load_game_state(finished, ai::Level::Random, {});
+    page.widget.load_game_state(finished, ai::PlayerConfig{ai::SearchKind::Random}, {});
     QApplication::processEvents();
     expect(!page.result->isVisible() && test_support::has_label(page.widget, "红方 获胜"),
            "终局读档保留胜者，不重播结算");
@@ -272,7 +273,7 @@ void check_blue_player(GamePage& page) {
     ai_win.phase = core::Phase::ThrowingDice;
     ai_win.current_dice.reset();
     page.widget.set_action_delays(1, 1, 1);
-    page.widget.load_game_state(ai_win, ai::Level::Random, {});
+    page.widget.load_game_state(ai_win, ai::PlayerConfig{ai::SearchKind::Random}, {});
     expect(test_support::wait_until([&] { return page.result->isVisible(); }, 3000,
                                     "电脑走完最后一手") &&
                test_support::has_label(*page.result, "你输了") && page.history->count() == 1,

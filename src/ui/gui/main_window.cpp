@@ -11,6 +11,7 @@
 #include <QVBoxLayout>
 #include <exception>
 
+#include "ai/opponent.h"
 #include "components/window_actions.h"
 #include "dialogs/help_dialog.h"
 #include "dialogs/panel_dialog.h"
@@ -92,10 +93,10 @@ MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio)
     });
     connect(setup, &SetupWidget::game_requested, this,
             [this, pages, game](core::Side side, const core::Board::Layout& pieces,
-                                const ai::Opponent& opponent) {
+                                const ai::PlayerConfig& opponent) {
                 run_guarded_start(
                     [&]() {
-                        opponent.prepare();
+                        ai::prepare_opponent(opponent);
                         game->start_new_game(side, pieces, opponent);
                         pages->setCurrentWidget(game);
                     },
@@ -122,7 +123,7 @@ MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio)
 
             if (saved) {
                 if (saved->state.phase != core::Phase::GameOver) {
-                    saved->opponent.prepare();
+                    ai::prepare_opponent(saved->opponent);
                 }
                 game->load_game_state(saved->state, saved->opponent, saved->rng);
                 pages->setCurrentWidget(game);

@@ -14,6 +14,7 @@
 #include <stdexcept>
 
 #include "ai/ai.h"
+#include "ai/opponent.h"
 #include "core/game.h"
 #include "gui_fixture.h"
 #include "qt_wait.h"
@@ -40,7 +41,7 @@ core::GameState make_layout_state() {
 
 bool load_throws(gui::GameWidget& widget, const core::GameState& state) {
     try {
-        widget.load_game_state(state, ai::kDefaultLevel, core::RngState{});
+        widget.load_game_state(state, ai::level_preset(), core::RngState{});
     } catch (const std::invalid_argument&) {
         return true;
     }
@@ -58,7 +59,7 @@ void check_missing_dice() {
     auto* roll = find_button(widget, QStringLiteral("掷骰子"));
     expect(roll != nullptr, "对局页暴露掷骰按钮");
 
-    widget.load_game_state(make_layout_state(), ai::kDefaultLevel, core::RngState{});
+    widget.load_game_state(make_layout_state(), ai::level_preset(), core::RngState{});
     expect(has_label(widget, QStringLiteral("?")), "无骰子局面显示 ? 而不是中止刷新");
     expect(roll != nullptr && !roll->isEnabled(), "无骰子局面不点亮掷骰按钮");
 
@@ -85,7 +86,7 @@ void check_roll_recovery() {
 
     int rolls = 0;
     QObject::connect(&widget, &gui::GameWidget::dice_rolled, [&]() { ++rolls; });
-    widget.load_game_state(make_ai_thinking_state(), ai::kDefaultLevel, core::RngState{});
+    widget.load_game_state(make_ai_thinking_state(), ai::level_preset(), core::RngState{});
 
     expect(QMetaObject::invokeMethod(&widget, "on_roll_dice_clicked", Qt::DirectConnection),
            "能直接触发掷骰槽");
@@ -124,13 +125,14 @@ void check_scene_snapshot() {
     widget.show();
     QApplication::processEvents();
 
-    widget.start_new_game(core::Side::Red, {1, 2, 3, 4, 5, 6}, ai::Level::Search);
+    widget.start_new_game(core::Side::Red, {1, 2, 3, 4, 5, 6}, ai::level_preset(ai::Level::Search));
 
     storage::SaveManager manager(storage::kDefaultSceneDbPath);
     const auto saved = manager.load_game(std::string(storage::kSceneSlot));
     expect(saved && saved->state.phase == core::Phase::ThrowingDice &&
-               saved->opponent.level() == ai::Level::Search && saved->rng.rolls == 0,
-           "开局现场快照记录待掷骰阶段、AI 档位和零次掷骰");
+               ai::same_strategy(saved->opponent, ai::level_preset(ai::Level::Search)) &&
+               saved->rng.rolls == 0,
+           "开局现场快照记录待掷骰阶段、对手配置和零次掷骰");
 
     auto* roll = find_button(widget, QStringLiteral("掷骰子"));
     expect(roll && roll->isEnabled(), "开局可以掷骰");

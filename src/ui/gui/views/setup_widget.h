@@ -6,7 +6,7 @@
 #include <QWidget>
 #include <optional>
 
-#include "ai/opponent.h"
+#include "ai/config.h"
 #include "components/setup_board.h"
 #include "components/window_actions.h"
 
@@ -29,14 +29,14 @@ public:
     /// @brief 从主页进入新一局时清空棋盘。
     void begin_setup();
     /// @brief 自定义参数尚未填好时返回空值。
-    [[nodiscard]] std::optional<ai::Opponent> get_opponent() const;
+    [[nodiscard]] std::optional<ai::PlayerConfig> get_opponent() const;
 
 signals:
     /// @brief 玩家返回主页，不启动对局。
     void back_requested();
     /// @brief 仅在布阵完整且通过规则校验后发出。
     void game_requested(core::Side side, const core::Board::Layout& pieces,
-                        const ai::Opponent& opponent);
+                        const ai::PlayerConfig& opponent);
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;

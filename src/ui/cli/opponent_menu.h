@@ -5,11 +5,11 @@
 
 #include <optional>
 
-#include "ai/opponent.h"
+#include "ai/config.h"
 
 namespace cli {
 
 /// @brief 选定可用的对手。自定义途中输入 back 回到预设列表，输入结束时返回空值。
-[[nodiscard]] std::optional<ai::Opponent> choose_opponent();
+[[nodiscard]] std::optional<ai::PlayerConfig> choose_opponent();
 
 }  // namespace cli

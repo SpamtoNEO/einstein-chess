@@ -1,7 +1,7 @@
 /// @file src/storage/save_manager.cpp
 /// @brief 存档格式的序列化与反序列化，以及 saves 表的读写。
 ///
-/// 写库前拒绝非法档位与不自洽局面，读档后再交给 `core::validate_state` 统一
+/// 写库前拒绝非法配置与不自洽局面，读档后再交给 `core::validate_state` 统一
 /// 校验；领域规则只在 core 维护一份，storage 只守住格式边界。
 
 #include "save_manager.h"
@@ -22,6 +22,8 @@
 #include <utility>
 #include <vector>
 
+#include "ai/ai.h"
+#include "ai/opponent.h"
 #include "core/board.h"
 #include "core/dice.h"
 #include "core/game.h"
@@ -38,10 +40,7 @@ namespace {
 constexpr int kNoDice = -1;
 
 /// @brief 存档库结构版本，写进 PRAGMA user_version。
-/// @note 预设和自定义对手共用同一张表，按每条存档自己的对手字段区分。
 constexpr int kSchemaVersion = 1;
-
-constexpr std::string_view kCustomOpponent = "custom";
 
 /// @brief 存档名上限（字节）。界面只允许 8 个汉字左右，这里留足余量。
 constexpr std::size_t kMaxSlotNameLength = 64;
@@ -129,8 +128,8 @@ std::uint64_t parse_checked_unsigned(const std::string& token, const std::string
     return value;
 }
 
-// 自定义对手的第三行只记录当前算法用到的字段。权重文件可包含空格和反斜杠。
-void write_custom(std::ostream& out, const ai::PlayerConfig& config) {
+// 第三行只记录当前算法用到的字段。权重文件可包含空格和反斜杠。
+void write_opponent(std::ostream& out, const ai::PlayerConfig& config) {
     out << ai::search_token(config.search);
     if (ai::supports_endgame(config.search)) {
         out << ' ' << ai::eval_token(config.eval) << ' ' << config.use_endgame_table;
@@ -152,16 +151,16 @@ void write_custom(std::ostream& out, const ai::PlayerConfig& config) {
     out << '\n';
 }
 
-ai::Opponent read_custom(std::istream& in) {
+ai::PlayerConfig read_opponent(std::istream& in) {
     std::string line;
     if (!std::getline(in, line)) {
-        throw std::runtime_error("反序列化失败: 缺少自定义对手参数");
+        throw std::runtime_error("反序列化失败: 缺少对手参数");
     }
     std::istringstream row(line);
     const auto token = [&]() {
         std::string value;
         if (!(row >> value)) {
-            throw std::runtime_error("反序列化失败: 自定义对手参数不足");
+            throw std::runtime_error("反序列化失败: 对手参数不足");
         }
         return value;
     };
@@ -204,24 +203,20 @@ ai::Opponent read_custom(std::istream& in) {
         }
     }
     if (std::string extra; row >> extra) {
-        throw std::runtime_error("反序列化失败: 自定义对手参数有多余内容");
+        throw std::runtime_error("反序列化失败: 对手参数有多余内容");
     }
     try {
-        return ai::Opponent(std::move(config));
+        ai::validate_opponent(config);
+        return config;
     } catch (const std::invalid_argument& e) {
         throw std::runtime_error(std::string("反序列化失败: ") + e.what());
     }
 }
 
-// 预设存档只有头部和棋盘两行。自定义存档额外保存一行参数。
-[[nodiscard]] std::string serialize(const core::GameState& state, const ai::Opponent& opponent,
+[[nodiscard]] std::string serialize(const core::GameState& state, const ai::PlayerConfig& opponent,
                                     core::RngState rng) {
-    // 写库前先校验档位与局面：非法档位不能写进数据库，否则会在读档时才暴露，
-    // 还可能覆盖掉同名槽位里的好档。
-    const auto level = opponent.level();
-    if (level && !ai::is_valid_level(*level)) {
-        throw std::invalid_argument("非法的 AI 档位: " + std::to_string(static_cast<int>(*level)));
-    }
+    // 同名保存会覆盖旧记录，先拒绝读档时无法还原的参数和局面。
+    ai::validate_opponent(opponent);
     if (state.phase == core::Phase::LayOut) {
         throw std::invalid_argument("布阵阶段的对局不能存档");
     }
@@ -244,13 +239,7 @@ ai::Opponent read_custom(std::istream& in) {
     oss << static_cast<int>(state.player1_side) << ' ' << static_cast<int>(state.current_side)
         << ' ' << state.phase_code() << ' ' << state.current_dice.value_or(kNoDice) << ' '
         << static_cast<int>(state.winner) << ' ' << static_cast<int>(state.player1_ready) << ' '
-        << static_cast<int>(state.player2_ready) << ' ';
-    if (level) {
-        oss << static_cast<int>(*level);
-    } else {
-        oss << kCustomOpponent;
-    }
-    oss << ' ' << rng.seed << ' ' << rng.rolls << '\n';
+        << static_cast<int>(state.player2_ready) << ' ' << rng.seed << ' ' << rng.rolls << '\n';
 
     // 第二行：只有棋盘，格间一个空格、行尾不留空格。
     bool first_cell = true;
@@ -273,15 +262,13 @@ ai::Opponent read_custom(std::istream& in) {
         }
     }
     oss << '\n';
-    if (!level) {
-        write_custom(oss, opponent.config());
-    }
+    write_opponent(oss, opponent);
     return oss.str();
 }
 
 // 只负责把文本安全地还原成字段，领域合法性交给 core::validate_state，避免两处漂移；
 // 这里只守住 validate_state 看不到的格式边界：整数 token 的格式（溢出、负数零）、
-// 棋盘格范围（防止 -INT_MIN 溢出）、ready 的窄化、档位/种子/已掷次数的必填与范围，
+// 棋盘格范围（防止 -INT_MIN 溢出）、ready 的窄化、随机种子与已掷次数的范围，
 // 以及完整记录之后不能有额外内容。
 SavedGame deserialize(const std::string& data) {
     std::istringstream iss(data);
@@ -292,7 +279,7 @@ SavedGame deserialize(const std::string& data) {
     constexpr std::array<const char*, 7> kMetadataNames{
         "player1_side", "current_side",  "phase",        "dice",
         "winner",       "player1_ready", "player2_ready"};
-    constexpr std::array<const char*, 3> kHeaderTailNames{"AI 档位", "随机种子", "已掷次数"};
+    constexpr std::array<const char*, 2> kHeaderTailNames{"随机种子", "已掷次数"};
 
     std::string header_line;
     if (!std::getline(iss, header_line)) {
@@ -367,21 +354,10 @@ SavedGame deserialize(const std::string& data) {
         state.current_dice = dice;
     }
 
-    // 头部最后三个标量：AI 档位、随机种子、已掷次数，三个都必填。
-    // 先按整数验范围再窄化：Level 的底层类型是 uint8_t，直接转换会让 257 变成 1。
-    std::optional<ai::Level> level;
-    if (header_tail_tokens[0] != kCustomOpponent) {
-        const int level_int = parse_checked(header_tail_tokens[0], "AI 档位");
-        level = static_cast<ai::Level>(level_int);
-        if (static_cast<int>(*level) != level_int || !ai::is_valid_level(*level)) {
-            throw std::runtime_error("反序列化失败: AI 档位 " + std::to_string(level_int) +
-                                     " 不在可选范围内");
-        }
-    }
     const std::uint32_t seed = static_cast<std::uint32_t>(parse_checked_unsigned(
-        header_tail_tokens[1], "随机种子", std::numeric_limits<std::uint32_t>::max()));
+        header_tail_tokens[0], "随机种子", std::numeric_limits<std::uint32_t>::max()));
     const std::uint64_t rolls =
-        parse_checked_unsigned(header_tail_tokens[2], "已掷次数", core::kMaxRollCount);
+        parse_checked_unsigned(header_tail_tokens[1], "已掷次数", core::kMaxRollCount);
 
     // 第二步：第二行必须是完整棋盘，多一个少一个都按损坏拒绝。
     std::string board_line;
@@ -417,7 +393,7 @@ SavedGame deserialize(const std::string& data) {
     if (std::string extra; board_stream >> extra) {
         throw std::runtime_error("反序列化失败: 棋盘行还有额外内容");
     }
-    auto opponent = level ? ai::Opponent(*level) : read_custom(iss);
+    auto opponent = read_opponent(iss);
     if (std::string extra_line; iss >> extra_line) {
         throw std::runtime_error("反序列化失败: 存档末尾还有额外内容");
     }
@@ -503,7 +479,7 @@ void SaveManager::ensure_schema() {
 }
 
 void SaveManager::save_game(const std::string& slot_name, const core::GameState& state,
-                            const ai::Opponent& opponent, core::RngState rng) {
+                            const ai::PlayerConfig& opponent, core::RngState rng) {
     ensure_schema();
     if (slot_name.empty()) {
         throw std::invalid_argument("存档名不能为空");

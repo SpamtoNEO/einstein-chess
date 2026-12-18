@@ -12,8 +12,9 @@
 #include <cmath>
 #include <exception>
 #include <type_traits>
-#include <utility>
 
+#include "ai/ai.h"
+#include "ai/opponent.h"
 #include "dialogs/panel_dialog.h"
 
 namespace gui {
@@ -147,7 +148,7 @@ OpponentEditor::OpponentEditor(const ai::PlayerConfig& config, QWidget* parent) 
     refresh_fields();
 }
 
-const std::optional<ai::Opponent>& OpponentEditor::opponent() const {
+const std::optional<ai::PlayerConfig>& OpponentEditor::opponent() const {
     return opponent_;
 }
 
@@ -234,7 +235,7 @@ void OpponentEditor::confirm_time_limit() {
     }
 }
 
-std::optional<ai::Opponent> OpponentEditor::read_opponent() {
+std::optional<ai::PlayerConfig> OpponentEditor::read_opponent() {
     const auto read_integer = [this](QLineEdit* input, auto& value, const QString& name,
                                      long long low, long long high) {
         bool ok = false;
@@ -303,7 +304,8 @@ std::optional<ai::Opponent> OpponentEditor::read_opponent() {
     }
 
     try {
-        return ai::Opponent(std::move(config));
+        ai::validate_opponent(config);
+        return config;
     } catch (const std::exception& error) {
         error_ = QString::fromUtf8(error.what());
         return std::nullopt;

@@ -11,7 +11,7 @@
 #include <QWidget>
 #include <optional>
 
-#include "ai/opponent.h"
+#include "ai/config.h"
 
 namespace gui {
 
@@ -23,7 +23,7 @@ public:
     explicit OpponentEditor(const ai::PlayerConfig& config, QWidget* parent = nullptr);
 
     /// @brief 输入无效时不提供对手，保留表单内容供玩家修正。
-    [[nodiscard]] const std::optional<ai::Opponent>& opponent() const;
+    [[nodiscard]] const std::optional<ai::PlayerConfig>& opponent() const;
     [[nodiscard]] const QString& error_message() const;
 
 signals:
@@ -34,9 +34,9 @@ private:
     [[nodiscard]] bool uses_ntuple() const;
     void refresh_fields();
     void confirm_time_limit();
-    [[nodiscard]] std::optional<ai::Opponent> read_opponent();
+    [[nodiscard]] std::optional<ai::PlayerConfig> read_opponent();
 
-    std::optional<ai::Opponent> opponent_;
+    std::optional<ai::PlayerConfig> opponent_;
     QComboBox* algorithm_ = nullptr;
     QComboBox* evaluation_ = nullptr;
     QLineEdit* path_ = nullptr;

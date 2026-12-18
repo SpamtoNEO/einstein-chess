@@ -121,6 +121,9 @@ echo '{"requests":[],"responses":[]}' | ./einstein_botzone   # 空 requests 表�
 | CLI     | 启动目录的 `einstein_save.db`           | 跟随 shell 的当前目录，可用 `--db` 覆盖 |
 | Botzone | 不读写存档                              | 每局状态由请求自带                      |
 
+存档会记录电脑实际使用的算法和参数。CLI 在参数与当前预设一致时显示预设名，其余组合显示算法和主要参数。
+旧版带档位编号或 `custom` 标记的记录无法直接续玩。
+
 如果 GUI 所在目录只读，请将程序移至可写目录，或改用 CLI 的 `--db`。
 同一时间只应有一个进程写同一个存档库：数据库没有开启 `busy_timeout`
 与 WAL，双进程并发写会得到 `SQLITE_BUSY`。

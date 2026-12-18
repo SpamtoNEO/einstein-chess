@@ -9,7 +9,7 @@ namespace search_cases {
 
 // 搜索本身的回归用例保留无表配置，避免小残局直接查表，绕过待测算法。
 inline ai::PlayerConfig without_table(ai::Level level) {
-    auto config = *ai::level_preset(level);
+    auto config = ai::level_preset(level);
     config.use_endgame_table = false;
     return config;
 }

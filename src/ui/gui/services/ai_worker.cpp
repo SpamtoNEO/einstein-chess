@@ -5,13 +5,14 @@
 
 #include <exception>
 
+#include "ai/ai.h"
+
 namespace gui {
 
 void AiWorker::search(const std::shared_ptr<AiTask>& task) {
     try {
         ai::set_random_seed(task->seed);
-        const auto move =
-            ai::decide_move(task->state, task->opponent.config(), nullptr, &task->cancelled);
+        const auto move = ai::decide_move(task->state, task->opponent, nullptr, &task->cancelled);
         emit finished(task, move);
     } catch (const ai::SearchCancelled&) {
         // 界面已经离开这一手，无需落子或提示错误。

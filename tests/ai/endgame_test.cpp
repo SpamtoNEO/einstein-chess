@@ -91,7 +91,7 @@ void check_searches() {
 
     ai::set_random_seed(42);
     for (auto level : {ai::Level::Search, ai::Level::Mcts, ai::Level::Graph}) {
-        auto config = *ai::level_preset(level);
+        auto config = ai::level_preset(level);
         expect(config.use_endgame_table, "桌面搜索档默认使用四子表");
         config.expectiminimax.max_depth = 1;
         config.mcts.playouts = 1;

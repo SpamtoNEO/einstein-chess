@@ -1,7 +1,7 @@
 /// @file tests/storage/storage_roundtrip_test.cpp
 /// @brief 存档往返回归：全部局面字段经序列化往返后逐字段一致。
 ///
-/// 验证槽位、档位、骰子续局、跨实例持久化与坏表保护。损坏文本由 save_format_test 检查。
+/// 验证槽位、对手配置、骰子续局、跨实例持久化与坏表保护。损坏文本由 save_format_test 检查。
 
 #include <algorithm>
 #include <cstddef>
@@ -12,6 +12,7 @@
 #include <string_view>
 
 #include "ai/ai.h"
+#include "ai/opponent.h"
 #include "core/game_state.h"
 #include "core/types.h"
 #include "game_fixture.h"
@@ -103,7 +104,7 @@ void check_invalid_schema(const std::string& columns) {
     expect(list_rejected, "存档表损坏时拒绝列出存档");
     bool rejected = false;
     try {
-        manager.save_game("slot", make_full_state(), ai::kDefaultLevel, core::RngState{});
+        manager.save_game("slot", make_full_state(), ai::level_preset(), core::RngState{});
     } catch (const std::runtime_error&) {
         rejected = true;
     }
@@ -129,15 +130,15 @@ void check_custom_opponents() {
         config.expectiminimax = {0, 4, 150000, 600};
         config.mcts = {123, 0, 1.2345678901234567};
         config.graph.max_nodes = 27000;
-        manager.save_game("自定义", state, ai::Opponent(config), {99, 2});
+        manager.save_game("自定义", state, config, {99, 2});
         const auto saved = manager.load_game("自定义");
-        expect(saved && !saved->opponent.level() && saved->rng.seed == 99 &&
-                   saved->rng.rolls == 2 && same_state(saved->state, state),
+        expect(saved && saved->rng.seed == 99 && saved->rng.rolls == 2 &&
+                   same_state(saved->state, state),
                "自定义对手连同局面和骰序一起恢复");
         if (!saved) {
             continue;
         }
-        const auto& actual = saved->opponent.config();
+        const auto& actual = saved->opponent;
         expect(actual.search == search && actual.eval == config.eval &&
                    actual.endgame_enabled() == config.endgame_enabled() &&
                    actual.weights_path == config.weights_path,
@@ -161,13 +162,14 @@ void check_preset_opponents() {
     storage::SaveManager manager(":memory:");
     const auto full = make_full_state();
     constexpr core::RngState rng{7, 3};
-    for (const auto level : ai::kAllLevels) {
-        manager.save_game(ai::level_name(level), full, level, rng);
+    for (const auto& preset : ai::kLevelPresets) {
+        manager.save_game(std::string(preset.name), full, preset.config, rng);
     }
-    for (const auto level : ai::kAllLevels) {
-        const auto saved = manager.load_game(ai::level_name(level));
-        expect(saved && saved->opponent.level() == level && same_state(saved->state, full),
-               "各档位独立保存并恢复局面");
+    for (const auto& preset : ai::kLevelPresets) {
+        const auto saved = manager.load_game(std::string(preset.name));
+        expect(saved && ai::same_strategy(saved->opponent, preset.config) &&
+                   same_state(saved->state, full),
+               "每套预设都按实际参数保存并恢复局面");
         expect(saved && saved->rng.seed == rng.seed && saved->rng.rolls == rng.rolls,
                "随机种子和已掷次数一起恢复");
     }
@@ -179,7 +181,7 @@ void check_rejected_writes(storage::SaveManager& manager, const core::GameState&
     invalid.player1_side = core::Side::None;
     bool save_threw = false;
     try {
-        manager.save_game("非法局面", invalid, ai::kDefaultLevel, core::RngState{});
+        manager.save_game("非法局面", invalid, ai::level_preset(), core::RngState{});
     } catch (const std::invalid_argument&) {
         save_threw = true;
     }
@@ -188,26 +190,40 @@ void check_rejected_writes(storage::SaveManager& manager, const core::GameState&
     // 布阵阶段没有可恢复的 UI 流程，必须在写库前拒绝。
     bool layout_save_threw = false;
     try {
-        manager.save_game("布阵阶段", layout, ai::Level::Search, core::RngState{});
+        manager.save_game("布阵阶段", layout, ai::level_preset(ai::Level::Search),
+                          core::RngState{});
     } catch (const std::invalid_argument&) {
         layout_save_threw = true;
     }
     expect(layout_save_threw, "save_game 拒绝布阵阶段局面");
 
-    // 非法 AI 档位不能写进库，也不能覆盖同名槽位。
-    bool invalid_level_threw = false;
-    try {
-        manager.save_game("终局", game_over, static_cast<ai::Level>(99), core::RngState{});
-    } catch (const std::invalid_argument&) {
-        invalid_level_threw = true;
-    }
-    expect(invalid_level_threw, "save_game 拒绝未知档位");
+    // 配置现在可以直接传入存档接口，写库前必须拒绝坏参数。
+    const auto reject = [&](const ai::PlayerConfig& config, const char* reason) {
+        try {
+            manager.save_game("终局", make_full_state(), config, {1, 1});
+            expect(false, reason);
+        } catch (const std::invalid_argument&) {
+            expect(true, reason);
+        }
+    };
+    reject(ai::PlayerConfig{static_cast<ai::SearchKind>(99)}, "拒绝未知算法");
+    ai::PlayerConfig mcts{ai::SearchKind::Mcts};
+    mcts.mcts.playouts = ai::kMaxMctsPlayouts + 1;
+    reject(mcts, "拒绝超出上限的模拟次数");
+    ai::PlayerConfig search;
+    search.weights_path = "unexpected.bin";
+    reject(search, "竞速评估不能夹带权重路径");
+    search.eval = ai::EvalKind::Ntuple;
+    search.weights_path = "a\nb";
+    reject(search, "权重路径不能跨行");
+    search.weights_path = std::string("a\0b", 3);
+    reject(search, "权重路径不能含空字符");
     const auto preserved = manager.load_game("终局");
     expect(preserved && same_state(preserved->state, game_over) &&
-               preserved->opponent.level() == ai::kDefaultLevel,
-           "非法档位不覆盖已有槽位");
+               ai::same_strategy(preserved->opponent, ai::level_preset()) &&
+               preserved->rng.seed == 0,
+           "非法配置不覆盖已有槽位");
 
-    // 非法局面、布阵阶段、非法档位被拒绝后，列表数量保持不变。
     expect(manager.list_saves().size() == 2, "被拒绝的保存不新增槽位");
 }
 
@@ -217,25 +233,28 @@ void check_write_and_overwrite() {
     const core::GameState full = make_full_state();
     const core::GameState game_over = make_game_over_state();
 
-    manager.save_game("完整对局", full, ai::Level::Random, core::RngState{});
-    manager.save_game("终局", game_over, ai::kDefaultLevel, core::RngState{});
+    manager.save_game("完整对局", full, ai::PlayerConfig{ai::SearchKind::Random}, core::RngState{});
+    manager.save_game("终局", game_over, ai::level_preset(), core::RngState{});
 
     // 两种可恢复阶段各自完整往返，棋盘每一格与可选骰子都要一致。
     const auto full_saved = manager.load_game("完整对局");
     expect(full_saved.has_value(), "完整存档可读");
     expect(full_saved && same_state(full_saved->state, full), "完整存档的棋盘与骰子逐格往返");
-    expect(full_saved && full_saved->opponent.level() == ai::Level::Random, "完整存档恢复档位");
+    expect(full_saved && full_saved->opponent.search == ai::SearchKind::Random,
+           "完整存档恢复随机对手");
 
     const auto over_saved = manager.load_game("终局");
     expect(over_saved && same_state(over_saved->state, game_over), "终局存档往返胜者与空骰子");
-    expect(over_saved && over_saved->opponent.level() == ai::kDefaultLevel, "终局存档恢复默认档");
+    expect(over_saved && ai::same_strategy(over_saved->opponent, ai::level_preset()),
+           "终局存档恢复默认档");
 
     // 同名保存必须覆盖旧局面，而不是新增一行或保留旧数据。
-    manager.save_game("完整对局", game_over, ai::Level::Search, core::RngState{});
+    manager.save_game("完整对局", game_over, ai::level_preset(ai::Level::Search), core::RngState{});
     const auto overwritten = manager.load_game("完整对局");
     expect(overwritten && same_state(overwritten->state, game_over), "同名存档覆盖旧局面");
-    expect(overwritten && overwritten->opponent.level() == ai::Level::Search,
-           "覆盖同名存档同时更新档位");
+    expect(overwritten &&
+               ai::same_strategy(overwritten->opponent, ai::level_preset(ai::Level::Search)),
+           "覆盖同名存档同时更新对手");
 
     // 列表应恰好有两个槽位；同名覆盖不能产生重复项。
     const auto names = manager.list_saves();
@@ -246,7 +265,7 @@ void check_write_and_overwrite() {
     expect(std::count(names.begin(), names.end(), "完整对局") == 1, "覆盖后的槽位不重复");
 
     // 不存在的槽位返回空 optional，而不是抛异常。
-    expect(!manager.load_game("不存在的档位").has_value(), "不存在的槽位返回 nullopt");
+    expect(!manager.load_game("不存在的槽位").has_value(), "不存在的槽位返回 nullopt");
     check_rejected_writes(manager, game_over);
 }
 
@@ -259,7 +278,8 @@ void check_database_persistence() {
     const core::GameState game_over = make_game_over_state();
     const auto saved = reopened.load_game("完整对局");
     expect(saved && same_state(saved->state, game_over), "重开数据库后局面仍在");
-    expect(saved && saved->opponent.level() == ai::Level::Search, "重开数据库后档位仍在");
+    expect(saved && ai::same_strategy(saved->opponent, ai::level_preset(ai::Level::Search)),
+           "重开数据库后对手配置仍在");
 }
 
 void check_invalid_schemas() {
@@ -277,8 +297,8 @@ void check_save_order() {
     {
         storage::SaveManager manager(kSortDbPath);
         const core::GameState state = make_full_state();
-        manager.save_game("beta", state, ai::kDefaultLevel, core::RngState{});
-        manager.save_game("alpha", state, ai::kDefaultLevel, core::RngState{});
+        manager.save_game("beta", state, ai::level_preset(), core::RngState{});
+        manager.save_game("alpha", state, ai::level_preset(), core::RngState{});
     }
     {
         storage::Database db(kSortDbPath);

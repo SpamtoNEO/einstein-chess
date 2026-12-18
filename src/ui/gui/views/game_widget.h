@@ -13,7 +13,7 @@
 #include <optional>
 #include <vector>
 
-#include "ai/opponent.h"
+#include "ai/config.h"
 #include "components/board_widget.h"
 #include "components/dice_widget.h"
 #include "components/toast_widget.h"
@@ -49,12 +49,13 @@ public:
     /// @param human_layout 人类布阵，下标 0~5 对应 Board::setup_custom 的落位顺序
     /// @param opponent 布阵页选定的对手，整局保持不变
     void start_new_game(core::Side human_side, const core::Board::Layout& human_layout,
-                        ai::Opponent opponent);
+                        ai::PlayerConfig opponent);
     /// @brief 用存档快照覆盖当前对局；若快照停在 AI 回合会立刻把回合交给 AI。
     /// @param state 从 SaveManager 读出的完整状态
     /// @param opponent 存档记录的对手
     /// @param rng 存档记录的种子和已掷次数
-    void load_game_state(const core::GameState& state, ai::Opponent opponent, core::RngState rng);
+    void load_game_state(const core::GameState& state, ai::PlayerConfig opponent,
+                         core::RngState rng);
     /// @brief 打开走棋帮助，关闭后从原局面继续。
     void show_help();
     /// @brief 测试专用：覆盖三段界面延迟，默认值保持产品节奏。
@@ -98,7 +99,7 @@ private:
     QWidget* make_side_panel();
 
     /// @brief 接管准备好的对局，重置界面并按当前行棋方安排下一步。
-    void enter_game(core::Game&& game, ai::Opponent opponent);
+    void enter_game(core::Game&& game, ai::PlayerConfig opponent);
 
     /// @brief 暂停两个延迟定时器时需要记住的剩余时间。
     /// @note nullopt 表示该定时器当时没有运行；有值表示恢复时应等待的毫秒数。
@@ -137,7 +138,7 @@ private:
     [[nodiscard]] std::optional<QString> try_move(core::Move move);
     /// @brief 若轮到电脑就安排回合，读入已掷骰的局面时直接开始搜索。
     void trigger_ai_if_needed();
-    /// @brief 把当前局面、档位与随机流写进现场快照；失败只告警一次，不打断对局。
+    /// @brief 把当前局面、对手配置与随机流写进现场快照；失败只告警一次，不打断对局。
     /// @note 布阵阶段的局面会被 save_game 拒绝，这里当作“暂无可用快照”直接跳过。
     void snapshot_scene() noexcept;
 
@@ -153,7 +154,7 @@ private:
     [[nodiscard]] std::vector<core::Pos> get_reachable_positions(core::Pos from) const;
 
     core::Game game_;
-    ai::Opponent opponent_;
+    ai::PlayerConfig opponent_;
     std::optional<QString> abort_reason_;  ///< 电脑回合异常时保留原因，并禁止继续操作。
 
     BoardWidget* board_widget_ = nullptr;

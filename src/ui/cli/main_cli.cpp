@@ -1,5 +1,5 @@
 /// @file src/ui/cli/main_cli.cpp
-/// @brief 命令行对局：选档位、选色、布阵、掷骰与走子。
+/// @brief 命令行对局：选对手、选色、布阵、掷骰与走子。
 ///
 /// 对手由 ai 模块扮演，存档经 `storage::SaveManager` 写入 SQLite；人类回合内
 /// 输入 help 查看走法、save 存档、exit 返回主菜单。`--seed` 同时固定骰子与 AI 的随机源，
@@ -67,7 +67,7 @@ bool read_line(std::string& line) {
 
 // 直接回车使用 autosave，局面、对手配置和随机流一起写入。返回 false 表示输入结束。
 bool save(storage::SaveManager& save_manager, const core::GameState& state,
-          const ai::Opponent& opponent, core::RngState rng) {
+          const ai::PlayerConfig& opponent, core::RngState rng) {
     std::cout << "请输入存档名 (直接回车默认名为 autosave) : ";
     std::string save_name;
     if (!read_line(save_name)) {
@@ -89,13 +89,13 @@ bool save(storage::SaveManager& save_manager, const core::GameState& state,
 
 // 单局主循环，直到 phase 进入 GameOver 才返回。人类回合先掷骰再输入走法，
 // 输错不消耗回合；AI 回合自动掷骰并走一步。对手配置整局不变。
-void game_loop(core::Game& game, storage::SaveManager& save_manager, const ai::Opponent& opponent) {
+void game_loop(core::Game& game, storage::SaveManager& save_manager,
+               const ai::PlayerConfig& opponent) {
     // 种子固定骰序，限时搜索还能算完几层则取决于当时的机器负载。
     std::cout << "本局随机种子: " << game.seed() << "（可用 --seed " << game.seed()
               << " 复现骰序）\n\n";
-    const auto& config = opponent.config();
-    if (config.search == ai::SearchKind::Expectiminimax &&
-        config.expectiminimax.time_budget_ms > 0) {
+    if (opponent.search == ai::SearchKind::Expectiminimax &&
+        opponent.expectiminimax.time_budget_ms > 0) {
         std::cout << "本局已启用限时搜索，读档后电脑的走法可能改变。\n";
     }
 
@@ -206,7 +206,7 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, const ai::O
                 // 落子会清空骰点，先留一份用于显示。
                 const int ai_dice = state.current_dice.value_or(0);
 
-                const core::Move move = ai::decide_move(state, config);
+                const core::Move move = ai::decide_move(state, opponent);
                 game.make_move(move.from, move.to);
 
                 std::cout << "电脑掷出了: " << ai_dice << "，从 (" << move.from.x << ","
@@ -348,14 +348,14 @@ int main(int argc, char* argv[]) {
                 const auto saved = save_manager->load_game(slot);
                 if (saved) {
                     if (saved->state.phase != core::Phase::GameOver) {
-                        saved->opponent.prepare();
+                        ai::prepare_opponent(saved->opponent);
                     }
                     game.load_game(saved->state);
                     // 随机流来自存档：只有还原种子与已掷次数，续玩才会走出与存档前
                     // 相同的骰序；AI 的随机源用同一个种子重新播种。
                     game.restore_rng_state(saved->rng);
                     ai::set_random_seed(saved->rng.seed);
-                    std::cout << "已开始游戏 (电脑对手: " << saved->opponent.name()
+                    std::cout << "已开始游戏 (电脑对手: " << ai::opponent_name(saved->opponent)
                               << "; 在你的回合输入 save 可以存档, 输入 exit 可以退出)\n\n";
                     game_loop(game, *save_manager, saved->opponent);
                 } else {
@@ -381,7 +381,7 @@ int main(int argc, char* argv[]) {
             std::cout << "\n输入已结束，退出。\n";
             return 0;
         }
-        std::cout << "电脑对手: " << opponent->name() << "\n\n";
+        std::cout << "电脑对手: " << ai::opponent_name(*opponent) << "\n\n";
 
         std::cout << "【选色阶段】\n";
 

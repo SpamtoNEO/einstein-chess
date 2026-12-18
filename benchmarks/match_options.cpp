@@ -335,11 +335,7 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     if (!level.has_value()) {
         return std::nullopt;
     }
-    const ai::PlayerConfig* preset = ai::level_preset(*level);
-    if (preset == nullptr) {
-        return std::nullopt;
-    }
-    return *preset;
+    return ai::level_preset(*level);
 }
 
 /// @brief 解析十进制整数；与交互式命令行共用 `parse::integers` 的严格规则。

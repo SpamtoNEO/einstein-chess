@@ -15,7 +15,9 @@
 #include <QTimer>
 #include <stdexcept>
 
+#include "ai/ai.h"
 #include "ai/ntuple.h"
+#include "ai/opponent.h"
 #include "gui_fixture.h"
 #include "main_window.h"
 #include "test_directory.h"
@@ -118,7 +120,7 @@ void check_budget() {
         expect(false, "合法预算能生成自定义对手");
         return;
     }
-    const auto& search = choice->config().expectiminimax;
+    const auto& search = choice->expectiminimax;
     expect(start->isEnabled() && search.min_depth == 4 && search.max_depth == 0 &&
                search.node_budget == 7500 && search.time_budget_ms == 420,
            "同时保留两项预算和起始深度");
@@ -145,12 +147,10 @@ void check_fields() {
     path->setText(QStringLiteral("自定义 权重.bin"));
     field<QCheckBox>(setup, "useEndgame")->setChecked(false);
     const auto opponent = setup.get_opponent();
-    expect(opponent && opponent->config().search == ai::SearchKind::Mcts &&
-               opponent->config().mcts.exploration == 0.75 &&
-               !opponent->config().expectiminimax.has_budget() &&
-               opponent->config().weights_path ==
-                   QFileInfo(path->text()).absoluteFilePath().toStdString() &&
-               !opponent->config().endgame_enabled(),
+    expect(opponent && opponent->search == ai::SearchKind::Mcts &&
+               opponent->mcts.exploration == 0.75 && !opponent->expectiminimax.has_budget() &&
+               opponent->weights_path == QFileInfo(path->text()).absoluteFilePath().toStdString() &&
+               !opponent->endgame_enabled(),
            "MCTS 保留权重和探索系数，隐藏的预算不会带入 MCTS");
 
     algorithm->setCurrentIndex(algorithm->findData(static_cast<int>(ai::SearchKind::Defense)));
@@ -158,9 +158,8 @@ void check_fields() {
                !field<QCheckBox>(setup, "useEndgame")->isVisible(),
            "防守档不显示搜索和评估参数");
     const auto defense = setup.get_opponent();
-    expect(defense && defense->config().search == ai::SearchKind::Defense &&
-               defense->config().weights_path.empty() &&
-               defense->config().eval == ai::EvalKind::Race,
+    expect(defense && defense->search == ai::SearchKind::Defense && defense->weights_path.empty() &&
+               defense->eval == ai::EvalKind::Race,
            "切换到基线算法会丢弃隐藏的权重");
 }
 
@@ -232,7 +231,7 @@ void check_setup() {
     board->fill_remaining();
     const auto layout = board->pieces();
     const auto initial = setup.get_opponent();
-    expect(initial && initial->level() == ai::kDefaultLevel, "开局选中默认对手");
+    expect(initial && ai::same_strategy(*initial, ai::level_preset()), "开局选中默认对手");
     for (const auto& preset : ai::kLevelPresets) {
         auto* button = field<QPushButton>(setup, QString::fromUtf8(preset.token));
         button->click();
@@ -240,7 +239,7 @@ void check_setup() {
         expect(button->isVisible() && button->isChecked() &&
                    test_support::has_label(*button, QString::fromUtf8(preset.name)) &&
                    test_support::has_label(*button, QString::fromUtf8(preset.hint)) && selected &&
-                   selected->level() == preset.level,
+                   ai::same_strategy(*selected, preset.config),
                "切换预设时对手名称、说明和实际算法一致");
     }
     field<QPushButton>(setup, "graph")->click();
@@ -248,6 +247,9 @@ void check_setup() {
     const auto board_rect = board->geometry();
     const auto play_rect = start->geometry();
     select_mode(setup, "自定义");
+    const auto custom = setup.get_opponent();
+    expect(custom && ai::same_strategy(*custom, ai::level_preset(ai::Level::Graph)),
+           "切换到自定义但不改参数，开局得到完全相同的图搜索配置");
     auto* nodes = field<QLineEdit>(setup, "graphNodes");
     expect(nodes->isVisible() && !QApplication::activeModalWidget(),
            "从图搜索预设直接展开自定义参数");
@@ -257,7 +259,8 @@ void check_setup() {
     expect(!setup.get_opponent() && !start->isEnabled(), "图预算超限不能开局");
     select_mode(setup, "预设");
     const auto preset = setup.get_opponent();
-    expect(start->isEnabled() && preset && preset->level() == ai::Level::Graph,
+    expect(start->isEnabled() && preset &&
+               ai::same_strategy(*preset, ai::level_preset(ai::Level::Graph)),
            "隐藏的错误不影响原预设");
     select_mode(setup, "自定义");
     expect(!start->isEnabled() && nodes->text().toInt() > ai::kMaxGraphNodes,
@@ -267,8 +270,8 @@ void check_setup() {
     field<QPushButton>(setup, "random")->click();
     select_mode(setup, "自定义");
     const auto choice = setup.get_opponent();
-    expect(choice && !choice->level() && choice->config().graph.max_nodes == 321 &&
-               choice->config().search == ai::SearchKind::Graph && layout == board->pieces(),
+    expect(choice && choice->graph.max_nodes == 321 && choice->search == ai::SearchKind::Graph &&
+               layout == board->pieces(),
            "短暂切换预设后仍保留自定义和原布阵");
 }
 

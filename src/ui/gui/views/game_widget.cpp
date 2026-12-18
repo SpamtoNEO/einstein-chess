@@ -142,7 +142,7 @@ QWidget* GameWidget::make_side_panel() {
 }
 
 void GameWidget::start_new_game(core::Side human_side, const core::Board::Layout& human_layout,
-                                ai::Opponent opponent) {
+                                ai::PlayerConfig opponent) {
     core::Game next;
     next.prepare_new_game(human_side);
     next.submit_layout(human_side, human_layout);
@@ -151,20 +151,21 @@ void GameWidget::start_new_game(core::Side human_side, const core::Board::Layout
     enter_game(std::move(next), std::move(opponent));
 }
 
-void GameWidget::load_game_state(const core::GameState& state, ai::Opponent opponent,
+void GameWidget::load_game_state(const core::GameState& state, ai::PlayerConfig opponent,
                                  core::RngState rng) {
     // 局面和骰序都恢复成功后才替换当前对局。
     core::Game next(rng.seed);
     next.load_game(state);
     next.restore_rng_state(rng);
     enter_game(std::move(next), std::move(opponent));
-    if (!opponent_.level() && state.phase != core::Phase::GameOver &&
-        opponent_.config().expectiminimax.time_budget_ms > 0) {
+    if (state.phase != core::Phase::GameOver &&
+        opponent_.search == ai::SearchKind::Expectiminimax &&
+        opponent_.expectiminimax.time_budget_ms > 0) {
         toast_->show_message(QStringLiteral("本局使用限时搜索，电脑走法可能改变"));
     }
 }
 
-void GameWidget::enter_game(core::Game&& game, ai::Opponent opponent) {
+void GameWidget::enter_game(core::Game&& game, ai::PlayerConfig opponent) {
     cancel_pending_actions();
     game_ = std::move(game);
     opponent_ = std::move(opponent);

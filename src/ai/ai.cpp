@@ -1,7 +1,7 @@
 /// @file src/ai/ai.cpp
 /// @brief 决策分发、随机档、随机源与布阵。
 ///
-/// 搜索和评估由各自的模块实现。这里统一校验阶段、按档位分发，并提供可复现的选步辅助函数。
+/// 搜索和评估由各自的模块实现。这里统一校验阶段、按配置分发，并提供可复现的选步辅助函数。
 
 #include "ai.h"
 
@@ -152,25 +152,6 @@ std::string LevelPreset::description() const {
     return player_name(config) + " · " + std::string(hint);
 }
 
-std::string level_name(Level level) {
-    for (const LevelPreset& preset : kLevelPresets) {
-        if (preset.level == level) {
-            return std::string(preset.name);
-        }
-    }
-    // 兜住通过 static_cast 传入的越界值，避免界面显示空串。
-    return "未知";
-}
-
-std::string_view level_token(Level level) {
-    for (const LevelPreset& preset : kLevelPresets) {
-        if (preset.level == level) {
-            return preset.token;
-        }
-    }
-    return {};
-}
-
 std::optional<Level> parse_level_token(std::string_view token) {
     if (token.empty()) {
         return std::nullopt;
@@ -282,13 +263,13 @@ std::string player_name(const PlayerConfig& config) {
     return name;
 }
 
-const PlayerConfig* level_preset(Level level) noexcept {
+const PlayerConfig& level_preset(Level level) {
     for (const LevelPreset& preset : kLevelPresets) {
         if (preset.level == level) {
-            return &preset.config;
+            return preset.config;
         }
     }
-    return nullptr;
+    throw std::invalid_argument("未知的 AI 档位");
 }
 
 double estimate_win_rate(const core::GameState& state) {
@@ -365,16 +346,6 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config,
         default:
             throw std::invalid_argument("未知的 AI 搜索算法");
     }
-}
-
-core::Move decide_move(const core::GameState& state, Level level,
-                       const std::atomic_bool* cancelled) {
-    const PlayerConfig* config = level_preset(level);
-    if (config == nullptr) {
-        // 枚举值由调用方 static_cast 伪造时显式报错，而不是静默降级到某个档位。
-        throw std::invalid_argument("未知的 AI 档位");
-    }
-    return decide_move(state, *config, nullptr, cancelled);
 }
 
 }  // namespace ai

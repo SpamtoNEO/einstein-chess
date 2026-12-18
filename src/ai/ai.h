@@ -1,7 +1,7 @@
 /// @file src/ai/ai.h
-/// @brief 布阵与走子决策接口，按档位选择不同的决策实现。
+/// @brief 布阵、电脑预设与走子决策接口。
 ///
-/// 各档位共用同一套布阵，走子策略由 `kLevelPresets` 指定。
+/// 各预设共用同一套布阵，走子策略由对局的 `PlayerConfig` 决定。
 /// 决策只读传入的局面，合法着法与胜负判定复用 core。
 /// 决策线程各自维护随机种子和 n-tuple 权重缓存。
 
@@ -9,7 +9,6 @@
 
 #include <array>
 #include <atomic>
-#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <memory>
@@ -35,7 +34,7 @@ public:
     }
 };
 
-/// @brief 存档记录预设的枚举值。新值追加在末尾，菜单顺序由 `kLevelPresets` 决定。
+/// @brief 预设标识。菜单顺序由 `kLevelPresets` 决定，选定后只保留配置。
 enum class Level : std::uint8_t {
     Random,  ///< 在合法走法中均匀随机选择。
     Search,  ///< 固定深度的 Expectiminimax（期望搜索）+ 竞速胜率评估。
@@ -57,7 +56,7 @@ struct LevelPreset {
 };
 
 /// @brief 档位预设表；新增档位只改这里与 `Level` 的枚举定义。
-/// @note token 必须唯一且非空；`kAllLevels` 由这张表派生，避免两份档位列表漂移。
+/// @note 各预设的标识和非空 token 必须唯一。
 /// @note 菜单顺序不表示棋力。为缩短玩家等待时间，部分档位使用低于 `config.h` 默认值的预算。
 inline const auto kLevelPresets = [] {
     PlayerConfig graph{SearchKind::Graph};
@@ -93,43 +92,9 @@ inline const auto kBotzoneConfig = [] {
 ///       因此两者是同一个布阵的两种写法。
 inline constexpr core::Board::Layout kDefaultLayout{1, 2, 5, 6, 3, 4};
 
-/// @brief 未显式指定档位时使用的 AI。
+/// @brief 命令行、图形界面和配对赛的默认预设。
 /// @note 更换默认档前按 docs/DESIGN.md 的约定进行配对比赛。
 inline constexpr Level kDefaultLevel = Level::Search;
-
-/// @brief 全部预设编号，供校验存档和遍历测试使用。
-/// @note 长度由预设表推导，新增档位不需要再维护第二份列表。
-inline const auto kAllLevels = [] {
-    std::array<Level, kLevelPresets.size()> levels{};
-    for (std::size_t i = 0; i < kLevelPresets.size(); ++i) {
-        levels[i] = kLevelPresets[i].level;
-    }
-    return levels;
-}();
-
-/// @brief 判断枚举值是否是已定义的 AI 档位。
-/// @param level 待检查的档位
-/// @return 属于 kAllLevels 时返回 true；越界的枚举值返回 false
-/// @note 存档与协议边界用它拒绝 `static_cast<Level>(99)` 这类值，
-///       避免把非法档位写进数据库或交给 `decide_move()`。
-[[nodiscard]] inline bool is_valid_level(Level level) noexcept {
-    for (const Level candidate : kAllLevels) {
-        if (candidate == level) {
-            return true;
-        }
-    }
-    return false;
-}
-
-/// @brief AI 档位的展示名，供 CLI / GUI 输出或日志使用。
-/// @param level 待取名的档位
-/// @return `kLevelPresets` 中的中文名称；传入越界的枚举值时返回"未知"
-[[nodiscard]] std::string level_name(Level level);
-
-/// @brief AI 档位的命令行/CSV 标记。
-/// @param level 待取标记的档位
-/// @return `kLevelPresets` 中的小写 ASCII 标记；传入越界的枚举值时返回空串
-[[nodiscard]] std::string_view level_token(Level level);
 
 /// @brief 把命令行/CSV 标记解析成档位，大小写不敏感。
 /// @param token 待解析的标记，例如 `random`、`search`、`mcts`
@@ -161,10 +126,9 @@ inline const auto kAllLevels = [] {
 /// @return 搜索名 +（评估为 n-tuple 时的）“ + n-tuple”
 [[nodiscard]] std::string player_name(const PlayerConfig& config);
 
-/// @brief 查找档位预设。
-/// @param level 档位
-/// @return 指向静态预设的指针；越界枚举值返回 `nullptr`
-[[nodiscard]] const PlayerConfig* level_preset(Level level) noexcept;
+/// @brief 取出预设配置。需要调整参数时复制一份再改。
+/// @throws std::invalid_argument 没有对应的预设。
+[[nodiscard]] const PlayerConfig& level_preset(Level level = kDefaultLevel);
 
 /// 返回该方的布阵方案，即 `kDefaultLayout`。
 /// 返回值语义与 core::Board::setup_custom 的 layout 参数一致：
@@ -213,21 +177,8 @@ private:
 /// @throws SearchCancelled 检测到调用方取消
 /// @throws std::invalid_argument 组合非法、阶段不对或没有合法着法
 /// @throws std::runtime_error 所需的四子表或 n-tuple 权重缺失、格式不符或校验失败
-/// @note 这是唯一的组合入口；`decide_move(Level)` 只是查预设后转调本函数。
 [[nodiscard]] core::Move decide_move(const core::GameState& state, const PlayerConfig& config,
                                      SearchCache* cache = nullptr,
-                                     const std::atomic_bool* cancelled = nullptr);
-
-/// @brief 为当前回合方选择一步走法。
-/// @param state 当前对局状态，只读
-/// @param level AI 档位，默认 `kDefaultLevel`
-/// @param cancelled 本次请求的取消标志，生命周期与组合接口相同
-/// @return 一步合法走法；具体策略由 level 决定
-/// @throws SearchCancelled 检测到调用方取消
-/// @throws std::invalid_argument phase 不是 `Thinking`，
-///         或 level 不是已定义的档位
-/// @throws std::invalid_argument 枚举不到任何合法着法（局面不自洽）
-[[nodiscard]] core::Move decide_move(const core::GameState& state, Level level = kDefaultLevel,
                                      const std::atomic_bool* cancelled = nullptr);
 
 }  // namespace ai

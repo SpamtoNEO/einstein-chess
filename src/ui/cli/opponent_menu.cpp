@@ -13,6 +13,8 @@
 #include <system_error>
 #include <utility>
 
+#include "ai/ai.h"
+#include "ai/opponent.h"
 #include "menu_input.h"
 #include "parse/integer.h"
 
@@ -88,7 +90,7 @@ bool ask_search(ai::ExpectiminimaxConfig& search) {
     return ask_integer("起始深度", search.min_depth, 1, limit);
 }
 
-std::optional<ai::Opponent> customize() {
+std::optional<ai::PlayerConfig> customize() {
     std::cout << "【自定义对手】回车沿用方括号内的值，输入 back 返回算法选择。\n";
     for (std::size_t i = 0; i < ai::kSearchKinds.size(); ++i) {
         std::cout << i + 1 << ". " << ai::player_name(ai::custom_defaults(ai::kSearchKinds[i]))
@@ -139,27 +141,27 @@ std::optional<ai::Opponent> customize() {
             return std::nullopt;
         }
     }
-    return ai::Opponent(std::move(config));
+    return config;
 }
 
 }  // namespace
 
-std::optional<ai::Opponent> choose_opponent() {
+std::optional<ai::PlayerConfig> choose_opponent() {
     const auto custom = static_cast<int>(ai::kLevelPresets.size()) + 1;
     while (std::cin) {
+        auto opponent = ai::level_preset();
         std::cout << "请选择电脑对手:\n";
         for (std::size_t i = 0; i < ai::kLevelPresets.size(); ++i) {
             const auto& preset = ai::kLevelPresets[i];
             std::cout << i + 1 << ". " << preset.name << "  " << preset.description() << '\n';
         }
-        std::cout << custom << ". 自定义\n请输入编号 (直接回车默认 "
-                  << ai::level_name(ai::kDefaultLevel) << "): ";
+        std::cout << custom << ". 自定义\n请输入编号 (直接回车默认 " << ai::opponent_name(opponent)
+                  << "): ";
         std::string line;
         if (!std::getline(std::cin, line)) {
             break;
         }
         try {
-            ai::Opponent opponent;
             if (!line.empty()) {
                 const auto index = menu_number(line, custom);
                 if (!index) {
@@ -173,10 +175,10 @@ std::optional<ai::Opponent> choose_opponent() {
                     }
                     opponent = std::move(*choice);
                 } else {
-                    opponent = ai::kLevelPresets[static_cast<std::size_t>(*index - 1)].level;
+                    opponent = ai::kLevelPresets[static_cast<std::size_t>(*index - 1)].config;
                 }
             }
-            opponent.prepare();
+            ai::prepare_opponent(opponent);
             return opponent;
         } catch (const std::exception& e) {
             std::cout << "无法使用该对手: " << e.what() << "\n\n";

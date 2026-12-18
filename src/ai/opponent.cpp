@@ -1,11 +1,11 @@
 /// @file src/ai/opponent.cpp
-/// @brief 解析对手预设，检查自定义参数与外部数据。
+/// @brief 对局配置的初值、校验、展示和资源准备。
 
 #include "opponent.h"
 
 #include <stdexcept>
-#include <utility>
 
+#include "ai.h"
 #include "ntuple.h"
 
 namespace ai {
@@ -19,42 +19,51 @@ PlayerConfig custom_defaults(SearchKind search) {
     return PlayerConfig{search};
 }
 
-Opponent::Opponent(PlayerConfig config) : choice_(std::move(config)) {
-    const auto& settings = std::get<PlayerConfig>(choice_);
-    if (!is_valid_player_config(settings) || settings.mcts.playouts > kMaxMctsPlayouts) {
-        throw std::invalid_argument("自定义对手的算法或参数不合法");
+void validate_opponent(const PlayerConfig& config) {
+    if (!is_valid_player_config(config) || config.mcts.playouts > kMaxMctsPlayouts) {
+        throw std::invalid_argument("对手的算法或参数不合法");
     }
-    if ((settings.eval != EvalKind::Ntuple && !settings.weights_path.empty()) ||
-        settings.weights_path.find_first_of("\r\n\0", 0, 3) != std::string::npos) {
-        throw std::invalid_argument("自定义对手的权重路径不合法");
+    if ((config.eval != EvalKind::Ntuple && !config.weights_path.empty()) ||
+        config.weights_path.find_first_of("\r\n\0", 0, 3) != std::string::npos) {
+        throw std::invalid_argument("对手的权重路径不合法");
     }
 }
 
-std::optional<Level> Opponent::level() const {
-    if (const auto* preset = std::get_if<Level>(&choice_)) {
-        return *preset;
+bool same_strategy(const PlayerConfig& lhs, const PlayerConfig& rhs) {
+    if (lhs.search != rhs.search || lhs.eval != rhs.eval ||
+        lhs.endgame_enabled() != rhs.endgame_enabled() || lhs.weights_path != rhs.weights_path) {
+        return false;
     }
-    return std::nullopt;
-}
-
-const PlayerConfig& Opponent::config() const& {
-    if (const auto preset = level()) {
-        if (const auto* settings = level_preset(*preset)) {
-            return *settings;
+    switch (lhs.search) {
+        case SearchKind::Expectiminimax: {
+            const auto& a = lhs.expectiminimax;
+            const auto& b = rhs.expectiminimax;
+            return a.max_depth == b.max_depth && a.min_depth == b.min_depth &&
+                   a.node_budget == b.node_budget && a.time_budget_ms == b.time_budget_ms;
         }
-        throw std::invalid_argument("未知的 AI 档位");
+        case SearchKind::Mcts:
+            return lhs.mcts.playouts == rhs.mcts.playouts &&
+                   lhs.mcts.leaf_search_depth == rhs.mcts.leaf_search_depth &&
+                   lhs.mcts.exploration == rhs.mcts.exploration;
+        case SearchKind::Graph:
+            return lhs.graph.max_nodes == rhs.graph.max_nodes;
+        case SearchKind::Random:
+        case SearchKind::Greedy:
+        case SearchKind::Defense:
+            return true;
     }
-    return std::get<PlayerConfig>(choice_);
+    return false;
 }
 
-std::string Opponent::name() const {
-    if (const auto preset = level()) {
-        return level_name(*preset);
+std::string opponent_name(const PlayerConfig& config) {
+    for (const auto& preset : kLevelPresets) {
+        if (same_strategy(config, preset.config)) {
+            return std::string(preset.name);
+        }
     }
-    const auto& settings = config();
-    std::string name = "自定义 · " + player_name(settings);
-    if (settings.search == SearchKind::Expectiminimax) {
-        const auto& search = settings.expectiminimax;
+    std::string name = "自定义 · " + player_name(config);
+    if (config.search == SearchKind::Expectiminimax) {
+        const auto& search = config.expectiminimax;
         if (search.max_depth > 0) {
             name += " " + std::to_string(search.max_depth) + " 层";
         }
@@ -64,22 +73,22 @@ std::string Opponent::name() const {
         if (search.time_budget_ms > 0) {
             name += " " + std::to_string(search.time_budget_ms) + " ms";
         }
-    } else if (settings.search == SearchKind::Mcts) {
-        name += " " + std::to_string(settings.mcts.playouts) + " 次";
-    } else if (settings.search == SearchKind::Graph) {
-        name += " " + std::to_string(settings.graph.max_nodes) + " 节点";
+    } else if (config.search == SearchKind::Mcts) {
+        name += " " + std::to_string(config.mcts.playouts) + " 次";
+    } else if (config.search == SearchKind::Graph) {
+        name += " " + std::to_string(config.graph.max_nodes) + " 节点";
     }
     return name;
 }
 
-void Opponent::prepare() const {
-    const auto& settings = config();
-    if (settings.eval == EvalKind::Ntuple) {
-        const auto path = settings.weights_path.empty() ? detail::default_ntuple_weights_path()
-                                                        : settings.weights_path;
+void prepare_opponent(const PlayerConfig& config) {
+    validate_opponent(config);
+    if (config.eval == EvalKind::Ntuple) {
+        const auto path = config.weights_path.empty() ? detail::default_ntuple_weights_path()
+                                                      : config.weights_path;
         [[maybe_unused]] const auto& weights = detail::cached_ntuple_weights(path);
     }
-    if (settings.endgame_enabled()) {
+    if (config.endgame_enabled()) {
         preload_endgame_table();
     }
 }

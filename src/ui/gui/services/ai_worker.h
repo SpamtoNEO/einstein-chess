@@ -9,19 +9,19 @@
 #include <memory>
 #include <variant>
 
-#include "ai/opponent.h"
+#include "ai/config.h"
 #include "core/game.h"
 
 namespace gui {
 
 /// @brief 每次请求有独立的局面副本。两条线程只通过取消标志共享可变状态。
 struct AiTask {
-    AiTask(const core::Game& game, const ai::Opponent& choice)
+    AiTask(const core::Game& game, const ai::PlayerConfig& choice)
         : state(game.get_state()), opponent(choice), seed(game.seed()) {
     }
 
     const core::GameState state;
-    const ai::Opponent opponent;
+    const ai::PlayerConfig opponent;
     const unsigned int seed;
     std::atomic_bool cancelled{false};
 };
@@ -33,7 +33,7 @@ using AiResult = std::variant<core::Move, QString>;
 class AiWorker : public QObject {
     Q_OBJECT
 public slots:
-    /// @brief 按本次请求的种子和档位选步，不让异常穿过 Qt 事件循环。
+    /// @brief 按本次请求的种子和配置选步，不让异常穿过 Qt 事件循环。
     void search(const std::shared_ptr<AiTask>& task);
 
 signals:
