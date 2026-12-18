@@ -84,7 +84,7 @@ int main(int argc, char** argv) {
         widget.show();
         app.processEvents();
 
-        auto* history = widget.findChild<QListWidget*>();
+        auto* history = widget.findChild<QListWidget*>("historyList");
         auto* roll = find_button(widget, QStringLiteral("掷骰子"));
         expect(history != nullptr, "对局页暴露历史列表");
         expect(roll != nullptr, "对局页暴露掷骰按钮");

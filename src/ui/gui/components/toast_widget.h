@@ -12,14 +12,7 @@ class QPropertyAnimation;
 
 namespace gui {
 
-/// @brief 自动消失的提示条控件（QWidget 子类），外观由样式表中的 QLabel#toast 规则决定。
-///
-/// 它不独立成窗口，而是挂在调用方身上靠 move() 绝对定位，因此不参与父控件布局；
-/// 位置只在 show_message() 里计算一次，父控件之后缩放不会跟随。
-///
-/// 典型用法：调用 show_message() 显示一句话，先淡入、停留 duration 毫秒、再淡出并隐藏，
-/// 期间不需要调用方再操心任何事。
-///
+/// @brief 提示条显示时相对父控件定位，淡出后自动隐藏。
 /// @note 透明度挂在容器上、阴影挂在文字标签上：一个控件同时只能有一个 QGraphicsEffect，
 ///       拆成两层才能既保留阴影又真正做淡入淡出（QWidget::setWindowOpacity 对子控件无效）。
 class ToastWidget : public QWidget {
@@ -30,7 +23,7 @@ public:
     explicit ToastWidget(QWidget* parent);
 
     /// @brief 显示一条提示，并重新开始倒计时。
-    /// @param msg 提示文本，会原样显示（不自动换行，宽度由文本自然撑开）
+    /// @param msg 提示文本，过长时在右侧显示省略号
     /// @param duration 从显示到开始淡出的毫秒数，包含淡入时间
     /// @note 重复调用会停掉进行中的动画与计时，从当前透明度重新淡入，不会出现两条提示叠加。
     void show_message(const QString& msg, int duration = 2500);

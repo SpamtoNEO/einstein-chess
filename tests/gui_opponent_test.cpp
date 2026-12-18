@@ -161,7 +161,7 @@ void check_fields() {
 void check_setup() {
     gui::SetupWidget setup;
     setup.show();
-    auto* menu = field<QComboBox>(setup);
+    auto* menu = field<QComboBox>(setup, "opponentPreset");
     auto* edit = field<QPushButton>(setup, "editOpponent");
     auto* hint = field<QLabel>(setup, "opponentHint");
     auto* board = field<gui::SetupBoard>(setup);

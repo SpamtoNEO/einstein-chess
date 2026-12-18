@@ -69,25 +69,25 @@ int main(int argc, char* argv[]) {
 
     const QtMessageHandler previous_handler = qInstallMessageHandler(capture_message);
     {
-        gui::SetupWidget dialog;
-        dialog.show();
+        gui::SetupWidget setup;
+        setup.show();
         app.processEvents();
 
-        auto* combo = dialog.findChild<QComboBox*>();
-        expect(combo != nullptr, "布阵页里有算法下拉框");
+        auto* combo = setup.findChild<QComboBox*>("opponentPreset");
+        expect(combo != nullptr, "布阵页里有对手下拉框");
         if (combo != nullptr) {
             // 根因断言：像素字号的 pointSize() 是 -1，弹出层套用这份字体时才会告警。
             const QFont combo_font = combo->font();
             std::cout << "下拉框字体: pointSize=" << combo_font.pointSize()
                       << " pixelSize=" << combo_font.pixelSize() << '\n';
-            expect(combo_font.pointSize() > 0, "算法下拉框的字体带点字号");
-            expect(combo_font.pixelSize() <= 0, "算法下拉框的字体不带像素字号");
+            expect(combo_font.pointSize() > 0, "对手下拉框的字体带点字号");
+            expect(combo_font.pixelSize() <= 0, "对手下拉框的字体不带像素字号");
 
             // 真实路径：展开候选列表，弹出层在这一步创建并继承样式字体。
             combo->showPopup();
             expect(test_support::wait_until([&] { return combo->view()->isVisible(); }, 1000,
                                             "下拉列表可见"),
-                   "算法候选列表展开");
+                   "对手候选列表展开");
             combo->hidePopup();
             app.processEvents();
         }
@@ -101,7 +101,7 @@ int main(int argc, char* argv[]) {
             std::cout << "捕获到字体警告: " << message.toStdString() << '\n';
         }
     }
-    expect(!font_warning_seen, "展开算法下拉框不触发 QFont 字号警告");
+    expect(!font_warning_seen, "展开对手下拉框不触发 QFont 字号警告");
 
     return test_support::finish();
 }

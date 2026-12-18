@@ -125,6 +125,7 @@ void SetupWidget::add_opponent_controls(QVBoxLayout& column) {
     column.addLayout(row);
 
     level_combo_ = new QComboBox(this);
+    level_combo_->setObjectName(QStringLiteral("opponentPreset"));
     for (const auto& preset : ai::kLevelPresets) {
         QString title = QString::fromUtf8(preset.name);
         if (preset.level == ai::kDefaultLevel) {

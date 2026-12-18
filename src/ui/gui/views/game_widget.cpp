@@ -37,7 +37,6 @@ namespace gui {
 
 GameWidget::GameWidget(QWidget* parent, const AudioActions& audio)
     : QWidget(parent), roll_timer_(this), ai_timer_(this) {
-    // 页面底色由 style.qss 的 #gamePage 提供。
     setObjectName("gamePage");
     setAttribute(Qt::WA_StyledBackground);
 
@@ -163,7 +162,7 @@ void GameWidget::load_game_state(const core::GameState& state, ai::Opponent oppo
     enter_game(std::move(next), std::move(opponent));
     if (!opponent_.level() && state.phase != core::Phase::GameOver &&
         opponent_.config().expectiminimax.time_budget_ms > 0) {
-        show_message(QStringLiteral("本局使用限时搜索，电脑走法可能改变"));
+        toast_->show_message(QStringLiteral("本局使用限时搜索，电脑走法可能改变"));
     }
 }
 
@@ -172,8 +171,7 @@ void GameWidget::enter_game(core::Game&& game, ai::Opponent opponent) {
     game_ = std::move(game);
     opponent_ = std::move(opponent);
 
-    game_aborted_ = false;
-    abort_reason_.clear();
+    abort_reason_.reset();
     selected_pos_.reset();
     history_->clear_moves();
     toast_->hide_now();
@@ -218,7 +216,7 @@ void GameWidget::on_exit_clicked() {
 }
 
 void GameWidget::on_roll_dice_clicked() {
-    if (game_aborted_) {
+    if (abort_reason_) {
         return;
     }
     // 立刻禁用，防止延迟期间被连点造成重复掷骰。
@@ -238,14 +236,14 @@ void GameWidget::on_roll_dice_timeout() {
     } catch (const std::exception& e) {
         // 正常路径不可达（按钮按阶段禁用）；失败后也必须 update_ui()，否则按钮停在禁用态。
         qDebug() << "掷骰子失败:" << e.what();
-        show_message(QStringLiteral("掷骰失败: ") + QString::fromUtf8(e.what()));
+        toast_->show_message(QStringLiteral("掷骰失败: ") + QString::fromUtf8(e.what()));
         update_ui();
     }
 }
 
 void GameWidget::on_save_clicked() {
-    if (game_aborted_) {
-        show_message(QStringLiteral("对局已中止，无法保存"));
+    if (abort_reason_) {
+        toast_->show_message(QStringLiteral("对局已中止，无法保存"));
         return;
     }
 
@@ -270,19 +268,15 @@ void GameWidget::on_save_clicked() {
         std::string name = dialog.get_save_name();
         storage::SaveManager save_manager(storage::kDefaultDbPath);
         save_manager.save_game(name, game_.get_state(), opponent_, game_.rng_state());
-        show_message(QStringLiteral("游戏已保存"));
+        toast_->show_message(QStringLiteral("游戏已保存"));
     } catch (const std::exception& e) {
         PanelDialog::alert(this, QStringLiteral("保存失败"), QString::fromUtf8(e.what()));
     }
 }
 
-void GameWidget::show_message(const QString& msg) {
-    toast_->show_message(msg);
-}
-
 bool GameWidget::can_player_move() const {
     const auto& state = game_.get_state();
-    return !game_aborted_ && state.phase == core::Phase::Thinking &&
+    return !abort_reason_ && state.phase == core::Phase::Thinking &&
            state.current_side == state.player1_side;
 }
 
@@ -311,7 +305,7 @@ void GameWidget::on_cell_clicked(core::Pos pos) {
             selected_pos_ = pos;
             update_ui();
         } else if (state.board.at(pos).side == state.player1_side) {
-            show_message(QStringLiteral("这个棋子本回合不能动"));
+            toast_->show_message(QStringLiteral("这个棋子本回合不能动"));
         }
         return;
     }
@@ -322,7 +316,7 @@ void GameWidget::on_cell_clicked(core::Pos pos) {
             selected_pos_ = pos;
         } else {
             selected_pos_.reset();
-            show_message(QStringLiteral("移动失败: ") + *error);
+            toast_->show_message(QStringLiteral("移动失败: ") + *error);
         }
         update_ui();
     }
@@ -356,7 +350,7 @@ std::optional<QString> GameWidget::try_move(core::Move move) {
 
 void GameWidget::trigger_ai_if_needed() {
     // 中止态下棋盘与按钮都不推进对局。
-    if (game_aborted_) {
+    if (abort_reason_) {
         return;
     }
     const auto& state = game_.get_state();
@@ -415,7 +409,6 @@ void GameWidget::cancel_pending_actions() {
 void GameWidget::abort_game(const QString& reason) {
     // 异常不能翻译成“过一手”去清骰/换边，否则掩盖真实缺陷；只冻结界面，保留原局面。
     cancel_pending_actions();
-    game_aborted_ = true;
     abort_reason_ = reason;
     // 中止时也留一份现场：异常多半发生在掷骰或走子途中，这时局面最值得保留。
     snapshot_scene();
@@ -425,7 +418,7 @@ void GameWidget::abort_game(const QString& reason) {
 
 void GameWidget::handle_ai_turn() {
     // 已中止或已返回主页：排队的回调直接返回，不推进对局。
-    if (game_aborted_) {
+    if (abort_reason_) {
         return;
     }
     // 回调前可能读入了另一局，重新核对行棋方和阶段。
@@ -494,8 +487,8 @@ void GameWidget::update_ui() {
     const auto& state = game_.get_state();
 
     // 中止态：棋盘只显示、不接受点击；保存也禁用，异常局面不写档。
-    board_widget_->setEnabled(!game_aborted_);
-    save_btn_->setEnabled(!game_aborted_);
+    board_widget_->setEnabled(!abort_reason_);
+    save_btn_->setEnabled(!abort_reason_);
 
     // 只有人类可操作时才计算高亮，AI 回合喂空数组。
     std::vector<core::Pos> selectable_pos;
@@ -519,11 +512,11 @@ void GameWidget::update_ui() {
 
 void GameWidget::update_status(const core::GameState& state) {
     // 中止优先于一切：不显示回合文案，也不允许掷骰。
-    if (game_aborted_) {
+    if (abort_reason_) {
         turn_pill_->setText(QStringLiteral("异常"));
         theme::set_variant(turn_pill_, QStringLiteral("error"));
         status_label_->setText(
-            QStringLiteral("对局异常：%1；请返回主页后重新开局或读档。").arg(abort_reason_));
+            QStringLiteral("对局异常：%1；请返回主页后重新开局或读档。").arg(*abort_reason_));
         roll_btn_->setEnabled(false);
         return;
     }

@@ -76,7 +76,7 @@ void check_save_pause(bool accept) {
     widget.set_action_delays(1, delay_ms, delay_ms);
     widget.resize(900, 700);
     widget.show();
-    auto* history = widget.findChild<QListWidget*>();
+    auto* history = widget.findChild<QListWidget*>("historyList");
     auto* save = find_button(widget, QStringLiteral("保存"));
     expect(history && save, "保存暂停用例找到历史列表和保存按钮");
     if (!history || !save) {

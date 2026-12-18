@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "ai/ai.h"
+#include "components/board_art.h"
 #include "components/board_widget.h"
 #include "components/result_overlay.h"
 #include "core/board.h"
@@ -41,14 +42,9 @@ core::GameState human_turn_state() {
 }
 
 /// @brief 向棋盘控件发送一次左键按下，坐标是格子中心。
-///
-/// 测试的正方形棋盘从边框内沿开始算格子。
-/// 屏幕坐标的横轴对应列 y，纵轴对应行 x。
-void click_cell(gui::BoardWidget* board, const core::Pos& pos) {
-    const QRect grid = board->contentsRect();
-    const int cell = grid.width() / static_cast<int>(core::Board::kSize);
-    const QPointF local = grid.topLeft() + QPoint(static_cast<int>(pos.y) * cell + cell / 2,
-                                                  static_cast<int>(pos.x) * cell + cell / 2);
+void click_cell(gui::BoardWidget* board, core::Pos pos) {
+    const gui::BoardGeometry geometry(board->contentsRect());
+    const QPointF local = geometry.cell(pos).center();
     QMouseEvent press(QEvent::MouseButtonPress, local, board->mapToGlobal(local.toPoint()),
                       Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
     QCoreApplication::sendEvent(board, &press);
@@ -130,8 +126,6 @@ int main(int argc, char** argv) {
         return test_support::finish();
     }
 
-    board->setFixedSize(500, 500);
-
     // sendEvent 同步完成点击和历史更新，两次点击之间无需等待定时器。
     auto* empty = history->findChild<QLabel*>("emptyHistory");
     test_support::expect(empty && !empty->isHidden() && history->count() == 0,
@@ -187,6 +181,9 @@ int main(int argc, char** argv) {
 
     // 吃子：红 3 从 (1,2) 走到 (2,2) 吃掉蓝 1，历史要写明被吃的棋子。
     widget.load_game_state(capture_state(), ai::Level::Random, core::RngState{});
+    widget.resize(1366, 768);
+    app.processEvents();
+    test_support::expect(board->width() > board->height(), "宽窗口里能在居中的棋盘上落子");
     const int before_capture = history->count();
     click_cell(board, {1, 2});
     click_cell(board, {2, 2});

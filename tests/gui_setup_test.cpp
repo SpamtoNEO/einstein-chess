@@ -104,7 +104,7 @@ void check_pages() {
     auto* setup = window.findChild<gui::SetupWidget*>();
     auto* game = window.findChild<gui::GameWidget*>();
     auto* board = window.findChild<gui::SetupBoard*>();
-    auto* levels = setup ? setup->findChild<QComboBox*>() : nullptr;
+    auto* levels = setup ? setup->findChild<QComboBox*>("opponentPreset") : nullptr;
     if (!pages || !menu || !setup || !game || !board || !levels) {
         expect(false, "主窗口有完整的三页与布阵棋盘");
         return;

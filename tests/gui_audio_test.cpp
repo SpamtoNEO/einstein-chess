@@ -52,7 +52,7 @@ void check_buttons(ma_engine& engine, gui::AudioPlayer& audio) {
     auto* start = find_button(window, QStringLiteral("开始新游戏"));
     auto* setup = window.findChild<gui::SetupWidget*>();
     auto* game = window.findChild<gui::GameWidget*>();
-    auto* levels = setup ? setup->findChild<QComboBox*>() : nullptr;
+    auto* levels = setup ? setup->findChild<QComboBox*>("opponentPreset") : nullptr;
     if (!start || !game || !levels) {
         expect(false, "可以从主页通过布阵进入对局");
         return;

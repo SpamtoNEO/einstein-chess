@@ -131,9 +131,6 @@ private:
     void finish_ai_turn();
     /// @brief 走子失败时返回原因，成功时统一记录、刷新并安排下一回合。
     [[nodiscard]] std::optional<QString> try_move(core::Move move);
-    /// @brief 用悬浮 Toast 提示一句，到期自动消失。
-    /// @param msg 提示正文
-    void show_message(const QString& msg);
     /// @brief 若轮到电脑就安排回合，读入已掷骰的局面时直接开始搜索。
     void trigger_ai_if_needed();
     /// @brief 把当前局面、档位与随机流写进现场快照；失败只告警一次，不打断对局。
@@ -149,20 +146,20 @@ private:
     /// @brief 选中某枚棋子后它能落到的全部格子，供棋盘画可达圈。
     /// @param from 起点，调用方保证是当前可动棋子之一
     /// @return 从本回合合法走法中筛选出的落点，含己方棋子所在格
-    std::vector<core::Pos> get_reachable_positions(core::Pos from) const;
+    [[nodiscard]] std::vector<core::Pos> get_reachable_positions(core::Pos from) const;
 
-    core::Game game_;                      ///< 唯一的对局对象，所有规则进出的门
-    ai::Opponent opponent_;                ///< 本局对手，开新局或读档时替换
-    bool game_aborted_{false};             ///< true 时对局因电脑回合异常而中止，禁止继续操作
-    QString abort_reason_;                 ///< 中止原因，仅在 game_aborted_ 为 true 时有效
-    BoardWidget* board_widget_ = nullptr;  ///< 棋盘绘制者，也是 cell_clicked 的来源
-    DiceWidget* dice_widget_ = nullptr;    ///< 骰子点数展示，nullopt 表示未掷
-    QLabel* status_label_ = nullptr;       ///< 顶部状态文案
-    QLabel* turn_pill_ = nullptr;          ///< 回合徽标，常驻显示“你 / 电脑”，颜色随状态变
-    ToastWidget* toast_ = nullptr;         ///< 悬浮提示，构造末尾创建并先隐藏
-    ResultOverlay* result_ = nullptr;      ///< 本局最后一手落定后才显示
-    QPushButton* roll_btn_ = nullptr;      ///< 掷骰子，可用性完全由 update_ui() 决定
-    QPushButton* save_btn_ = nullptr;      ///< 保存；未开局/中止时禁用，其余时刻可点
+    core::Game game_;
+    ai::Opponent opponent_;
+    std::optional<QString> abort_reason_;  ///< 电脑回合异常时保留原因，并禁止继续操作。
+
+    BoardWidget* board_widget_ = nullptr;
+    DiceWidget* dice_widget_ = nullptr;
+    QLabel* status_label_ = nullptr;
+    QLabel* turn_pill_ = nullptr;
+    ToastWidget* toast_ = nullptr;
+    ResultOverlay* result_ = nullptr;
+    QPushButton* roll_btn_ = nullptr;
+    QPushButton* save_btn_ = nullptr;
     MoveHistory* history_ = nullptr;
     std::optional<core::Pos> selected_pos_;  ///< 人类已选起点；nullopt 表示未选
 
@@ -171,14 +168,10 @@ private:
     std::optional<AiResult> ai_result_;  ///< 仅界面线程访问，等展示或保存结束后消费
     bool saving_{false};                 ///< 保存对话框的嵌套事件循环仍可收到计算结果
 
-    /// 延迟动作全部用成员 QTimer 而不是 QTimer::singleShot：
-    /// singleShot 没有句柄，开了新局或读了档也取消不掉，旧回调会落到新局上。
-    QTimer roll_timer_;  ///< 人类掷骰的延迟，单发
-    QTimer ai_timer_;    ///< AI 回合的延迟，单发；两次启动共用同一支定时器
+    // 开新局或读档时必须能取消旧回调。
+    QTimer roll_timer_;
+    QTimer ai_timer_;
 
-    /// 三段延迟允许测试通过 set_action_delays 覆盖；产品默认值即下面的初值，
-    /// 写成成员而不是散在 on_roll_dice_clicked / trigger_ai_if_needed / handle_ai_turn
-    /// 里的字面量，测试才能把整条链路压到毫秒级而不必 sleep 真实时长。
     int roll_delay_ms_{400};        ///< on_roll_dice_clicked 里真正掷骰前的等待
     int after_move_delay_ms_{500};  ///< 人类走子后到 AI 开始回合的等待
     int think_delay_ms_{800};       ///< 展示电脑骰点的最短时间，搜索同时进行

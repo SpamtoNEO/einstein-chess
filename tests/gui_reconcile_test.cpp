@@ -31,7 +31,7 @@ void check_stale_reply(const core::GameState& thinking) {
     std::shared_ptr<AiTask> current;
     gui::GameWidget widget;
     widget.set_action_delays(0, 0, 0);
-    auto* history = widget.findChild<QListWidget*>();
+    auto* history = widget.findChild<QListWidget*>("historyList");
     expect(history != nullptr, "重读用例找到历史列表");
     if (!history) {
         return;
@@ -92,7 +92,7 @@ int main(int argc, char** argv) {
         widget.show();
         app.processEvents();
 
-        auto* history = widget.findChild<QListWidget*>();
+        auto* history = widget.findChild<QListWidget*>("historyList");
         expect(history != nullptr, "对局页暴露历史列表");
         widget.load_game_state(thinking, ai::kDefaultLevel, core::RngState{});
 
@@ -115,7 +115,7 @@ int main(int argc, char** argv) {
         widget.show();
         app.processEvents();
 
-        auto* history = widget.findChild<QListWidget*>();
+        auto* history = widget.findChild<QListWidget*>("historyList");
         auto* board = widget.findChild<gui::BoardWidget*>();
         auto* roll = find_button(widget, "掷骰子");
         auto* save = find_button(widget, "保存");
@@ -157,7 +157,7 @@ int main(int argc, char** argv) {
         widget.show();
         app.processEvents();
 
-        auto* history = widget.findChild<QListWidget*>();
+        auto* history = widget.findChild<QListWidget*>("historyList");
         expect(history != nullptr, "对局页暴露历史列表");
         widget.load_game_state(thinking, ai::kDefaultLevel, core::RngState{});
         widget.start_new_game(core::Side::Blue, {1, 2, 3, 4, 5, 6}, ai::Level::Search);
@@ -188,7 +188,7 @@ int main(int argc, char** argv) {
         widget.show();
         app.processEvents();
 
-        auto* history = widget.findChild<QListWidget*>();
+        auto* history = widget.findChild<QListWidget*>("historyList");
         auto* exit = find_button(widget, "返回主页");
         expect(history != nullptr, "对局页暴露历史列表");
         expect(exit != nullptr, "对局页暴露返回主页按钮");
