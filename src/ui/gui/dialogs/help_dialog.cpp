@@ -172,7 +172,7 @@ HelpDialog::HelpDialog(QWidget* parent, Topic initial)
     theme::set_variant(close, QStringLiteral("primary"));
     column_->addWidget(close, 0, Qt::AlignRight);
     connect(close, &QPushButton::clicked, this, &QDialog::accept);
-    setFixedHeight(478);
+    setFixedHeight(qMin(478, maximumHeight()));
 }
 
 }  // namespace gui

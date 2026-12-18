@@ -13,6 +13,10 @@
     background-color: rgba(4, 6, 9, 145);
 }
 
+#dialogShade[nested="true"] {
+    border-radius: 15px;
+}
+
 QFrame#dialogPanel {
     background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #302E2D, stop:0.6 #1D1E22);
     border: 1px solid #AC9E83;
@@ -291,7 +295,7 @@ QPushButton:focus {
     border: 2px solid #FFFAF1;
 }
 
-QLineEdit {
+QLineEdit, QPlainTextEdit {
     background-color: #131519;
     color: #F5F0E8;
     border: 1px solid #514F4E;

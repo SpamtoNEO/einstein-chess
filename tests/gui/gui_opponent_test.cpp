@@ -9,6 +9,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -185,7 +186,9 @@ void check_missing_weights() {
     QTimer dismiss;
     QObject::connect(&dismiss, &QTimer::timeout, &window, [&] {
         if (auto* alert = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
-            warned = test_support::has_label(*alert, "无法打开");
+            const auto* details = alert->findChild<QPlainTextEdit*>();
+            warned = test_support::has_label(*alert, "无法打开") ||
+                     (details && details->toPlainText().contains("无法打开"));
             alert->accept();
         }
     });

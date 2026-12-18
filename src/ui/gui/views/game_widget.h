@@ -173,6 +173,7 @@ private:
     ResultOverlay* result_ = nullptr;
     QPushButton* roll_btn_ = nullptr;
     QPushButton* save_btn_ = nullptr;
+    QPushButton* error_details_ = nullptr;
     MoveHistory* history_ = nullptr;
     std::optional<core::Pos> selected_pos_;  ///< 人类已选起点；nullopt 表示未选
 

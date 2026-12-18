@@ -3,12 +3,13 @@
 
 #include "panel_dialog.h"
 
+#include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPlainTextEdit>
 #include <QPushButton>
-#include <QStringList>
-#include <QTextLayout>
+#include <QScreen>
 #include <QTextOption>
 #include <QVBoxLayout>
 
@@ -18,32 +19,38 @@ namespace gui {
 
 namespace {
 
-// QLabel 即使允许换行也会截断连续的英文存档名或文件路径。
-QString wrap_message(const QString& message, const QLabel& body) {
-    QTextOption option;
-    option.setWrapMode(QTextOption::WrapAnywhere);
-    auto paragraphs = message.split('\n');
-    for (auto& paragraph : paragraphs) {
-        QTextLayout text(paragraph, body.font());
-        text.setTextOption(option);
-        text.beginLayout();
-        QStringList lines;
-        for (auto line = text.createLine(); line.isValid(); line = text.createLine()) {
-            line.setLineWidth(body.width());
-            lines.append(paragraph.mid(line.textStart(), line.textLength()));
-        }
-        text.endLayout();
-        paragraph = lines.join('\n');
+class DialogShade final : public QWidget {
+public:
+    explicit DialogShade(QWidget* owner) : QWidget(owner) {
+        setObjectName("dialogShade");
+        setAttribute(Qt::WA_StyledBackground);
+        setProperty("nested", qobject_cast<QDialog*>(owner) != nullptr);
+        setGeometry(owner->rect());
+        owner->installEventFilter(this);
+        show();
+        raise();
     }
-    return paragraphs.join('\n');
-}
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (watched == parentWidget() && event->type() == QEvent::Resize) {
+            setGeometry(parentWidget()->rect());
+        }
+        return QWidget::eventFilter(watched, event);
+    }
+};
 
 }  // namespace
 
 PanelDialog::PanelDialog(const QString& title, int width, QWidget* parent)
     : QDialog(parent, Qt::Dialog | Qt::FramelessWindowHint) {
     setWindowTitle(title);
-    setFixedWidth(width);
+    auto available = (parent ? parent->screen() : screen())->availableGeometry().size();
+    if (parent && parent->isVisible() && !qobject_cast<QDialog*>(parent->window())) {
+        available = available.boundedTo(parent->window()->size());
+    }
+    setFixedWidth(qMin(width, available.width()));
+    setMaximumHeight(available.height());
     setAttribute(Qt::WA_TranslucentBackground);
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
@@ -64,12 +71,22 @@ PanelDialog::PanelDialog(const QString& title, const QString& message, QWidget* 
     body->setTextFormat(Qt::PlainText);
     body->setText(message);
     body->setWordWrap(true);
+    body->setTextInteractionFlags(Qt::TextSelectableByMouse);
     column_->addWidget(body);
     layout()->activate();
     column_->activate();
-    if (body->minimumSizeHint().width() > body->width()) {
-        body->setText(wrap_message(message, *body));
+    if (body->minimumSizeHint().width() <= body->width() &&
+        body->heightForWidth(body->width()) <= maximumHeight() / 2) {
+        return;
     }
+    // 连续的文件名可能比整张卡片还宽。软换行保留原文，复制路径时不会多出换行符。
+    delete body;
+    auto* details = new QPlainTextEdit(message);
+    details->setReadOnly(true);
+    details->setFocusPolicy(Qt::ClickFocus);
+    details->setTabChangesFocus(true);
+    details->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    column_->addWidget(details);
 }
 
 QPushButton* PanelDialog::add_actions(const QString& action, DefaultButton initial) {
@@ -108,12 +125,7 @@ int PanelDialog::exec() {
     if (!parentWidget()) {
         return QDialog::exec();
     }
-    auto* owner = parentWidget()->window();
-    QWidget shade(owner);
-    shade.setObjectName("dialogShade");
-    shade.setGeometry(owner->rect());
-    shade.show();
-    shade.raise();
+    DialogShade shade(parentWidget()->window());
     return QDialog::exec();
 }
 

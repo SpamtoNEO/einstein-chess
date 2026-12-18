@@ -9,6 +9,7 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QMetaObject>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QString>
@@ -24,6 +25,7 @@
 #include "core/game_state.h"
 #include "core/rules.h"
 #include "core/types.h"
+#include "dialogs/help_dialog.h"
 #include "dialogs/save_load_dialog.h"
 #include "gui_fixture.h"
 #include "main_window.h"
@@ -53,6 +55,9 @@ void check_prompt(QPushButton& trigger, const QString& expected_text, const QStr
             return;
         }
         expect(!qobject_cast<QMessageBox*>(prompt), "提示使用游戏内卡片");
+        if (auto* details = prompt->findChild<QPlainTextEdit*>()) {
+            opened = details->isReadOnly() && details->toPlainText().contains(expected_text);
+        }
         for (auto* label : prompt->findChildren<QLabel*>()) {
             if (label->text().remove('\n').contains(expected_text)) {
                 opened = true;
@@ -134,6 +139,25 @@ void check_save_pause(bool accept) {
     expect(test_support::wait_until([&] { return history->count() == 1; }, 3000,
                                     "关闭保存对话框后电脑完成回合"),
            accept ? "确认保存后恢复排队动作" : "取消保存后恢复排队动作");
+}
+
+void check_compact_dialog() {
+    QWidget owner;
+    owner.resize(620, 410);
+    owner.show();
+    gui::HelpDialog help(&owner);
+    QTimer::singleShot(0, &help, [&] {
+        auto* close = find_button(help, "关闭");
+        expect(help.width() <= owner.width() && help.height() <= owner.height() && close &&
+                   help.rect().contains(close->mapTo(&help, close->rect().bottomRight())),
+               "小窗口中帮助内容可滚动，关闭按钮在可见范围内");
+        auto* shade = owner.findChild<QWidget*>("dialogShade");
+        owner.resize(820, 600);
+        expect(shade && shade->geometry() == owner.rect(), "模态期间遮罩跟随主窗口缩放");
+        help.reject();
+    });
+    help.exec();
+    expect(!owner.findChild<QWidget*>("dialogShade"), "关闭弹窗后移除遮罩");
 }
 
 void check_help() {
@@ -545,6 +569,7 @@ void check_broken_database() {
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
+    test_support::apply_gui_theme(app);
 
     check_empty_database();
     check_recent_save();
@@ -558,6 +583,7 @@ int main(int argc, char* argv[]) {
     check_save_pause(false);
     check_save_pause(true);
     check_help();
+    check_compact_dialog();
     check_broken_database();
     return test_support::finish();
 }

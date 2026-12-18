@@ -2,10 +2,14 @@
 /// @brief 电脑回合回归，覆盖按阶段续跑、异常中止、撤销任务和拒收过期结果。
 
 #include <QApplication>
+#include <QDialog>
 #include <QListWidget>
 #include <QMetaObject>
+#include <QPlainTextEdit>
 #include <QPushButton>
+#include <QTimer>
 #include <memory>
+#include <string>
 
 #include "ai/ai.h"
 #include "components/board_widget.h"
@@ -140,6 +144,43 @@ void check_ai_error_recovery(const core::GameState& thinking) {
     expect(save != nullptr && save->isEnabled(), "恢复后启用保存按钮");
 }
 
+void check_long_error(const core::GameState& thinking) {
+    gui::GameWidget widget;
+    widget.set_action_delays(1, 1, 1);
+    widget.resize(1000, 720);
+    widget.show();
+    QApplication::processEvents();
+    const auto size = widget.size();
+    ai::PlayerConfig opponent;
+    opponent.use_endgame_table = false;
+    opponent.eval = ai::EvalKind::Ntuple;
+    opponent.weights_path = std::string(125, 'x') + ".bin";
+    widget.load_game_state(thinking, opponent, {});
+    expect(test_support::wait_until([&] { return has_label(widget, "对局异常"); }, 3000,
+                                    "权重文件不可用"),
+           "权重消失时停止对局");
+    QApplication::processEvents();
+    expect(widget.size() == size, "长路径不能撑大对局窗口");
+    auto* details = find_button(widget, "查看详情");
+    if (!details || !details->isVisible()) {
+        expect(false, "对局中止后可以查看原因");
+        return;
+    }
+    bool found = false;
+    QTimer::singleShot(0, &widget, [&] {
+        if (auto* prompt = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+            const auto* text = prompt->findChild<QPlainTextEdit*>();
+            found = text && text->isReadOnly() &&
+                    text->toPlainText().contains(QString::fromStdString(opponent.weights_path));
+            prompt->accept();
+        }
+    });
+    details->click();
+    expect(found, "详情中保留完整路径");
+    widget.load_game_state(thinking, ai::PlayerConfig{ai::SearchKind::Random}, {});
+    expect(!details->isVisible(), "读入新局面时收起旧错误");
+}
+
 void check_cancel_old_timer(const core::GameState& thinking) {
     // 旧回调和新局掷骰都在短延迟后到期。若旧回调未取消，电脑会跳过思考停顿。
     gui::GameWidget widget;
@@ -204,12 +245,14 @@ void check_exit_to_menu(const core::GameState& thinking) {
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    test_support::apply_gui_theme(app);
     const test_support::TestDirectory sandbox;
     const auto thinking = make_ai_thinking_state();
 
     check_stale_reply(thinking);
     check_resume_ai(thinking);
     check_ai_error_recovery(thinking);
+    check_long_error(thinking);
     check_cancel_old_timer(thinking);
     check_exit_to_menu(thinking);
     return test_support::finish();

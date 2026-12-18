@@ -93,6 +93,15 @@ QHBoxLayout* GameWidget::make_toolbar(const WindowActions& actions) {
     status_label_ = new QLabel(QStringLiteral("等待开始游戏…"), this);
     status_label_->setObjectName("statusLabel");
 
+    error_details_ = new QPushButton(QStringLiteral("查看详情"), this);
+    theme::set_variant(error_details_, QStringLiteral("link"));
+    error_details_->hide();
+    connect(error_details_, &QPushButton::clicked, this, [this] {
+        if (abort_reason_) {
+            PanelDialog::alert(this, QStringLiteral("对局异常"), *abort_reason_);
+        }
+    });
+
     save_btn_ = new QPushButton(QStringLiteral("保存"), this);
     auto* exit_button = new QPushButton(QStringLiteral("返回主页"), this);
     save_btn_->setMinimumHeight(36);
@@ -102,6 +111,7 @@ QHBoxLayout* GameWidget::make_toolbar(const WindowActions& actions) {
 
     top_layout->addWidget(turn_pill_);
     top_layout->addWidget(status_label_);
+    top_layout->addWidget(error_details_);
     top_layout->addStretch();
     actions.add_to(*top_layout);
     top_layout->addWidget(save_btn_);
@@ -500,6 +510,7 @@ void GameWidget::update_ui() {
     // 中止态：棋盘只显示、不接受点击；保存也禁用，异常局面不写档。
     board_widget_->setEnabled(!abort_reason_);
     save_btn_->setEnabled(!abort_reason_);
+    error_details_->setVisible(abort_reason_.has_value());
 
     // 只有人类可操作时才计算高亮，AI 回合喂空数组。
     std::vector<core::Pos> selectable_pos;
@@ -526,8 +537,7 @@ void GameWidget::update_status(const core::GameState& state) {
     if (abort_reason_) {
         turn_pill_->setText(QStringLiteral("异常"));
         theme::set_variant(turn_pill_, QStringLiteral("error"));
-        status_label_->setText(
-            QStringLiteral("对局异常：%1；请返回主页后重新开局或读档。").arg(*abort_reason_));
+        status_label_->setText(QStringLiteral("对局异常，请返回主页"));
         roll_btn_->setEnabled(false);
         return;
     }
