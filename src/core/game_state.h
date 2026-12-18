@@ -20,7 +20,7 @@ enum class Phase : std::uint8_t { LayOut = 0, ThrowingDice = 1, Thinking = 2, Ga
 /// @brief 存档和随机种子使用的阶段编码中，3 专指另一方已掷骰。
 inline constexpr int kOtherThinkingCode = 3;
 
-/// @brief 一局对局的完整快照，也是存档模块序列化的单位。
+/// @brief 单个时刻的局面。走子记录和随机流由 Game 持有，搜索只复制局面。
 /// @note 纯数据；单步规则在 core::rules，阶段流转在 core::Game，这里不复制规则。
 struct GameState {
     Board board;                        ///< 5x5 棋盘

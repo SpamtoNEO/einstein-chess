@@ -21,6 +21,7 @@ target_sources(test_core_rules PRIVATE core/reference_rules.cpp)
 add_cpp_test(core state_validation 30 einstein_core)
 add_cpp_test(core game_state_guard 30 einstein_core)
 add_cpp_test(core game_seed 30 einstein_core)
+add_cpp_test(core game_history 30 einstein_core)
 add_cpp_test(core fnv1a 30)
 target_include_directories(test_fnv1a PRIVATE ${PROJECT_SOURCE_DIR}/src)
 

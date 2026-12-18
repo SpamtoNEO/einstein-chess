@@ -6,6 +6,7 @@
 #include <optional>
 #include <random>
 #include <stdexcept>
+#include <string>
 
 #include "board.h"
 #include "dice.h"
@@ -39,6 +40,7 @@ Game::Game() : Game(std::random_device{}()) {
 }
 
 Game::Game(std::uint32_t seed) : gen_(seed), seed_(seed) {
+    reset_history();
 }
 
 void Game::prepare_new_game(Side player1_side) {
@@ -54,6 +56,7 @@ void Game::prepare_new_game(Side player1_side) {
     // 新局从种子起点重放；否则沿用上一局掷骰次数，rng_state() 与实际 gen_ 不一致。
     roll_count_ = 0;
     gen_.seed(seed_);
+    reset_history();
 }
 
 void Game::submit_layout(Side side, const Board::Layout& layout) {
@@ -92,6 +95,66 @@ void Game::load_game(const GameState& game_state) {
     // 即使调用方来自 storage 也重新校验：非法局面在进入对局对象前被拒绝。
     require_valid_state(game_state);
     game_state_ = game_state;
+    reset_history();
+}
+
+void Game::reset_history() {
+    start_ = {game_state_, rng_state()};
+    history_.clear();
+}
+
+const GameSnapshot& Game::start() const noexcept {
+    return start_;
+}
+
+const std::vector<MoveRecord>& Game::history() const noexcept {
+    return history_;
+}
+
+std::optional<int> Game::pending_dice() const noexcept {
+    if (history_.empty() && start_.state.current_dice) {
+        return std::nullopt;
+    }
+    return game_state_.current_dice;
+}
+
+Game Game::replay(const GameSnapshot& start, const std::vector<MoveRecord>& moves,
+                  std::optional<int> pending_dice) {
+    if (start.state.phase == Phase::LayOut || moves.size() > kMaxMoves) {
+        throw std::invalid_argument("不能从布阵阶段或超长记录恢复对局");
+    }
+    Game game(start.rng.seed);
+    game.load_game(start.state);
+    game.restore_rng_state(start.rng);
+
+    const auto roll = [&game]() {
+        if (game.get_state().phase != Phase::ThrowingDice || game.roll_count() >= kMaxRollCount) {
+            throw std::invalid_argument("当前局面不能再掷骰");
+        }
+        game.roll_dice();
+    };
+    for (const auto& record : moves) {
+        try {
+            // 中途的快照可能自带第一手骰点，不能重复消耗随机数。
+            if (game.get_state().phase != Phase::Thinking) {
+                roll();
+            }
+            if (game.get_state().current_dice != record.dice) {
+                throw std::invalid_argument("骰点与记录不符");
+            }
+            game.make_move(record.move.from, record.move.to);
+        } catch (const std::invalid_argument& error) {
+            throw std::invalid_argument("第 " + std::to_string(game.history().size() + 1) +
+                                        " 手无效，" + error.what());
+        }
+    }
+    if (pending_dice) {
+        roll();
+        if (game.get_state().current_dice != pending_dice) {
+            throw std::invalid_argument("未落子的骰点与骰序不符");
+        }
+    }
+    return game;
 }
 
 int Game::draw_dice() {
@@ -143,7 +206,13 @@ void Game::make_move(Pos from, Pos to) {
         throw std::logic_error("current_side 不是红方或蓝方，不能走子");
     }
     // 结算顺序只在 settle_after_move 中维护一份，校验版与 AI 热路径共用。
-    game_state_ = apply_move_and_settle(game_state_, from, to);
+    const GameState next = apply_move_and_settle(game_state_, from, to);
+    // 校验和追加记录都成功后再替换局面，非法走法不会留下半手记录。
+    history_.push_back({*game_state_.current_dice,
+                        {from, to},
+                        game_state_.board.at(from),
+                        game_state_.board.at(to)});
+    game_state_ = next;
 }
 
 const GameState& Game::get_state() const {
@@ -176,6 +245,7 @@ void Game::restore_rng_state(RngState rng) {
     for (std::uint64_t i = 0; i < rng.rolls; ++i) {
         [[maybe_unused]] const int ignored = draw_dice();
     }
+    reset_history();
 }
 
 void Game::check_both_ready() {
@@ -188,6 +258,7 @@ void Game::check_both_ready() {
         // 双方布阵完成后才开赛：进入掷骰阶段，先手固定为红方。
         game_state_.phase = Phase::ThrowingDice;
         game_state_.current_side = Side::Red;
+        reset_history();
     }
 }
 
