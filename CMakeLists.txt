@@ -9,7 +9,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-# 只对项目自己的目标启用严格告警。SQLite 单独编译。
+# 只对项目自己的目标启用严格告警。第三方库单独编译。
 add_library(einstein_warnings INTERFACE)
 if(MSVC)
     target_compile_options(einstein_warnings INTERFACE
@@ -31,6 +31,7 @@ add_subdirectory(src/storage)
 
 # 三个产品入口中，只有图形界面需要查找 Qt。
 if(EINSTEIN_BUILD_GUI)
+    add_subdirectory(third_party/miniaudio)
     add_subdirectory(src/ui/gui)
 endif()
 add_subdirectory(src/ui/cli)

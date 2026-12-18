@@ -20,6 +20,11 @@
 - **项目主页**：<https://www.sqlite.org/>
 - **说明**：Public Domain 不要求署名或附带许可证文本；此处列出是出于透明与致谢。项目不修改 SQLite 的许可证声明。
 
+### miniaudio
+
+GUI 使用 David Reid 的 [miniaudio 0.11.26](https://github.com/mackron/miniaudio/releases/tag/0.11.26)
+播放音乐和音效。仓库保留上游的 [C 源码和头文件](third_party/miniaudio)，采用其[许可证](third_party/miniaudio/LICENSE)中的 MIT-0 选项。
+
 ### nlohmann/json
 
 - **版本**：3.12.0
