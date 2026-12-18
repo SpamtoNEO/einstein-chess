@@ -167,243 +167,106 @@ MoveReply read_move_reply(const json& response) {
     return reply;
 }
 
-}  // namespace
+void expect_rejected(const json& request, std::string_view message) {
+    expect(throws_protocol_error(
+               [&] { [[maybe_unused]] const auto& ignored = botzone::handle_request(request); }),
+           message);
+}
 
-int main() {
-    // 1. 空对象与空历史均按首次布阵处理。
-    {
-        const json response = botzone::handle_request(json::object());
-        expect(is_layout_permutation(response.at("response").at("layout")),
-               "缺少 requests 时返回布阵排列");
-    }
-    {
-        json request;
-        request["requests"] = json::array();
-        const json response = botzone::handle_request(request);
-        expect(is_layout_permutation(response.at("response").at("layout")),
-               "requests 为空时返回布阵排列");
-    }
+// 每次在一份新建的合法请求上只改一个字段，避免上一个错误掩盖这次的检查。
+void expect_bad_field(const char* name, const json& value, std::string_view message) {
+    auto request = make_move_request(make_red_state(1), 1, 0);
+    request["requests"][0][name] = value;
+    expect_rejected(request, message);
+}
 
-    // 2. 显式布阵帧与空历史走同一分支。
-    {
-        json request;
-        request["requests"] = json::array();
-        json item;
-        item["phase"] = "layout";
-        request["requests"].push_back(item);
-        const json response = botzone::handle_request(request);
-        expect(is_layout_permutation(response.at("response").at("layout")),
-               "layout 阶段返回布阵排列");
-    }
+void check_layout_requests() {
+    const auto check = [](const json& request, std::string_view message) {
+        const auto response = botzone::handle_request(request);
+        expect(is_layout_permutation(response.at("response").at("layout")), message);
+    };
+    check(json::object(), "缺少 requests 时返回布阵排列");
+    check({{"requests", json::array()}}, "requests 为空时返回布阵排列");
+    check({{"requests", json::array({json{{"phase", "layout"}}})}}, "layout 阶段返回布阵排列");
+}
 
-    // 3. 未知阶段或缺少阶段：返回空 response，而不是崩溃或猜测走法。
-    {
-        json request;
-        request["requests"] = json::array();
-        json item;
-        item["phase"] = "unknown";
-        request["requests"].push_back(item);
-        expect(botzone::handle_request(request).at("response").empty(), "未知阶段返回空 response");
-    }
-    {
-        json request;
-        request["requests"] = json::array();
-        request["requests"].push_back(json::object());
-        expect(botzone::handle_request(request).at("response").empty(), "缺少阶段返回空 response");
-    }
+void check_unknown_phase() {
+    const json unknown = {{"requests", json::array({json{{"phase", "unknown"}}})}};
+    const json missing = {{"requests", json::array({json::object()})}};
+    expect(botzone::handle_request(unknown).at("response").empty(), "未知阶段返回空 response");
+    expect(botzone::handle_request(missing).at("response").empty(), "缺少阶段返回空 response");
+}
 
-    // 4. 红方走子：color=0，返回的起点必须是红 1 号所在的 (0,0)，终点合法。
-    {
-        const core::GameState state = make_red_state(3);
-        const MoveReply reply =
-            read_move_reply(botzone::handle_request(make_move_request(state, 3, 0)));
-        expect(reply.complete, "红方响应包含四个坐标");
-        expect(reply.x0 == 0 && reply.y0 == 0, "红方从红子出发");
-        expect(is_legal_move(state, reply.x0, reply.y0, reply.x1, reply.y1), "红方落点合法");
-    }
+void check_red_move() {
+    // 红方走子：color=0，返回的起点必须是红 1 号所在的 (0,0)，终点合法。
+    const core::GameState state = make_red_state(3);
+    const MoveReply reply =
+        read_move_reply(botzone::handle_request(make_move_request(state, 3, 0)));
+    expect(reply.complete, "红方响应包含四个坐标");
+    expect(reply.x0 == 0 && reply.y0 == 0, "红方从红子出发");
+    expect(is_legal_move(state, reply.x0, reply.y0, reply.x1, reply.y1), "红方落点合法");
+}
 
-    // 5. 蓝方走子：color=1，起点必须是蓝 1 号所在的 (4,4)。
-    {
-        const core::GameState state = make_blue_state(1);
-        const MoveReply reply =
-            read_move_reply(botzone::handle_request(make_move_request(state, 1, 1)));
-        expect(reply.complete, "蓝方响应包含四个坐标");
-        expect(reply.x0 == 4 && reply.y0 == 4, "蓝方从蓝子出发");
-        expect(is_legal_move(state, reply.x0, reply.y0, reply.x1, reply.y1), "蓝方落点合法");
-    }
+void check_blue_move() {
+    // 蓝方走子：color=1，起点必须是蓝 1 号所在的 (4,4)。
+    const core::GameState state = make_blue_state(1);
+    const MoveReply reply =
+        read_move_reply(botzone::handle_request(make_move_request(state, 1, 1)));
+    expect(reply.complete, "蓝方响应包含四个坐标");
+    expect(reply.x0 == 4 && reply.y0 == 4, "蓝方从蓝子出发");
+    expect(is_legal_move(state, reply.x0, reply.y0, reply.x1, reply.y1), "蓝方落点合法");
+}
 
-    // 6. 缺 color 必须拒绝；initdata.player 不参与阵营判定。
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, std::nullopt);
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "缺少 color 被拒绝");
-    }
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, std::nullopt);
-        request["initdata"] = {{"player", 1}};
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "initdata 不能替代缺失的 color");
-    }
+void check_color() {
+    auto missing = make_move_request(make_red_state(1), 1, std::nullopt);
+    expect_rejected(missing, "缺少 color 被拒绝");
+    missing["initdata"] = {{"player", 1}};
+    expect_rejected(missing, "initdata 不能替代缺失的 color");
+    expect_bad_field("color", 2, "越界 color 被拒绝");
+    expect_bad_field("color", "red", "非整数 color 被拒绝");
+    // 这两个数截断到 32 位后恰好是合法的红方和蓝方编号。
+    expect_bad_field("color", 4294967296LL, "超出 int 范围的 color 被拒绝");
+    expect_bad_field("color", 4294967297LL, "超出 int 范围的 color 不被截断成有效阵营");
+}
 
-    // 7. 颜色越界或非整数必须拒绝，不能静默挑一方。
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, 2);
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "越界 color 被拒绝");
-    }
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, 0);
-        request["requests"][0]["color"] = "red";
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "非整数 color 被拒绝");
-    }
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, 0);
-        // 2^32 截断成 0 会让请求被误判成红方，必须在转换前拒绝。
-        request["requests"][0]["color"] = 4294967296LL;
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "超出 int 范围的 color 被拒绝");
-    }
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, 0);
-        request["requests"][0]["color"] = 4294967297LL;
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "超出 int 范围的 color 不被截断成有效阵营");
-    }
+void check_dice() {
+    auto missing = make_move_request(make_red_state(1), 1, 0);
+    missing["requests"][0].erase("dice");
+    expect_rejected(missing, "缺少 dice 被拒绝");
+    expect_bad_field("dice", 0, "骰点 0 被拒绝");
+    expect_bad_field("dice", 7, "越界骰点被拒绝");
+    expect_bad_field("dice", 4294967297LL, "超出 int 范围的骰点被拒绝");
+    expect_bad_field("dice", -1, "负骰点被拒绝");
+    expect_bad_field("dice", 1.5, "浮点骰点被拒绝");
+}
 
-    // 8. 骰子缺失、为 0 或越界都必须拒绝。
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, 0);
-        request["requests"][0].erase("dice");
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "缺少 dice 被拒绝");
-    }
-    {
-        const core::GameState state = make_red_state(0);
-        json request = make_move_request(state, 0, 0);
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "骰点 0 被拒绝");
-    }
-    {
-        const core::GameState state = make_red_state(7);
-        json request = make_move_request(state, 7, 0);
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "越界骰点被拒绝");
-    }
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, 0);
-        request["requests"][0]["dice"] = 4294967297LL;
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "超出 int 范围的骰点被拒绝");
-    }
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, 0);
-        request["requests"][0]["dice"] = -1;
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "负骰点被拒绝");
-    }
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, 0);
-        request["requests"][0]["dice"] = 1.5;
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "浮点骰点被拒绝");
-    }
+void check_board_pieces() {
+    const auto state = make_red_state(1);
+    auto missing = make_move_request(state, 1, 0);
+    missing["requests"][0].erase("board");
+    expect_rejected(missing, "缺少 board 被拒绝");
+    expect_bad_field("board", 42, "board 不是数组被拒绝");
 
-    // 9. 棋盘缺失或不是二维数组必须拒绝。
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, 0);
-        request["requests"][0].erase("board");
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "缺少 board 被拒绝");
-    }
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, 0);
-        request["requests"][0]["board"] = 42;
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "board 不是数组被拒绝");
-    }
+    auto out_of_range = make_board(state);
+    out_of_range[0][0] = 7;
+    expect_bad_field("board", out_of_range, "编号大于 6 被拒绝");
+    auto duplicate = make_board(state);
+    duplicate[0][1] = 1;
+    expect_bad_field("board", duplicate, "红方重复编号被拒绝");
 
-    // 10. 棋子编号越界或同一方重复必须拒绝；空格与对方棋子不受影响。
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, 0);
-        request["requests"][0]["board"][0][0] = 7;
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "编号大于 6 被拒绝");
-    }
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, 0);
-        request["requests"][0]["board"][0][1] = 1;
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "红方重复编号被拒绝");
-    }
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, 0);
-        // 两方各有一个 1 号是合法的；只有同一方重复才应拒绝。
-        request["requests"][0]["board"][4][4] = -1;
-        expect(!throws_exception([&] {
-            [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-        }),
-               "两方各有一枚同号棋子被接受");
-    }
-    {
-        const core::GameState state = make_red_state(1);
-        json request = make_move_request(state, 1, 0);
-        // 只有红方有子、蓝方为空，维度合法但整体状态不可能来自正常对局。
-        request["requests"][0]["board"][4][4] = 0;
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "语义非法的棋盘被拒绝");
-    }
+    // 双方各有一枚 1 号时，红蓝两方的编号相同也合法。
+    expect(!throws_exception([&] {
+        [[maybe_unused]] const auto& ignored =
+            botzone::handle_request(make_move_request(state, 1, 0));
+    }),
+           "两方各有一枚同号棋子被接受");
+    auto no_blue = make_board(state);
+    no_blue[4][4] = 0;
+    expect_bad_field("board", no_blue, "语义非法的棋盘被拒绝");
+}
 
-    // 11. 入口层：非法 JSON 文本必须抛异常，交给 main 兜底为空 response。
+void check_frame_limits() {
+    // 入口层：非法 JSON 文本必须抛异常，交给 main 兜底为空 response。
     expect(throws_protocol_error(
                [] { [[maybe_unused]] const auto& ignored = botzone::handle_line("{"); }),
            "畸形 JSON 行是协议错误");
@@ -436,194 +299,122 @@ int main() {
                }),
                "超长历史被拒绝");
     }
+}
 
-    // 12. 协议结构错误：requests/phase/board 的类型与维度必须被拒绝。
-    {
-        expect(throws_protocol_error([] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(json::array());
-               }),
-               "请求不是对象被拒绝");
-    }
-    {
-        json request;
-        request["requests"] = 42;
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "requests 不是数组被拒绝");
-    }
-    {
-        json request;
-        request["requests"] = json::array();
-        request["requests"].push_back(42);
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "最近一条请求不是对象被拒绝");
-    }
-    {
-        json item;
-        item["phase"] = "layout";
-        json request;
-        request["requests"] = json::array();
-        request["requests"].push_back(42);
-        request["requests"].push_back(item);
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "历史请求不是对象被拒绝");
-    }
-    {
-        json item;
-        item["phase"] = 5;
-        json request;
-        request["requests"] = json::array();
-        request["requests"].push_back(item);
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "phase 不是字符串被拒绝");
-    }
+void check_request_structure() {
+    expect_rejected(json::array(), "请求不是对象被拒绝");
+    expect_rejected({{"requests", 42}}, "requests 不是数组被拒绝");
+    expect_rejected({{"requests", json::array({42})}}, "最近一条请求不是对象被拒绝");
+    const json layout = {{"phase", "layout"}};
+    expect_rejected({{"requests", json::array({42, layout})}}, "历史请求不是对象被拒绝");
+    expect_rejected({{"requests", json::array({json{{"phase", 5}}})}}, "phase 不是字符串被拒绝");
 
     const json empty = botzone::empty_response();
     expect(empty.contains("response") && empty["response"].is_object() && empty["response"].empty(),
            "empty_response 是结构正确的空响应");
+}
 
-    const core::GameState board_state = make_red_state(1);
-    {
-        json request = make_move_request(board_state, 1, 0);
-        request["requests"][0]["board"].erase(request["requests"][0]["board"].begin());
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "4 行棋盘被拒绝");
-    }
-    {
-        json request = make_move_request(board_state, 1, 0);
-        request["requests"][0]["board"][0].erase(request["requests"][0]["board"][0].begin());
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "4 列棋盘行被拒绝");
-    }
-    {
-        json request = make_move_request(board_state, 1, 0);
-        request["requests"][0]["board"][0] = 42;
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "棋盘行不是数组被拒绝");
-    }
-    {
-        json request = make_move_request(board_state, 1, 0);
-        request["requests"][0]["board"][0][0] = "red";
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "格子不是整数被拒绝");
-    }
-    {
-        json request = make_move_request(board_state, 1, 0);
-        const json extra_row = request["requests"][0]["board"][0];
-        request["requests"][0]["board"].push_back(extra_row);
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "6 行棋盘被拒绝");
-    }
-    {
-        json request = make_move_request(board_state, 1, 0);
-        request["requests"][0]["board"][0].push_back(0);
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "6 列棋盘行被拒绝");
-    }
-    {
-        json request = make_move_request(board_state, 1, 0);
-        // 用 2^32+1：截断后会变成合法的红 1 号，必须由严格转换拒绝。
-        request["requests"][0]["board"][0][0] = 4294967297LL;
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "超出 int 范围的格子不被截断成合法棋子");
-    }
-    {
-        json request = make_move_request(board_state, 1, 0);
-        request["requests"][0]["board"][0][0] = 1.5;
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "浮点格子被拒绝");
-    }
-    {
-        json request = make_move_request(board_state, 1, 0);
-        request["requests"][0]["board"][0][0] = -7;
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "负数编号越界被拒绝");
-    }
-    {
-        json request = make_move_request(board_state, 1, 0);
-        request["requests"][0]["dice"] = "3";
-        expect(throws_protocol_error([&] {
-                   [[maybe_unused]] const auto& ignored = botzone::handle_request(request);
-               }),
-               "非整数 dice 被拒绝");
-    }
+void check_board_shape() {
+    const auto state = make_red_state(1);
+    auto short_board = make_board(state);
+    short_board.erase(short_board.begin());
+    expect_bad_field("board", short_board, "4 行棋盘被拒绝");
+    auto short_row = make_board(state);
+    short_row[0].erase(short_row[0].begin());
+    expect_bad_field("board", short_row, "4 列棋盘行被拒绝");
+    auto invalid_row = make_board(state);
+    invalid_row[0] = 42;
+    expect_bad_field("board", invalid_row, "棋盘行不是数组被拒绝");
+    auto invalid_cell = make_board(state);
+    invalid_cell[0][0] = "red";
+    expect_bad_field("board", invalid_cell, "格子不是整数被拒绝");
+    auto long_board = make_board(state);
+    const auto extra_row = long_board[0];
+    long_board.push_back(extra_row);
+    expect_bad_field("board", long_board, "6 行棋盘被拒绝");
+    auto long_row = make_board(state);
+    long_row[0].push_back(0);
+    expect_bad_field("board", long_row, "6 列棋盘行被拒绝");
+}
 
-    // 13. 长时运行只收到当前请求，仍须校验字段并使用这一手的棋盘。
-    {
-        const core::GameState state = make_red_state(1);
-        const json turn = make_move_request(state, 1, 0).at("requests").back();
-        const json history = {{"requests", json::array({json{{"phase", "layout"}}, turn})}};
-        const json reply = botzone::handle_request(history);
-        expect(read_move_reply(reply).complete, "从历史最后一条请求决定走法");
-        expect(botzone::handle_line(turn.dump()) == reply, "单条请求与完整历史返回相同走法");
-        expect(throws_protocol_error([] {
-                   [[maybe_unused]] const json ignored =
-                       botzone::handle_line(R"({"phase":"move","color":0,"dice":1})");
-               }),
-               "单条走子请求缺少棋盘时拒绝决策");
-    }
+void check_numeric_fields() {
+    auto board = make_board(make_red_state(1));
+    board[0][0] = 4294967297LL;
+    expect_bad_field("board", board, "超出 int 范围的格子不被截断成合法棋子");
+    board[0][0] = 1.5;
+    expect_bad_field("board", board, "浮点格子被拒绝");
+    board[0][0] = -7;
+    expect_bad_field("board", board, "负数编号越界被拒绝");
+    expect_bad_field("dice", "3", "非整数 dice 被拒绝");
+}
 
+void check_single_turn() {
+    // 长时运行只收到当前请求，仍须校验字段并使用这一手的棋盘。
+    const core::GameState state = make_red_state(1);
+    const json turn = make_move_request(state, 1, 0).at("requests").back();
+    const json history = {{"requests", json::array({json{{"phase", "layout"}}, turn})}};
+    const json reply = botzone::handle_request(history);
+    expect(read_move_reply(reply).complete, "从历史最后一条请求决定走法");
+    expect(botzone::handle_line(turn.dump()) == reply, "单条请求与完整历史返回相同走法");
+    expect(throws_protocol_error([] {
+               [[maybe_unused]] const json ignored =
+                   botzone::handle_line(R"({"phase":"move","color":0,"dice":1})");
+           }),
+           "单条走子请求缺少棋盘时拒绝决策");
+}
+
+void check_cross_turn_cache() {
     // 红蓝各斜走一步，下一手红方可以直接吃光。先搜五层，后面三层的结果应能复用。
-    {
-        auto state = make_red_state(1);
-        state.board.at({0, 0}) = {};
-        state.board.at({1, 1}) = {core::Side::Red, 1};
-        const json first = make_move_request(state, 1, 0);
-        state.board.at({1, 1}) = {};
-        state.board.at({4, 4}) = {};
-        state.board.at({2, 2}) = {core::Side::Red, 1};
-        state.board.at({3, 3}) = {core::Side::Blue, 1};
-        const json history = make_move_request(state, 1, 0);
-        const json turn = history.at("requests").back();
+    auto state = make_red_state(1);
+    state.board.at({0, 0}) = {};
+    state.board.at({1, 1}) = {core::Side::Red, 1};
+    const json first = make_move_request(state, 1, 0);
+    state.board.at({1, 1}) = {};
+    state.board.at({4, 4}) = {};
+    state.board.at({2, 2}) = {core::Side::Red, 1};
+    state.board.at({3, 3}) = {core::Side::Blue, 1};
+    const json history = make_move_request(state, 1, 0);
+    const json turn = history.at("requests").back();
 
-        ai::SearchCache cache;
-        ai::PlayerConfig config;
-        config.use_endgame_table = false;
-        config.expectiminimax.max_depth = 5;
-        const auto prepare = [&] {
-            [[maybe_unused]] const auto ignored = botzone::handle_request(first, config, &cache);
-        };
-        auto limited = config;
-        limited.expectiminimax.min_depth = limited.expectiminimax.max_depth = 3;
-        // 只够查两次掷骰节点。冷启动时连第一步都算不完，只能用默认走法。
-        limited.expectiminimax.node_budget = 3;
-        const json cold = botzone::handle_request(turn, limited);
-        const json best = botzone::handle_request(turn, config);
-        expect(cold != best, "测试局面能区分预算耗尽和完整搜索");
-        prepare();
-        expect(botzone::handle_line(turn.dump(), limited, &cache) == best,
-               "长时运行复用上一手已算完的子树");
-        expect(botzone::handle_request(history, limited, &cache) == cold, "完整历史重新开始搜索");
-        prepare();
-        [[maybe_unused]] const auto ignored =
-            botzone::handle_line(R"({"phase":"layout"})", config, &cache);
-        expect(botzone::handle_request(turn, limited, &cache) == cold, "重新布阵后不沿用上局结果");
-    }
+    ai::SearchCache cache;
+    ai::PlayerConfig config;
+    config.use_endgame_table = false;
+    config.expectiminimax.max_depth = 5;
+    const auto prepare = [&] {
+        [[maybe_unused]] const auto ignored = botzone::handle_request(first, config, &cache);
+    };
+    auto limited = config;
+    limited.expectiminimax.min_depth = limited.expectiminimax.max_depth = 3;
+    // 只够查两次掷骰节点。冷启动时连第一步都算不完，只能用默认走法。
+    limited.expectiminimax.node_budget = 3;
+    const json cold = botzone::handle_request(turn, limited);
+    const json best = botzone::handle_request(turn, config);
+    expect(cold != best, "测试局面能区分预算耗尽和完整搜索");
+    prepare();
+    expect(botzone::handle_line(turn.dump(), limited, &cache) == best,
+           "长时运行复用上一手已算完的子树");
+    expect(botzone::handle_request(history, limited, &cache) == cold, "完整历史重新开始搜索");
+    prepare();
+    [[maybe_unused]] const auto ignored =
+        botzone::handle_line(R"({"phase":"layout"})", config, &cache);
+    expect(botzone::handle_request(turn, limited, &cache) == cold, "重新布阵后不沿用上局结果");
+}
 
+}  // namespace
+
+int main() {
+    check_layout_requests();
+    check_unknown_phase();
+    check_red_move();
+    check_blue_move();
+    check_color();
+    check_dice();
+    check_board_pieces();
+    check_frame_limits();
+    check_request_structure();
+    check_board_shape();
+    check_numeric_fields();
+    check_single_turn();
+    check_cross_turn_cache();
     return test_support::finish();
 }

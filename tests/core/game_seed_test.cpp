@@ -11,6 +11,8 @@
 #include "core/rules.h"
 #include "test_support.h"
 
+using test_support::expect;
+
 namespace {
 
 /// @brief 布好阵，返回处于掷骰阶段的对局。
@@ -45,11 +47,7 @@ namespace {
     return dice;
 }
 
-}  // namespace
-
-int main() {
-    using test_support::expect;
-
+void check_seed_replay() {
     const std::vector<int> first = roll_sequence(42, 6);
     const std::vector<int> again = roll_sequence(42, 6);
     expect(first.size() == 6, "六次掷骰都完成");
@@ -63,7 +61,9 @@ int main() {
         }
     }
     expect(any_diff, "不同种子得到不同骰序");
+}
 
+void check_roll_count_and_reset() {
     core::Game fresh(42);
     expect(fresh.seed() == 42, "seed() 返回构造时传入的种子");
     expect(fresh.roll_count() == 0, "新局尚未掷骰");
@@ -91,7 +91,9 @@ int main() {
     reference.roll_dice();
     expect(after_reset == *reference.get_state().current_dice,
            "开始新局后的第一掷与同种子新局一致");
+}
 
+void check_restore_rng() {
     // 读档等价：先掷三次记下随机流，再在另一局里还原，下一掷必须与原来相同。
     core::Game original = make_ready_game(2026);
     for (int i = 0; i < 3; ++i) {
@@ -114,6 +116,13 @@ int main() {
     restored.roll_dice();
     expect(restored.get_state().current_dice && *restored.get_state().current_dice == expected,
            "还原随机流后下一掷与原来一致");
+}
 
+}  // namespace
+
+int main() {
+    check_seed_replay();
+    check_roll_count_and_reset();
+    check_restore_rng();
     return test_support::finish();
 }
