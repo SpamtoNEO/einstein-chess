@@ -78,7 +78,7 @@ cmake --build build --parallel 8
 ├── tests/                # CTest 用例、固定输入与共享测试头
 ├── benchmarks/           # 单步耗时测量与 AI 换边配对比赛
 ├── tools/                # 四子表生成器、n-tuple 权重训练器与仓库自检
-├── third_party/          # SQLite amalgamation 与 nlohmann/json 单头文件
+├── third_party/          # SQLite、nlohmann/json 与 miniaudio
 ├── CMakeLists.txt        # C++17、统一 -Werror、产物输出到 build/bin
 ├── LICENSE
 └── THIRD_PARTY_NOTICES.md
@@ -94,7 +94,7 @@ cmake --build build --parallel 8
 
 本项目以 **MIT License** 发布，完整文本见 [LICENSE](LICENSE)。Qt 在构建时动态链接（LGPLv3），
 仓库只分发源码，不包含 Qt 的源码或二进制；SQLite amalgamation 为 public domain，
-nlohmann/json 为 MIT。第三方组件的版本与分发边界见
+nlohmann/json 为 MIT，miniaudio 采用 MIT-0。第三方组件的版本与分发边界见
 [第三方组件与许可证说明](THIRD_PARTY_NOTICES.md)。
 
 发布包含 Qt DLL 的便携包时，请按 notices 的清单附上 LGPLv3 文本与 Qt 版权声明，并保留用户替换
@@ -104,5 +104,6 @@ Qt 动态库的能力。
 
 - **Spamton NEO**：项目发起、设计取舍、规则与协议实现、测试与文档的定稿。
 - 应用图标和[对局美术素材](src/ui/gui/art)使用 AI 生成。
+- 两首配乐使用 Lyria 生成。实录音效的作者见[音乐与音效](THIRD_PARTY_NOTICES.md#音乐与音效)。
 - 开发过程使用 AI 编程助手参与方案讨论、代码与注释起草、测试设计与代码审查；所有改动经作者
   审阅并在本地构建、跑完全部测试后合入，错误由作者负责。

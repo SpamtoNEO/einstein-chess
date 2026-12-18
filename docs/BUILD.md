@@ -1,7 +1,8 @@
 # 构建与测试
 
 在仓库根目录执行命令。需要支持 C++17 的编译器、CMake 3.20 或更高版本以及对应的构建工具。
-默认构建还需要 Qt6 Widgets。仓库已附 SQLite 和 nlohmann/json 源码。
+默认构建还需要 Qt6 Widgets。仓库已附 SQLite、nlohmann/json 和 miniaudio 源码。
+GUI 把音乐与音效编入程序，无需安装 Qt Multimedia 或另行复制音频文件。
 
 ## 从零构建
 
