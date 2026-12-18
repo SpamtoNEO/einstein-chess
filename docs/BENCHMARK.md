@@ -17,7 +17,8 @@
 
 ## 在当前版本测量
 
-基准程序随默认构建编译，不注册为 CTest 用例。建议单独建 Release 目录，避免混入 Debug 构建的耗时。
+基准程序随默认构建编译。CTest 只检查命令行参数和小预算下的输出，不设耗时门槛。
+正式测量建议单独建 Release 目录，避免混入 Debug 构建的耗时。
 
 ```bash
 cmake -S . -B build/bench -G "MinGW Makefiles" \

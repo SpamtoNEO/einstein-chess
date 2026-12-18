@@ -348,8 +348,10 @@
   `absolute()` 在 `try` 之外抛出 `filesystem_error: Cannot convert character sequence`。
 - **修复**：`e264ad7` 在 CLI 入口把 `argv` 从 ACP 转成 UTF-8，再用宽字符构造 `path`；
   `absolute()` 移入 `try`；SQLite 仍接收 UTF-8 路径。
-- **回归**：`cli_args` 覆盖参数错误；中文路径需在中文 Windows 手工回归（CI 英文代码页
-  无法稳定构造同一输入）。
+- **后续**　系统代码页无法表示的字符在进入 `main` 前已丢失。训练器和配对赛还会把系统编码误作 UTF-8。
+  `06c0a7f` 在 Windows 上改用宽字符入口，权重环境变量也按宽字符读取。
+- **回归**　`cli_args`、`ntuple_train_depth`、`match_cli` 使用带中文、空格和棋子符号的文件名。
+  来源为基线 `3d5e231` 的 Claude P3-4、DeepSeek M-02、Gemini P1-01 和 P1-04。
 - **来源**：`CODE_REVIEW3.md` M-1（2026-12-01，基线 `8174715`）。
 
 ### `#cli-eof-loop` stdin 关闭后菜单无限刷屏
@@ -433,6 +435,25 @@
 - **来源**：`CODE_REVIEW_KIMI.md` P1-03、`CODE_REVIEW_GEMINI.md` P0-3（2026-12-10）。
 
 ## AI
+
+### `#search-first-depth` 起始深度未完成时错过一步胜着
+
+预算只够进入一两个节点时，期望搜索会漏掉排在最后的进角或吃光走法。
+`4d424da` 在没有完整结果时补查所有合法走法，外部取消仍直接退出。
+`ai_search` 覆盖红蓝进角、吃光和取消。`5ed633b` 让 `botzone_protocol` 改用两手进角的局面区分
+有无缓存，避免依赖旧的漏胜行为。来源为基线 `3d5e231` 的 GPT 02、MiniMax B9。
+
+### `#mcts-leaf-reward` 补搜的早胜奖励超出胜率范围
+
+模拟走满手数上限时，期望搜索的补搜分可能略高于 1 或低于 0。`c0adc26` 只在 MCTS 回传前限制范围。
+`ai_search` 对同一个一步胜局切换视角，检查期望搜索保留奖励、MCTS 分别得到 1 和 0。
+来源为基线 `3d5e231` 的 DeepSeek L-07。
+
+### `#ntuple-alternating-files` 两份权重交替使用时每手重新读盘
+
+每个线程只留最后一份权重，双方使用不同路径就会相互淘汰。`cc592fd` 改为保留最近两份，
+`06c0a7f` 让比赛程序在计时前加载双方权重。`ai_search` 检查交替访问、文件更新和损坏后的报错。
+来源为基线 `3d5e231` 的 GPT 03、Qwen L11。
 
 ### `#ai-shared-rng` 随机源不可复现且跨线程共享
 
@@ -544,6 +565,9 @@
   为正有限数）与 Graph（`max_nodes >= 1`）校验。
 - **回归**：`ai_level` 检查模拟次数、补搜深度、探索系数和图节点上限的非法取值。
 - **来源**：`CODE_REVIEW_GLM.md` L-4、`CODE_REVIEW_KIMI.md` P2-02（2026-12-10）。
+- **后续**　`cd3add6` 补齐直接决策时的模拟次数上限。`aa6e483` 在启动基准前检查深度和预算，
+  避免把参数错误算作运行失败。`ai_level` 和 `benchmark_cli` 覆盖边界。
+  来源为基线 `3d5e231` 的 GLM L2、MiniMax A3、Gemini P1-02、DeepSeek L-06。
 
 ### `#ntuple-duplicate-cell` n-tuple 布局遗漏了 (4,0)
 
@@ -579,6 +603,10 @@
 旧报告跳过配置行，重复读同一文件也会增加样本数，还会把不同来源中编号相同的布阵混在一起。
 异常局的耗时和手数也曾计入正常局的统计。`460c1af` 校验每个分片的配置、种子和换边记录，
 按实际排列分组，配对统计只用完整组。`match_cli` 用重叠种子、不同起点和可手算的异常局验证。
+
+直接调用 C++ 接口时，重新配置可能沿用上一批起点，分开播种又会使 CSV 无法读回。
+`a24e99f` 改为验证全部起点、整体替换配置、分别核对两种种子。逐局耗时也只保留实际走过的手数。
+`ai_match` 和 `match_cli` 覆盖这些情形。来源为基线 `3d5e231` 的 Claude P3-3、DeepSeek M-03 和 L-05、GPT 04 和 08。
 
 ### `#pair-block-shard-key` 分片组号重复把配对块并成一块
 
