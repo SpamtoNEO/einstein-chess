@@ -35,7 +35,7 @@ void check_stale_reply(const core::GameState& thinking) {
     std::shared_ptr<AiTask> current;
     gui::GameWidget widget;
     widget.set_action_delays(0, 0, 0);
-    auto* history = widget.findChild<QListWidget*>("historyList");
+    auto* history = widget.findChild<QListWidget*>(QStringLiteral("historyList"));
     expect(history != nullptr, "重读用例找到历史列表");
     if (!history) {
         return;
@@ -86,17 +86,16 @@ void check_resume_ai(const core::GameState& thinking) {
     widget.show();
     QApplication::processEvents();
 
-    auto* history = widget.findChild<QListWidget*>("historyList");
+    auto* history = widget.findChild<QListWidget*>(QStringLiteral("historyList"));
     expect(history != nullptr, "对局页暴露历史列表");
     widget.load_game_state(thinking, ai::level_preset(), core::RngState{});
 
     expect(test_support::wait_until([&] { return history != nullptr && history->count() == 1; },
                                     3000, "载入后 AI 完成该回合"),
            "载入电脑已掷骰的存档后 AI 补完该回合");
-    expect(
-        test_support::wait_until([&] { return has_label(widget, QString::fromUtf8("轮到你了")); },
-                                 3000, "状态文案回到人类回合"),
-        "载入后状态文案回到人类回合");
+    expect(test_support::wait_until([&] { return has_label(widget, QStringLiteral("轮到你了")); },
+                                    3000, "状态文案回到人类回合"),
+           "载入后状态文案回到人类回合");
 }
 
 void check_ai_error_recovery(const core::GameState& thinking) {
@@ -109,10 +108,10 @@ void check_ai_error_recovery(const core::GameState& thinking) {
     widget.show();
     QApplication::processEvents();
 
-    auto* history = widget.findChild<QListWidget*>("historyList");
+    auto* history = widget.findChild<QListWidget*>(QStringLiteral("historyList"));
     auto* board = widget.findChild<gui::BoardWidget*>();
-    auto* roll = find_button(widget, "掷骰子");
-    auto* save = find_button(widget, "保存");
+    auto* roll = find_button(widget, QStringLiteral("掷骰子"));
+    auto* save = find_button(widget, QStringLiteral("保存"));
     expect(history != nullptr, "对局页暴露历史列表");
     expect(board != nullptr, "对局页暴露棋盘");
     expect(roll != nullptr, "对局页暴露掷骰按钮");
@@ -120,12 +119,11 @@ void check_ai_error_recovery(const core::GameState& thinking) {
     widget.load_game_state(thinking, ai::PlayerConfig{static_cast<ai::SearchKind>(99)},
                            core::RngState{});
 
-    expect(
-        test_support::wait_until([&] { return has_label(widget, QString::fromUtf8("对局异常")); },
-                                 3000, "AI 抛异常时中止对局"),
-        "AI 抛异常时中止对局，不伪造放弃回合");
+    expect(test_support::wait_until([&] { return has_label(widget, QStringLiteral("对局异常")); },
+                                    3000, "AI 抛异常时中止对局"),
+           "AI 抛异常时中止对局，不伪造放弃回合");
     expect(history != nullptr && history->count() == 0, "异常发生在选子前，不落子");
-    expect(!has_label(widget, QString::fromUtf8("轮到你了")), "中止态不把回合交给人类");
+    expect(!has_label(widget, QStringLiteral("轮到你了")), "中止态不把回合交给人类");
     expect(board != nullptr && !board->isEnabled(), "中止态禁用棋盘");
     expect(roll != nullptr && !roll->isEnabled(), "中止态禁用掷骰按钮");
     expect(save != nullptr && !save->isEnabled(), "中止态禁用保存按钮");
@@ -135,10 +133,9 @@ void check_ai_error_recovery(const core::GameState& thinking) {
     expect(test_support::wait_until([&] { return history != nullptr && history->count() == 1; },
                                     3000, "中止后读档能继续完成回合"),
            "合法读档清除中止态");
-    expect(
-        test_support::wait_until([&] { return has_label(widget, QString::fromUtf8("轮到你了")); },
-                                 3000, "恢复后状态文案回到人类回合"),
-        "恢复后回到人类回合");
+    expect(test_support::wait_until([&] { return has_label(widget, QStringLiteral("轮到你了")); },
+                                    3000, "恢复后状态文案回到人类回合"),
+           "恢复后回到人类回合");
     expect(board != nullptr && board->isEnabled(), "恢复后启用棋盘");
     expect(roll != nullptr && roll->isEnabled(), "恢复后启用掷骰按钮");
     expect(save != nullptr && save->isEnabled(), "恢复后启用保存按钮");
@@ -156,12 +153,12 @@ void check_long_error(const core::GameState& thinking) {
     opponent.eval = ai::EvalKind::Ntuple;
     opponent.weights_path = std::string(125, 'x') + ".bin";
     widget.load_game_state(thinking, opponent, {});
-    expect(test_support::wait_until([&] { return has_label(widget, "对局异常"); }, 3000,
-                                    "权重文件不可用"),
+    expect(test_support::wait_until([&] { return has_label(widget, QStringLiteral("对局异常")); },
+                                    3000, "权重文件不可用"),
            "权重消失时停止对局");
     QApplication::processEvents();
     expect(widget.size() == size, "长路径不能撑大对局窗口");
-    auto* details = find_button(widget, "查看详情");
+    auto* details = find_button(widget, QStringLiteral("查看详情"));
     if (!details || !details->isVisible()) {
         expect(false, "对局中止后可以查看原因");
         return;
@@ -189,7 +186,7 @@ void check_cancel_old_timer(const core::GameState& thinking) {
     widget.show();
     QApplication::processEvents();
 
-    auto* history = widget.findChild<QListWidget*>("historyList");
+    auto* history = widget.findChild<QListWidget*>(QStringLiteral("historyList"));
     expect(history != nullptr, "对局页暴露历史列表");
     widget.load_game_state(thinking, ai::level_preset(), core::RngState{});
     widget.start_new_game(core::Side::Blue, {1, 2, 3, 4, 5, 6},
@@ -221,8 +218,8 @@ void check_exit_to_menu(const core::GameState& thinking) {
     widget.show();
     QApplication::processEvents();
 
-    auto* history = widget.findChild<QListWidget*>("historyList");
-    auto* exit = find_button(widget, "返回主页");
+    auto* history = widget.findChild<QListWidget*>(QStringLiteral("historyList"));
+    auto* exit = find_button(widget, QStringLiteral("返回主页"));
     expect(history != nullptr, "对局页暴露历史列表");
     expect(exit != nullptr, "对局页暴露返回主页按钮");
     std::shared_ptr<gui::AiTask> task;

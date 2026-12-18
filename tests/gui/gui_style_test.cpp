@@ -41,11 +41,14 @@ bool is_font_size_warning(const QString& message) {
 }
 
 void check_resources(QApplication& app) {
-    for (const auto* path :
-         {":/art/menu-board.png", ":/art/back.png", ":/art/play.png", ":/art/folder.png",
-          ":/art/cloth.png", ":/art/pieces.png", ":/art/awards.png", ":/art/dice.png",
-          ":/icons/app_icon.png", ":/icons/checkmark.png", ":/icons/chevron_down.png"}) {
-        expect(!QPixmap(QString::fromLatin1(path)).isNull(), path);
+    for (const auto& path :
+         {QStringLiteral(":/art/menu-board.png"), QStringLiteral(":/art/back.png"),
+          QStringLiteral(":/art/play.png"), QStringLiteral(":/art/folder.png"),
+          QStringLiteral(":/art/cloth.png"), QStringLiteral(":/art/pieces.png"),
+          QStringLiteral(":/art/awards.png"), QStringLiteral(":/art/dice.png"),
+          QStringLiteral(":/icons/app_icon.png"), QStringLiteral(":/icons/checkmark.png"),
+          QStringLiteral(":/icons/chevron_down.png")}) {
+        expect(!QPixmap(path).isNull(), path.toStdString());
     }
 
     test_support::apply_gui_theme(app);
@@ -57,13 +60,13 @@ void check_algorithm_popup() {
     setup.show();
     QApplication::processEvents();
 
-    auto* custom = test_support::find_button(setup, "自定义");
+    auto* custom = test_support::find_button(setup, QStringLiteral("自定义"));
     if (!custom) {
         expect(false, "布阵页提供自定义对手");
         return;
     }
     custom->click();
-    auto* combo = setup.findChild<QComboBox*>("algorithm");
+    auto* combo = setup.findChild<QComboBox*>(QStringLiteral("algorithm"));
     expect(combo != nullptr, "布阵页里有算法下拉框");
     if (combo != nullptr) {
         const QFont combo_font = combo->font();

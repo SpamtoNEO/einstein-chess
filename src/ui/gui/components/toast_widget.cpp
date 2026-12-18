@@ -33,7 +33,7 @@ ToastWidget::ToastWidget(QWidget* parent) : QWidget(parent) {
 
     // 真正的外观（深色圆角背景、白字、内边距）由 style.qss 的 QLabel#toast 提供。
     label_ = new QLabel(this);
-    label_->setObjectName("toast");
+    label_->setObjectName(QStringLiteral("toast"));
     label_->setAlignment(Qt::AlignCenter);
     label_->setTextFormat(Qt::PlainText);
     layout->addWidget(label_);

@@ -80,7 +80,7 @@ void check_computer_capture() {
     test_support::put_piece(state, {0, 0}, core::Side::Red, 2);
     gui::GameWidget widget;
     widget.set_action_delays(0, 0, 0);
-    auto* history = widget.findChild<QListWidget*>("historyList");
+    auto* history = widget.findChild<QListWidget*>(QStringLiteral("historyList"));
     int captures = 0;
     QObject::connect(&widget, &gui::GameWidget::piece_moved,
                      [&](bool captured, bool won) { captures += captured && !won; });
@@ -104,7 +104,7 @@ struct GamePage {
 
     gui::GameWidget widget;
     gui::BoardWidget* board = widget.findChild<gui::BoardWidget*>();
-    QListWidget* history = widget.findChild<QListWidget*>("historyList");
+    QListWidget* history = widget.findChild<QListWidget*>(QStringLiteral("historyList"));
     gui::ResultOverlay* result = widget.findChild<gui::ResultOverlay*>();
     QPushButton* review =
         result ? test_support::find_button(*result, QStringLiteral("查看棋盘")) : nullptr;
@@ -141,7 +141,7 @@ void check_move_and_reload(GamePage& page) {
     QApplication::processEvents();
 
     // sendEvent 同步完成点击和历史更新，两次点击之间无需等待定时器。
-    auto* empty = page.history->findChild<QLabel*>("emptyHistory");
+    auto* empty = page.history->findChild<QLabel*>(QStringLiteral("emptyHistory"));
     expect(empty && !empty->isHidden() && page.history->count() == 0, "空提示不占用记录行");
     const int before = page.history->count();
     click_cell(page.board, {0, 2});
@@ -217,8 +217,9 @@ void check_capture_and_review(GamePage& page) {
         expect(page.history->item(before_capture)->text().contains(QStringLiteral("吃 B1")),
                "历史记录写明被吃的棋子");
     }
-    expect(page.result->isVisible() && test_support::has_label(*page.result, "你赢了") &&
-               test_support::has_label(*page.result, "最后一枚"),
+    expect(page.result->isVisible() &&
+               test_support::has_label(*page.result, QStringLiteral("你赢了")) &&
+               test_support::has_label(*page.result, QStringLiteral("最后一枚")),
            "吃光对手后说明获胜原因");
     expect(page.events.captures == 1 && page.events.victories == 1, "最后一次吃子也有胜利提示");
     // 在第一帧就最小化。恢复后仍应走完淡入，不能留下一层透明遮罩。
@@ -259,10 +260,11 @@ void check_corner_win_and_reload(GamePage& page) {
     page.start(winning_state());
     click_cell(page.board, {3, 4});
     click_cell(page.board, {4, 4});
-    expect(test_support::has_label(page.widget, QString::fromUtf8("获胜")), "终局状态栏显示获胜方");
-    auto* roll = test_support::find_button(page.widget, QString::fromUtf8("掷骰子"));
+    expect(test_support::has_label(page.widget, QStringLiteral("获胜")), "终局状态栏显示获胜方");
+    auto* roll = test_support::find_button(page.widget, QStringLiteral("掷骰子"));
     expect(roll != nullptr && !roll->isEnabled(), "终局后掷骰按钮不可用");
-    expect(page.result->isVisible() && test_support::has_label(*page.result, "红方率先抵达目标角"),
+    expect(page.result->isVisible() &&
+               test_support::has_label(*page.result, QStringLiteral("红方率先抵达目标角")),
            "进角获胜与吃光获胜显示不同原因");
 
     // 读回同一终局时，即使上一场动画尚未结束，也应该直接展示棋盘。
@@ -270,7 +272,8 @@ void check_corner_win_and_reload(GamePage& page) {
     const int before_reload = page.events.moves;
     page.widget.load_game_state(finished, ai::PlayerConfig{ai::SearchKind::Random}, {});
     QApplication::processEvents();
-    expect(!page.result->isVisible() && test_support::has_label(page.widget, "红方 获胜"),
+    expect(!page.result->isVisible() &&
+               test_support::has_label(page.widget, QStringLiteral("红方 获胜")),
            "终局读档保留胜者，不重播结算");
     expect(
         page.events.moves == before_reload && page.events.victories == 1 && page.events.rolls == 0,
@@ -285,8 +288,9 @@ void check_blue_player(GamePage& page) {
     page.start(blue);
     click_cell(page.board, {0, 1});
     click_cell(page.board, {0, 0});
-    expect(page.result->isVisible() && test_support::has_label(*page.result, "你赢了") &&
-               test_support::has_label(*page.result, "蓝方"),
+    expect(page.result->isVisible() &&
+               test_support::has_label(*page.result, QStringLiteral("你赢了")) &&
+               test_support::has_label(*page.result, QStringLiteral("蓝方")),
            "玩家执蓝进角也显示胜利");
     QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
     QCoreApplication::sendEvent(page.review, &escape);
@@ -301,7 +305,8 @@ void check_blue_player(GamePage& page) {
     page.widget.load_game_state(ai_win, ai::PlayerConfig{ai::SearchKind::Random}, {});
     expect(test_support::wait_until([&] { return page.result->isVisible(); }, 3000,
                                     "电脑走完最后一手") &&
-               test_support::has_label(*page.result, "你输了") && page.history->count() == 1,
+               test_support::has_label(*page.result, QStringLiteral("你输了")) &&
+               page.history->count() == 1,
            "电脑进角后保留最后一手，按玩家视角显示落败");
     expect(page.events.rolls == 1 && page.events.moves == 2 && page.events.victories == 1,
            "蓝方玩家获胜也有提示，电脑获胜时只有掷骰和落子声");

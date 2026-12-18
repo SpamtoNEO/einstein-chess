@@ -27,7 +27,7 @@ namespace gui {
 
 MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio)
     : QWidget(parent), display_(new QAction(QStringLiteral("全屏"), this)), audio_(audio) {
-    setObjectName("appRoot");
+    setObjectName(QStringLiteral("appRoot"));
     resize(1000, 720);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);

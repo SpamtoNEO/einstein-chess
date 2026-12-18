@@ -98,17 +98,17 @@ ResultOverlay::ResultOverlay(QWidget* parent) : QWidget(parent), animation_(this
     hide();
     auto* layout = new QVBoxLayout(this);
     card_ = new QWidget(this);
-    card_->setObjectName("resultCard");
+    card_->setObjectName(QStringLiteral("resultCard"));
     layout->addWidget(card_, 0, Qt::AlignCenter);
 
     auto* body = new QVBoxLayout(card_);
     body->setContentsMargins(28, 148, 28, 26);
     body->setSpacing(6);
     title_ = new QLabel(card_);
-    title_->setObjectName("resultTitle");
+    title_->setObjectName(QStringLiteral("resultTitle"));
     title_->setAlignment(Qt::AlignCenter);
     reason_ = new QLabel(card_);
-    reason_->setObjectName("resultReason");
+    reason_->setObjectName(QStringLiteral("resultReason"));
     reason_->setAlignment(Qt::AlignCenter);
     body->addWidget(title_);
     body->addWidget(reason_);

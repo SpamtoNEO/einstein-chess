@@ -59,7 +59,7 @@ void check_prompt(QPushButton& trigger, const QString& expected_text, const QStr
             opened = details->isReadOnly() && details->toPlainText().contains(expected_text);
         }
         for (auto* label : prompt->findChildren<QLabel*>()) {
-            if (label->text().remove('\n').contains(expected_text)) {
+            if (label->text().remove(QLatin1Char('\n')).contains(expected_text)) {
                 opened = true;
                 expect(label->minimumSizeHint().width() <= label->width(),
                        "提示文字没有被水平截断");
@@ -88,7 +88,7 @@ void check_save_pause(bool accept) {
     widget.set_action_delays(1, kDelayMs, kDelayMs);
     widget.resize(900, 700);
     widget.show();
-    auto* history = widget.findChild<QListWidget*>("historyList");
+    auto* history = widget.findChild<QListWidget*>(QStringLiteral("historyList"));
     auto* save = find_button(widget, QStringLiteral("保存"));
     expect(history && save, "保存暂停用例找到历史列表和保存按钮");
     if (!history || !save) {
@@ -147,17 +147,17 @@ void check_compact_dialog() {
     owner.show();
     gui::HelpDialog help(&owner);
     QTimer::singleShot(0, &help, [&] {
-        auto* close = find_button(help, "关闭");
+        auto* close = find_button(help, QStringLiteral("关闭"));
         expect(help.width() <= owner.width() && help.height() <= owner.height() && close &&
                    help.rect().contains(close->mapTo(&help, close->rect().bottomRight())),
                "小窗口中帮助内容可滚动，关闭按钮在可见范围内");
-        auto* shade = owner.findChild<QWidget*>("dialogShade");
+        auto* shade = owner.findChild<QWidget*>(QStringLiteral("dialogShade"));
         owner.resize(820, 600);
         expect(shade && shade->geometry() == owner.rect(), "模态期间遮罩跟随主窗口缩放");
         help.reject();
     });
     help.exec();
-    expect(!owner.findChild<QWidget*>("dialogShade"), "关闭弹窗后移除遮罩");
+    expect(!owner.findChild<QWidget*>(QStringLiteral("dialogShade")), "关闭弹窗后移除遮罩");
 }
 
 void check_help() {
@@ -173,11 +173,11 @@ void check_help() {
         expect(false, "帮助用例找到三个页面");
         return;
     }
-    auto* start = find_button(*menu, "开始新游戏");
-    auto* random = setup->findChild<QPushButton*>("random");
-    auto* play = find_button(*setup, "按默认布阵开局");
-    auto* help = find_button(*game, "帮助");
-    auto* history = game->findChild<QListWidget*>("historyList");
+    auto* start = find_button(*menu, QStringLiteral("开始新游戏"));
+    auto* random = setup->findChild<QPushButton*>(QStringLiteral("random"));
+    auto* play = find_button(*setup, QStringLiteral("按默认布阵开局"));
+    auto* help = find_button(*game, QStringLiteral("帮助"));
+    auto* history = game->findChild<QListWidget*>(QStringLiteral("historyList"));
     if (!start || !random || !play || !help || !history) {
         expect(false, "可以从主页开局并在对局页查帮助");
         return;
@@ -193,13 +193,14 @@ void check_help() {
         }
         opened = true;
         auto* pages = dialog->findChild<QStackedWidget*>();
-        auto* rules = find_button(*dialog, "走棋规则");
-        expect(pages && has_label(*pages->currentWidget(), "补齐剩余"),
+        auto* rules = find_button(*dialog, QStringLiteral("走棋规则"));
+        expect(pages && has_label(*pages->currentWidget(), QStringLiteral("补齐剩余")),
                "布阵时按 F1 直接看摆棋方法");
         if (rules) {
             rules->click();
         }
-        expect(pages && has_label(*pages->currentWidget(), "吃子"), "切换到走棋示例");
+        expect(pages && has_label(*pages->currentWidget(), QStringLiteral("吃子")),
+               "切换到走棋示例");
         QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
         QApplication::sendEvent(dialog, &escape);
     });
@@ -223,7 +224,8 @@ void check_help() {
         }
         opened = true;
         auto* pages = dialog->findChild<QStackedWidget*>();
-        expect(pages && has_label(*pages->currentWidget(), "吃子"), "对局中默认显示走棋示例");
+        expect(pages && has_label(*pages->currentWidget(), QStringLiteral("吃子")),
+               "对局中默认显示走棋示例");
         expect(test_support::expect_remains_false([&] { return history->count() != 0; }, 300,
                                                   "查帮助期间电脑走子"),
                "查帮助期间棋盘暂停");
@@ -242,9 +244,9 @@ void check_empty_database() {
     QListWidget* list = dialog.findChild<QListWidget*>();
     expect(list != nullptr && list->count() == 0, "读档对话框初始列表为空");
     expect(!dialog.get_selected_name().has_value(), "空库时没有选中项");
-    auto* read = find_button(dialog, "读取");
+    auto* read = find_button(dialog, QStringLiteral("读取"));
     expect(read && !read->isEnabled(), "空库时不能读取");
-    expect(has_label(dialog, QString::fromUtf8("没有任何存档")), "读档对话框提示空库");
+    expect(has_label(dialog, QStringLiteral("没有任何存档")), "读档对话框提示空库");
 }
 
 void save_sample_game() {
@@ -272,9 +274,9 @@ void check_save_management() {
     save_sample_game();
     gui::SaveLoadDialog dialog;
     dialog.show();
-    auto* rename = find_button(dialog, "重命名");
-    auto* remove = find_button(dialog, "删除");
-    auto* read = find_button(dialog, "读取");
+    auto* rename = find_button(dialog, QStringLiteral("重命名"));
+    auto* remove = find_button(dialog, QStringLiteral("删除"));
+    auto* read = find_button(dialog, QStringLiteral("读取"));
     if (!rename || !remove || !read) {
         expect(false, "读档页提供重命名、删除和读取");
         return;
@@ -285,13 +287,14 @@ void check_save_management() {
             return;
         }
         auto* input = prompt->findChild<QLineEdit*>();
-        auto* confirm = find_button(*prompt, "确认改名");
+        auto* confirm = find_button(*prompt, QStringLiteral("确认改名"));
         if (!input || !confirm) {
             prompt->reject();
             return;
         }
-        expect(input->text() == "alpha" && !confirm->isEnabled(), "改名前填入原名，未修改不能提交");
-        input->setText("  新名称  ");
+        expect(input->text() == QStringLiteral("alpha") && !confirm->isEnabled(),
+               "改名前填入原名，未修改不能提交");
+        input->setText(QStringLiteral("  新名称  "));
         confirm->click();
         if (prompt->isVisible()) {
             prompt->reject();
@@ -302,12 +305,12 @@ void check_save_management() {
     expect(dialog.get_selected_name() == "新名称" && !manager.load_game("alpha") &&
                manager.load_game("新名称"),
            "改名后保持选中，新名称可用");
-    check_prompt(*remove, "删除存档");
+    check_prompt(*remove, QStringLiteral("删除存档"));
     expect(dialog.get_selected_name() == "新名称" && manager.load_game("新名称"),
            "回车默认取消删除");
-    check_prompt(*remove, "新名称", "删除");
+    check_prompt(*remove, QStringLiteral("新名称"), QStringLiteral("删除"));
     expect(!dialog.get_selected_name() && manager.list_saves().empty() &&
-               has_label(dialog, "没有任何存档"),
+               has_label(dialog, QStringLiteral("没有任何存档")),
            "确认后删除最后一条，列表显示空库");
     expect(!read->isEnabled() && !rename->isEnabled() && !remove->isEnabled(),
            "删空后无法继续操作原来的存档");
@@ -325,7 +328,7 @@ void check_weight_prompt() {
     ai::detail::NtupleWeights{}.save("替代权重.bin");
     gui::MainWindow window;
     window.show();
-    auto* load = find_button(window, "读取存档");
+    auto* load = find_button(window, QStringLiteral("读取存档"));
     auto* page = window.findChild<gui::GameWidget*>();
     if (!load || !page) {
         expect(false, "读档权重用例找到入口和对局页");
@@ -345,10 +348,10 @@ void check_weight_prompt() {
                     return;
                 }
                 auto* input = prompt->findChild<QLineEdit*>();
-                auto* apply = find_button(*prompt, "使用文件");
-                prompted = input && input->text() == "原权重.bin" && apply;
+                auto* apply = find_button(*prompt, QStringLiteral("使用文件"));
+                prompted = input && input->text() == QStringLiteral("原权重.bin") && apply;
                 if (prompted && change) {
-                    input->setText("替代权重.bin");
+                    input->setText(QStringLiteral("替代权重.bin"));
                     apply->click();
                 } else {
                     prompt->reject();
@@ -383,9 +386,9 @@ void check_restore_history() {
 
     gui::MainWindow window;
     window.show();
-    auto* load = find_button(window, "读取存档");
+    auto* load = find_button(window, QStringLiteral("读取存档"));
     auto* page = window.findChild<gui::GameWidget*>();
-    auto* history = window.findChild<QListWidget*>("historyList");
+    auto* history = window.findChild<QListWidget*>(QStringLiteral("historyList"));
     auto* board = page ? page->findChild<gui::BoardWidget*>() : nullptr;
     if (!load || !page || !history || !board) {
         expect(false, "可以从主页读档并查看棋盘和记录");
@@ -396,7 +399,7 @@ void check_restore_history() {
     QTimer::singleShot(0, &window, [] {
         auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
         if (dialog) {
-            auto* read = find_button(*dialog, "读取");
+            auto* read = find_button(*dialog, QStringLiteral("读取"));
             if (read && read->isEnabled()) {
                 read->click();
             } else {
@@ -411,13 +414,14 @@ void check_restore_history() {
     if (history->count() != 2) {
         return;
     }
-    expect(history->item(0)->text().contains("你 R1 (0,0)→(0,1) 吃 R2") &&
-               history->item(0)->toolTip() == "骰点 1" &&
-               history->item(1)->text().contains("电脑 B1 (4,4)→(3,4)"),
+    expect(history->item(0)->text().contains(QStringLiteral("你 R1 (0,0)→(0,1) 吃 R2")) &&
+               history->item(0)->toolTip() == QStringLiteral("骰点 1") &&
+               history->item(1)->text().contains(QStringLiteral("电脑 B1 (4,4)→(3,4)")),
            "恢复自吃、骰点和电脑走法");
     board->cell_clicked({0, 1});
     board->cell_clicked({1, 1});
-    expect(history->count() == 3 && history->item(2)->text().startsWith("03") && sounds == 1,
+    expect(history->count() == 3 && history->item(2)->text().startsWith(QStringLiteral("03")) &&
+               sounds == 1,
            "沿用已掷骰点接着走第三手，只播放一次落子音效");
 }
 
@@ -433,16 +437,17 @@ void check_save_name() {
     QLineEdit* input = dialog.findChild<QLineEdit*>();
     expect(list != nullptr && list->count() == 1, "保存对话框列出现有槽位");
     expect(input != nullptr, "保存对话框有名称输入框");
-    auto* save = find_button(dialog, "保存");
+    auto* save = find_button(dialog, QStringLiteral("保存"));
     expect(save && !save->isEnabled(), "空名称不能确认保存");
     if (list && list->count() && input) {
         list->itemClicked(list->item(0));
-        expect(input->text() == "alpha" && save && save->isEnabled(), "点已有记录回填名称");
+        expect(input->text() == QStringLiteral("alpha") && save && save->isEnabled(),
+               "点已有记录回填名称");
     }
     expect(has_label(dialog, QStringLiteral("同名需确认覆盖")), "保存对话框提示同名覆盖");
 
     if (input != nullptr) {
-        input->setText("  my slot  ");
+        input->setText(QStringLiteral("  my slot  "));
     }
     expect(QMetaObject::invokeMethod(&dialog, "on_confirm_clicked"), "保存确认槽可调用");
     expect(dialog.result() == QDialog::Accepted, "保存接受非空名称");
@@ -462,18 +467,18 @@ void check_legacy_names() {
     gui::SaveLoadDialog dialog(game);
     dialog.show();
     auto* list = dialog.findChild<QListWidget*>();
-    auto* save = find_button(dialog, "保存");
+    auto* save = find_button(dialog, QStringLiteral("保存"));
     if (!list || !save || list->count() != 2) {
         expect(false, "旧库中首尾有无空格的两个名字都可见");
         return;
     }
-    const auto old = list->findItems(" A ", Qt::MatchExactly);
+    const auto old = list->findItems(QStringLiteral(" A "), Qt::MatchExactly);
     if (old.isEmpty()) {
         expect(false, "旧存档保留首尾空格");
         return;
     }
     list->itemClicked(old.front());
-    check_prompt(*save, "重命名", "确定");
+    check_prompt(*save, QStringLiteral("重命名"), QStringLiteral("确定"));
     const auto padded = manager.load_game(" A ");
     const auto plain = manager.load_game("A");
     expect(dialog.isVisible() && padded && plain && padded->game.seed() == 11 &&
@@ -494,15 +499,15 @@ void check_overwrite_confirmation() {
     gui::SaveLoadDialog dialog(pending_game());
     dialog.show();
     auto* input = dialog.findChild<QLineEdit*>();
-    auto* save = find_button(dialog, "保存");
+    auto* save = find_button(dialog, QStringLiteral("保存"));
     expect(input && save, "覆盖用例有名称输入框和保存按钮");
     if (input && save) {
         input->setText(name);
-        check_prompt(*save, "覆盖存档");
+        check_prompt(*save, QStringLiteral("覆盖存档"));
         expect(dialog.isVisible() && input->text() == name, "默认回车不覆盖，保留输入");
-        check_prompt(*save, name, "取消");
+        check_prompt(*save, name, QStringLiteral("取消"));
         expect(dialog.isVisible() && input->text() == name, "取消覆盖后仍可编辑");
-        check_prompt(*save, "覆盖存档", "覆盖");
+        check_prompt(*save, QStringLiteral("覆盖存档"), QStringLiteral("覆盖"));
         expect(dialog.result() == QDialog::Accepted, "明确同意覆盖后接受存档");
     }
 }
@@ -512,7 +517,7 @@ void check_late_conflict() {
     gui::SaveLoadDialog dialog(pending_game());
     dialog.show();
     auto* input = dialog.findChild<QLineEdit*>();
-    auto* save = find_button(dialog, "保存");
+    auto* save = find_button(dialog, QStringLiteral("保存"));
     if (!input || !save) {
         expect(false, "并发保存用例找到输入框和按钮");
         return;
@@ -524,14 +529,14 @@ void check_late_conflict() {
     const auto moves = core::rules::collect_legal_moves(old.get_state().rules_view());
     old.make_move(moves[0].from, moves[0].to);
     other.save_game("slot", old, ai::level_preset());
-    input->setText("　slot ");
-    check_prompt(*save, "覆盖存档", "取消");
+    input->setText(QStringLiteral("　slot "));
+    check_prompt(*save, QStringLiteral("覆盖存档"), QStringLiteral("取消"));
     const auto saved = other.load_game("slot");
     expect(dialog.isVisible() && saved && saved->game.seed() == 11 &&
                saved->game.history().size() == 1,
            "取消覆盖保留弹窗、原种子和全部历史");
     if (dialog.isVisible()) {
-        check_prompt(*save, "覆盖存档", "覆盖");
+        check_prompt(*save, QStringLiteral("覆盖存档"), QStringLiteral("覆盖"));
         const auto replaced = other.load_game("slot");
         expect(dialog.result() == QDialog::Accepted && replaced && replaced->game.seed() == 22 &&
                    replaced->game.history().empty(),
@@ -557,10 +562,10 @@ void check_broken_database() {
 
     gui::MainWindow window;
     window.show();
-    auto* load = find_button(window, "读取存档");
+    auto* load = find_button(window, QStringLiteral("读取存档"));
     expect(load != nullptr, "主页有读取按钮");
     if (load) {
-        check_prompt(*load, "读取失败", "确定");
+        check_prompt(*load, QStringLiteral("读取失败"), QStringLiteral("确定"));
         expect(load->isVisible() && load->isEnabled(), "关闭读档错误提示后仍可操作主页");
     }
 }

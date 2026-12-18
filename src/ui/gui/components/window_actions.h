@@ -32,7 +32,7 @@ struct WindowActions {
         if (display) {
             auto* button = new QPushButton(display->text());
             theme::set_variant(button, QStringLiteral("link"));
-            button->setObjectName("windowMode");
+            button->setObjectName(QStringLiteral("windowMode"));
             button->setToolTip(QStringLiteral("切换全屏 (F11)"));
             QObject::connect(button, &QPushButton::clicked, display, &QAction::trigger);
             QObject::connect(display, &QAction::changed, button,

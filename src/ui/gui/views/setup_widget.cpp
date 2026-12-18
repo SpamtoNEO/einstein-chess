@@ -27,14 +27,14 @@ namespace {
 
 QLabel* section(const QString& text) {
     auto* label = new QLabel(text);
-    label->setObjectName("sectionLabel");
+    label->setObjectName(QStringLiteral("sectionLabel"));
     return label;
 }
 
 // 矮窗口只滚动对手选项，阵营和开局按钮始终可见。
 QScrollArea* scrollable(QWidget* contents) {
     auto* area = new QScrollArea;
-    area->setObjectName("opponentScroll");
+    area->setObjectName(QStringLiteral("opponentScroll"));
     area->setFrameShape(QFrame::NoFrame);
     area->setWidgetResizable(true);
     area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -46,17 +46,18 @@ QScrollArea* scrollable(QWidget* contents) {
 }  // namespace
 
 SetupWidget::SetupWidget(QWidget* parent, const WindowActions& actions) : QWidget(parent) {
-    setObjectName("setupPage");
+    setObjectName(QStringLiteral("setupPage"));
     setAttribute(Qt::WA_StyledBackground);
     auto* page = new QVBoxLayout(this);
     page->setContentsMargins(24, 14, 24, 22);
     page->setSpacing(14);
 
     auto* header = new QHBoxLayout;
-    auto* back = new QPushButton(QIcon(":/art/back.png"), QStringLiteral("返回主页"));
+    auto* back =
+        new QPushButton(QIcon(QStringLiteral(":/art/back.png")), QStringLiteral("返回主页"));
     theme::set_variant(back, QStringLiteral("link"));
     auto* title = new QLabel(QStringLiteral("开局布阵"));
-    title->setObjectName("setupTitle");
+    title->setObjectName(QStringLiteral("setupTitle"));
     header->addWidget(back);
     header->addSpacing(12);
     header->addWidget(title);
@@ -67,7 +68,7 @@ SetupWidget::SetupWidget(QWidget* parent, const WindowActions& actions) : QWidge
 
     board_ = new SetupBoard(this);
     auto* panel = new QFrame;
-    panel->setObjectName("sidePanel");
+    panel->setObjectName(QStringLiteral("sidePanel"));
     panel->setFixedWidth(360);
     auto* column = new QVBoxLayout(panel);
     column->setContentsMargins(18, 16, 18, 18);
@@ -99,23 +100,23 @@ SetupWidget::SetupWidget(QWidget* parent, const WindowActions& actions) : QWidge
     add_opponent_controls(*column);
 
     auto* divider = new QFrame;
-    divider->setObjectName("setupDivider");
+    divider->setObjectName(QStringLiteral("setupDivider"));
     divider->setFixedHeight(1);
     column->addWidget(divider);
     auto* footer = new QHBoxLayout;
     progress_ = new QLabel;
-    progress_->setObjectName("setupProgress");
+    progress_->setObjectName(QStringLiteral("setupProgress"));
     fill_button_ = new QPushButton;
     theme::set_variant(fill_button_, QStringLiteral("link"));
     complete_button_ = new QPushButton(QStringLiteral("补齐剩余"));
-    complete_button_->setObjectName("completeLayout");
+    complete_button_->setObjectName(QStringLiteral("completeLayout"));
     theme::set_variant(complete_button_, QStringLiteral("link"));
     footer->addWidget(progress_, 1);
     footer->addWidget(complete_button_);
     footer->addWidget(fill_button_);
     column->addLayout(footer);
     start_button_ = new QPushButton;
-    start_button_->setObjectName("startGame");
+    start_button_->setObjectName(QStringLiteral("startGame"));
     start_button_->setMinimumHeight(46);
     theme::set_variant(start_button_, QStringLiteral("primary"));
     column->addWidget(start_button_);
@@ -152,7 +153,7 @@ void SetupWidget::add_opponent_controls(QVBoxLayout& column) {
     column.addWidget(options_, 1);
     // 参数表单可能需要滚动，错误原因始终留在开局按钮附近。
     error_ = new QLabel;
-    error_->setObjectName("opponentError");
+    error_->setObjectName(QStringLiteral("opponentError"));
     error_->setTextFormat(Qt::PlainText);
     error_->setWordWrap(true);
     column.addWidget(error_);
@@ -186,20 +187,20 @@ QWidget* SetupWidget::make_presets() {
         grid->setHorizontalSpacing(10);
         grid->setVerticalSpacing(1);
         auto* mark = new QLabel;
-        mark->setObjectName("presetMark");
+        mark->setObjectName(QStringLiteral("presetMark"));
         mark->setFixedSize(14, 14);
         grid->addWidget(mark, 0, 0, 2, 1);
         auto* title = new QLabel(name);
-        title->setObjectName("presetTitle");
+        title->setObjectName(QStringLiteral("presetTitle"));
         grid->addWidget(title, 0, 1, Qt::AlignBottom);
         if (preset.level == ai::kDefaultLevel) {
             auto* recommended = new QLabel(QStringLiteral("推荐"));
-            recommended->setObjectName("presetRecommended");
+            recommended->setObjectName(QStringLiteral("presetRecommended"));
             grid->addWidget(recommended, 0, 2, Qt::AlignLeft | Qt::AlignBottom);
         }
         grid->setColumnStretch(2, 1);
         auto* description = new QLabel(hint);
-        description->setObjectName("presetHint");
+        description->setObjectName(QStringLiteral("presetHint"));
         grid->addWidget(description, 1, 1, 1, 2, Qt::AlignTop);
         connect(button, &QPushButton::toggled, mark, [mark](bool selected) {
             theme::set_variant(mark, selected ? QStringLiteral("selected") : QString{});

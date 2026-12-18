@@ -26,7 +26,7 @@ public:
         : PanelDialog(QStringLiteral("确认权重文件"), 460, parent) {
         column_->addWidget(
             new QLabel(QStringLiteral("请核对存档指定的 n-tuple 文件，也可以另选文件。")));
-        input_ = new QLineEdit(QString::fromUtf8(path));
+        input_ = new QLineEdit(QString::fromStdString(path));
         input_->setCursorPosition(0);
         auto* browse = new QPushButton(QStringLiteral("浏览…"));
         browse->setAutoDefault(false);
@@ -141,7 +141,7 @@ void SaveLoadDialog::refresh_list(const QString& selected) {
     list_widget_->clear();
     int row = 0;
     for (const auto& name : saves) {
-        const auto text = QString::fromUtf8(name);
+        const auto text = QString::fromStdString(name);
         if (text == selected) {
             row = list_widget_->count();
         }
@@ -166,14 +166,14 @@ void SaveLoadDialog::rename_selected() {
     if (!name) {
         return;
     }
-    RenameDialog dialog(QString::fromUtf8(*name), this);
+    RenameDialog dialog(QString::fromStdString(*name), this);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
     try {
         const auto target = storage::normalize_save_name(dialog.name().toStdString());
         manager_.rename_save(*name, target);
-        refresh_list(QString::fromUtf8(target));
+        refresh_list(QString::fromStdString(target));
     } catch (const std::exception& error) {
         PanelDialog::alert(this, QStringLiteral("重命名失败"), QString::fromUtf8(error.what()));
     }
@@ -185,7 +185,7 @@ void SaveLoadDialog::delete_selected() {
         return;
     }
     const auto message = QStringLiteral("确定删除“%1”和全部走子记录吗？\n删除后无法恢复。")
-                             .arg(QString::fromUtf8(*name));
+                             .arg(QString::fromStdString(*name));
     if (!PanelDialog::confirm(this, QStringLiteral("删除存档？"), message,
                               QStringLiteral("删除"))) {
         return;
@@ -211,7 +211,7 @@ void SaveLoadDialog::on_confirm_clicked() {
         if (!manager_.try_create_save(input, pending_->game, pending_->opponent)) {
             const auto name = storage::normalize_save_name(input);
             const auto message = QStringLiteral("存档“%1”已存在。\n覆盖后将无法恢复原来的对局。")
-                                     .arg(QString::fromUtf8(name));
+                                     .arg(QString::fromStdString(name));
             if (!PanelDialog::confirm(this, QStringLiteral("覆盖存档？"), message,
                                       QStringLiteral("覆盖"))) {
                 return;

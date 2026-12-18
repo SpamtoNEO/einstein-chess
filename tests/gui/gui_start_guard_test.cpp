@@ -30,11 +30,11 @@ int main() {
         },
         [&](const QString& message) { error = message; });
     expect(reached_throw, "异常动作应执行到抛异常处");
-    expect(error == QString::fromUtf8("布阵不合法"), "标准异常应转成界面文案");
+    expect(error == QStringLiteral("布阵不合法"), "标准异常应转成界面文案");
 
     error.clear();
     gui::run_guarded_start([]() { throw 42; }, [&](const QString& message) { error = message; });
-    expect(error == QString::fromUtf8("未知错误"), "未知异常应有兜底文案");
+    expect(error == QStringLiteral("未知错误"), "未知异常应有兜底文案");
 
     return test_support::finish();
 }

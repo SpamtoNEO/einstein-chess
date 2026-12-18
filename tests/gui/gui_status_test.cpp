@@ -79,7 +79,7 @@ void check_roll_recovery() {
     widget.show();
     QApplication::processEvents();
 
-    auto* history = widget.findChild<QListWidget*>("historyList");
+    auto* history = widget.findChild<QListWidget*>(QStringLiteral("historyList"));
     auto* roll = find_button(widget, QStringLiteral("掷骰子"));
     expect(history != nullptr, "对局页暴露历史列表");
     expect(roll != nullptr, "对局页暴露掷骰按钮");

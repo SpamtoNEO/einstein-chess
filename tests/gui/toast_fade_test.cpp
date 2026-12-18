@@ -21,7 +21,7 @@ namespace {
 void check_long_message(QWidget& parent, gui::ToastWidget& toast) {
     const QString message(150, QLatin1Char('W'));
     toast.show_message(message);
-    auto* label = toast.findChild<QLabel*>("toast");
+    auto* label = toast.findChild<QLabel*>(QStringLiteral("toast"));
     if (!label) {
         expect(false, "提示条包含消息标签");
         return;
@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
     }
 
     // 停留 300ms：等真实动画到全不透明，不按固定时长猜测。
-    toast.show_message("保存成功", 300);
+    toast.show_message(QStringLiteral("保存成功"), 300);
     expect(toast.isVisible(), "Toast 立即显示");
     expect(toast.width() > 0 && toast.height() > 0, "Toast 尺寸随内容");
     expect(test_support::wait_until([&] { return opacity->opacity() > 0.99; }, 2000,
@@ -69,14 +69,14 @@ int main(int argc, char** argv) {
 
     // 淡出途中再次 show：先等第一条完成淡入，再等它进入淡出（停留 400ms 之后），
     // 然后插第二条，验证新消息把透明度拉回 1，而不是被旧动画继续拉向 0。
-    toast.show_message("第一条", 400);
+    toast.show_message(QStringLiteral("第一条"), 400);
     expect(test_support::wait_until([&] { return toast.isVisible() && opacity->opacity() > 0.99; },
                                     2000, "first toast finishes fading in"),
            "first toast finishes fading in");
     expect(test_support::wait_until([&] { return toast.isVisible() && opacity->opacity() < 0.99; },
                                     2000, "第一条开始淡出"),
            "第一条开始淡出");
-    toast.show_message("第二条", 3000);
+    toast.show_message(QStringLiteral("第二条"), 3000);
     expect(test_support::wait_until([&] { return toast.isVisible() && opacity->opacity() > 0.99; },
                                     2000, "重显后回到完全不透明"),
            "重显后回到完全不透明");

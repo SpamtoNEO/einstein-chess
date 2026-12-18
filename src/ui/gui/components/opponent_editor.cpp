@@ -61,7 +61,7 @@ void show_row(QWidget* field, bool visible) {
 }  // namespace
 
 OpponentEditor::OpponentEditor(const ai::PlayerConfig& config, QWidget* parent) : QWidget(parent) {
-    setObjectName("opponentEditor");
+    setObjectName(QStringLiteral("opponentEditor"));
     auto* column = new QVBoxLayout(this);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(6);
@@ -86,7 +86,7 @@ OpponentEditor::OpponentEditor(const ai::PlayerConfig& config, QWidget* parent) 
     path_->setObjectName(QStringLiteral("weightsPath"));
     path_->setPlaceholderText(QStringLiteral("留空用默认权重"));
     auto* browse = new QPushButton(QStringLiteral("浏览…"));
-    browse->setObjectName("browseWeights");
+    browse->setObjectName(QStringLiteral("browseWeights"));
     add_row(*column, new QLabel(QStringLiteral("权重文件")), path_, browse);
     endgame_ = new QCheckBox(QStringLiteral("使用四子残局表"));
     endgame_->setChecked(config.use_endgame_table);

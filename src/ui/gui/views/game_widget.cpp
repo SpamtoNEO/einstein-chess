@@ -39,7 +39,7 @@ namespace gui {
 
 GameWidget::GameWidget(QWidget* parent, const WindowActions& actions)
     : QWidget(parent), worker_(new AiWorker), roll_timer_(this), ai_timer_(this) {
-    setObjectName("gamePage");
+    setObjectName(QStringLiteral("gamePage"));
     setAttribute(Qt::WA_StyledBackground);
 
     // 对局和结算层共用同一格，窗口缩放时由布局同步两者的范围。
@@ -87,11 +87,11 @@ QHBoxLayout* GameWidget::make_toolbar(const WindowActions& actions) {
     top_layout->setSpacing(12);
 
     turn_pill_ = new QLabel(QStringLiteral("—"), this);
-    turn_pill_->setObjectName("turnPill");
+    turn_pill_->setObjectName(QStringLiteral("turnPill"));
     turn_pill_->setAlignment(Qt::AlignCenter);
 
     status_label_ = new QLabel(QStringLiteral("等待开始游戏…"), this);
-    status_label_->setObjectName("statusLabel");
+    status_label_->setObjectName(QStringLiteral("statusLabel"));
 
     error_details_ = new QPushButton(QStringLiteral("查看详情"), this);
     theme::set_variant(error_details_, QStringLiteral("link"));
@@ -124,7 +124,7 @@ QHBoxLayout* GameWidget::make_toolbar(const WindowActions& actions) {
 
 QWidget* GameWidget::make_side_panel() {
     auto* side_panel = new QFrame(this);
-    side_panel->setObjectName("sidePanel");
+    side_panel->setObjectName(QStringLiteral("sidePanel"));
     side_panel->setFixedWidth(248);
     auto* side_layout = new QVBoxLayout(side_panel);
     side_layout->setContentsMargins(16, 16, 16, 16);
@@ -133,7 +133,7 @@ QWidget* GameWidget::make_side_panel() {
     dice_widget_ = new DiceWidget(side_panel);
     history_ = new MoveHistory(side_panel);
     auto* history_title = new QLabel(QStringLiteral("对局记录"), side_panel);
-    history_title->setObjectName("sectionLabel");
+    history_title->setObjectName(QStringLiteral("sectionLabel"));
 
     roll_btn_ = new QPushButton(QStringLiteral("掷骰子"), side_panel);
     roll_btn_->setProperty("hasOwnSound", true);

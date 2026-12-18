@@ -12,7 +12,7 @@
 namespace gui {
 
 DiceWidget::DiceWidget(QWidget* parent) : QWidget(parent) {
-    setObjectName("diceTray");
+    setObjectName(QStringLiteral("diceTray"));
     setAttribute(Qt::WA_StyledBackground);
     setFixedHeight(156);
 }

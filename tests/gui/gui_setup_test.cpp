@@ -112,23 +112,24 @@ void check_window_mode() {
         expect(false, "主窗口可切换主页和布阵");
         return;
     }
-    press_button(*menu, "窗口");
+    press_button(*menu, QStringLiteral("窗口"));
     QApplication::processEvents();
     expect(!window.isFullScreen() && window.size() == initial_size, "退出全屏恢复初始窗口大小");
     window.resize(960, 680);
     const auto resized = window.size();
-    press_button(*menu, "开始新游戏");
-    press_button(*setup, "全屏");
+    press_button(*menu, QStringLiteral("开始新游戏"));
+    press_button(*setup, QStringLiteral("全屏"));
     QApplication::processEvents();
-    expect(window.isFullScreen() && find_button(*menu, "窗口") && setup->isVisible(),
-           "无音频设备也能切换全屏，页面间同步按钮");
+    expect(
+        window.isFullScreen() && find_button(*menu, QStringLiteral("窗口")) && setup->isVisible(),
+        "无音频设备也能切换全屏，页面间同步按钮");
     QKeyEvent key(QEvent::KeyPress, Qt::Key_F11, Qt::NoModifier);
     QApplication::sendEvent(setup, &key);
     QApplication::processEvents();
     expect(!window.isFullScreen() && window.size() == resized && setup->isVisible(),
            "F11 恢复调整后的窗口大小并保留当前页");
-    press_button(*setup, "返回主页");
-    press_button(*menu, "退出游戏");
+    press_button(*setup, QStringLiteral("返回主页"));
+    press_button(*menu, QStringLiteral("退出游戏"));
     expect(!window.isVisible(), "没有系统标题栏时也可以从主页退出游戏");
 }
 
@@ -141,17 +142,17 @@ void check_pages() {
     auto* setup = window.findChild<gui::SetupWidget*>();
     auto* game = window.findChild<gui::GameWidget*>();
     auto* board = window.findChild<gui::SetupBoard*>();
-    auto* random = setup ? setup->findChild<QPushButton*>("random") : nullptr;
+    auto* random = setup ? setup->findChild<QPushButton*>(QStringLiteral("random")) : nullptr;
     if (!pages || !menu || !setup || !game || !board || !random) {
         expect(false, "主窗口有完整的三页与布阵棋盘");
         return;
     }
     expect(pages->currentWidget() == menu, "默认展示主页");
-    press_button(*menu, "开始新游戏");
+    press_button(*menu, QStringLiteral("开始新游戏"));
     expect(pages->currentWidget() == setup && board->side() == core::Side::Red,
            "从主页进入红方布阵");
     // 说明文字也在整行按钮的点击区域内。
-    auto* hint = random->findChild<QLabel*>("presetHint");
+    auto* hint = random->findChild<QLabel*>(QStringLiteral("presetHint"));
     if (!hint) {
         expect(false, "预设按钮展示说明");
         return;
@@ -164,47 +165,49 @@ void check_pages() {
         QApplication::sendEvent(hint, &event);
     }
     expect(random->isChecked(), "点击说明文字也选中对应的预设");
-    press_button(*setup, "摆上默认");
+    press_button(*setup, QStringLiteral("摆上默认"));
     expect(board->pieces() == Layout{1, 2, 3, 4, 5, 6}, "默认顺序与原版相同");
-    press_button(*setup, "收回全部");
+    press_button(*setup, QStringLiteral("收回全部"));
     board->setFixedSize(420, 520);
     click(*board, {50, 53});
-    expect(test_support::has_label(*setup, "待放 2 号"), "放下一枚后提示下一枚编号");
+    expect(test_support::has_label(*setup, QStringLiteral("待放 2 号")),
+           "放下一枚后提示下一枚编号");
     click(*board, {50, 53});
-    expect(test_support::has_label(*setup, "移动 1 号"), "点已有棋子时区分移动和待放");
+    expect(test_support::has_label(*setup, QStringLiteral("移动 1 号")),
+           "点已有棋子时区分移动和待放");
     QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
     QApplication::sendEvent(board, &escape);
     expect(pages->currentWidget() == setup && board->current_piece() == 2,
            "有选中棋子时 Esc 只取消选择");
-    auto* partial = find_button(*setup, "还差 5 枚");
+    auto* partial = find_button(*setup, QStringLiteral("还差 5 枚"));
     expect(partial && !partial->isEnabled(), "未摆完时不能开始");
-    press_button(*setup, "蓝方\n后手 · 右下");
+    press_button(*setup, QStringLiteral("蓝方\n后手 · 右下"));
     expect(board->side() == core::Side::Blue && board->pieces() == Layout{1}, "阵营按钮保留布阵");
-    press_button(*setup, "补齐剩余");
-    auto* complete = find_button(*setup, "补齐剩余");
+    press_button(*setup, QStringLiteral("补齐剩余"));
+    auto* complete = find_button(*setup, QStringLiteral("补齐剩余"));
     expect(board->pieces() == Layout{1, 2, 3, 4, 5, 6} && complete && complete->isHidden() &&
-               find_button(*setup, "开始对局"),
+               find_button(*setup, QStringLiteral("开始对局")),
            "部分布阵可以一键补齐，摆满后隐藏补齐按钮");
-    press_button(*setup, "红方\n先手 · 左上");
+    press_button(*setup, QStringLiteral("红方\n先手 · 左上"));
     QApplication::sendEvent(board, &escape);
     expect(pages->currentWidget() == menu, "没有选中棋子时 Esc 返回主页");
-    press_button(*menu, "开始新游戏");
+    press_button(*menu, QStringLiteral("开始新游戏"));
     expect(board->placed_count() == 0, "重新进入时清空未完成布阵");
-    press_button(*setup, "返回主页");
+    press_button(*setup, QStringLiteral("返回主页"));
     expect(pages->currentWidget() == menu, "布阵页可以直接返回主页");
-    press_button(*menu, "开始新游戏");
-    press_button(*setup, "按默认布阵开局");
+    press_button(*menu, QStringLiteral("开始新游戏"));
+    press_button(*setup, QStringLiteral("按默认布阵开局"));
     const auto entered = [&] { return pages->currentWidget() == game && pages->isEnabled(); };
     expect(test_support::wait_until(entered, 5000, "默认布阵开局") &&
                board->pieces() == Layout{1, 2, 3, 4, 5, 6},
            "空盘可直接开局");
-    press_button(*game, "返回主页");
-    press_button(*menu, "开始新游戏");
+    press_button(*game, QStringLiteral("返回主页"));
+    press_button(*menu, QStringLiteral("开始新游戏"));
     for (const QPoint point : {QPoint(50, 213), QPoint(130, 133), QPoint(50, 133), QPoint(210, 53),
                                QPoint(130, 53), QPoint(50, 53)}) {
         click(*board, point);
     }
-    auto* start = find_button(*setup, "开始对局");
+    auto* start = find_button(*setup, QStringLiteral("开始对局"));
     expect(start && start->isEnabled() && board->pieces() == Layout{6, 5, 4, 3, 2, 1},
            "连续点六格完成自选阵型");
     if (start) {

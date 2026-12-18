@@ -33,9 +33,9 @@ QGridLayout* help_grid(QWidget* parent = nullptr) {
 
 void add_entry(QGridLayout& grid, const QString& title, const QString& text) {
     auto* key = new QLabel(title);
-    key->setObjectName("helpKey");
+    key->setObjectName(QStringLiteral("helpKey"));
     auto* body = new QLabel(text);
-    body->setObjectName("helpBody");
+    body->setObjectName(QStringLiteral("helpBody"));
     body->setWordWrap(true);
     const int row = grid.rowCount();
     grid.addWidget(key, row, 0, Qt::AlignTop);
@@ -61,7 +61,7 @@ QWidget* play_guide() {
     board->update_state(example, core::Pos{2, 2}, {}, {{2, 3}, {3, 2}, {3, 3}});
     illustration->addWidget(board);
     auto* caption = new QLabel(QStringLiteral("示例  ·  红方掷出 2 点，选中 4 号"));
-    caption->setObjectName("helpKey");
+    caption->setObjectName(QStringLiteral("helpKey"));
     illustration->addWidget(caption, 0, Qt::AlignHCenter);
     row->addLayout(illustration);
 
@@ -147,7 +147,7 @@ HelpDialog::HelpDialog(QWidget* parent, Topic initial)
     auto* pages = new QStackedWidget;
     const auto add_topic = [&](const QString& title, QWidget* page) {
         auto* area = new QScrollArea;
-        area->setObjectName("helpScroll");
+        area->setObjectName(QStringLiteral("helpScroll"));
         area->setWidgetResizable(true);
         area->setWidget(page);
         page->setAutoFillBackground(false);

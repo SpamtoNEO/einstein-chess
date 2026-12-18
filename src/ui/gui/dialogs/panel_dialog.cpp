@@ -22,7 +22,7 @@ namespace {
 class DialogShade final : public QWidget {
 public:
     explicit DialogShade(QWidget* owner) : QWidget(owner) {
-        setObjectName("dialogShade");
+        setObjectName(QStringLiteral("dialogShade"));
         setAttribute(Qt::WA_StyledBackground);
         setProperty("nested", qobject_cast<QDialog*>(owner) != nullptr);
         setGeometry(owner->rect());
@@ -55,13 +55,13 @@ PanelDialog::PanelDialog(const QString& title, int width, QWidget* parent)
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     auto* panel = new QFrame;
-    panel->setObjectName("dialogPanel");
+    panel->setObjectName(QStringLiteral("dialogPanel"));
     outer->addWidget(panel);
     column_ = new QVBoxLayout(panel);
     column_->setContentsMargins(24, 22, 24, 24);
     column_->setSpacing(12);
     auto* heading = new QLabel(title);
-    heading->setObjectName("dialogTitle");
+    heading->setObjectName(QStringLiteral("dialogTitle"));
     column_->addWidget(heading);
 }
 

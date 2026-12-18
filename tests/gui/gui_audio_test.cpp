@@ -54,7 +54,7 @@ void check_buttons(ma_engine& engine, gui::AudioPlayer& audio) {
     auto* start = find_button(window, QStringLiteral("开始新游戏"));
     auto* setup = window.findChild<gui::SetupWidget*>();
     auto* game = window.findChild<gui::GameWidget*>();
-    auto* random = setup ? setup->findChild<QPushButton*>("random") : nullptr;
+    auto* random = setup ? setup->findChild<QPushButton*>(QStringLiteral("random")) : nullptr;
     if (!start || !game || !random) {
         expect(false, "可以从主页通过布阵进入对局");
         return;
