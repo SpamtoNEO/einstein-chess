@@ -241,7 +241,7 @@ void check_empty_database() {
     const test_support::TestDirectory sandbox;
     // 存档对话框：空库提示、无选中项。
     gui::SaveLoadDialog dialog;
-    QListWidget* list = dialog.findChild<QListWidget*>();
+    auto* list = dialog.findChild<QListWidget*>();
     expect(list != nullptr && list->count() == 0, "读档对话框初始列表为空");
     expect(!dialog.get_selected_name().has_value(), "空库时没有选中项");
     auto* read = find_button(dialog, QStringLiteral("读取"));
@@ -259,7 +259,7 @@ void check_recent_save() {
     const test_support::TestDirectory sandbox;
     save_sample_game();
     gui::SaveLoadDialog dialog;
-    QListWidget* list = dialog.findChild<QListWidget*>();
+    auto* list = dialog.findChild<QListWidget*>();
     expect(list != nullptr && list->count() == 1, "读档对话框列出存档");
     expect(list != nullptr && list->currentRow() == 0, "默认选中第一条");
     const auto selected = dialog.get_selected_name();
@@ -433,8 +433,8 @@ void check_save_name() {
     const test_support::TestDirectory sandbox;
     save_sample_game();
     gui::SaveLoadDialog dialog(pending_game());
-    QListWidget* list = dialog.findChild<QListWidget*>();
-    QLineEdit* input = dialog.findChild<QLineEdit*>();
+    auto* list = dialog.findChild<QListWidget*>();
+    auto* input = dialog.findChild<QLineEdit*>();
     expect(list != nullptr && list->count() == 1, "保存对话框列出现有槽位");
     expect(input != nullptr, "保存对话框有名称输入框");
     auto* save = find_button(dialog, QStringLiteral("保存"));

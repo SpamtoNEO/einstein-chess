@@ -27,7 +27,7 @@ ai::detail::TranspositionTable::Key table_key(const core::GameState& state, int 
 }
 
 core::GameState budget_test_state() {
-    core::GameState state = make_thinking_state(core::Side::Red, 2);
+    auto state = make_thinking_state(core::Side::Red, 2);
     put_piece(state, {3, 3}, core::Side::Red, 1);
     put_piece(state, {2, 2}, core::Side::Red, 2);
     put_piece(state, {0, 4}, core::Side::Blue, 1);
@@ -37,7 +37,7 @@ core::GameState budget_test_state() {
 
 void check_table_keys_and_replacement() {
     // 置换表只缓存机会节点：键含深度与行棋方，不含骰点。
-    core::GameState state = make_thinking_state(core::Side::Red, 1);
+    auto state = make_thinking_state(core::Side::Red, 1);
     put_piece(state, {3, 3}, core::Side::Red, 1);
     put_piece(state, {0, 4}, core::Side::Blue, 1);
 
@@ -49,12 +49,12 @@ void check_table_keys_and_replacement() {
     expect(!table.lookup(table_key(state, 2), value), "置换表不命中不同深度");
     expect(!table.lookup(table_key(state, 0), value), "置换表不缓存叶子层");
 
-    core::GameState other_side = state;
+    auto other_side = state;
     other_side.current_side = core::Side::Blue;
     expect(!table.lookup(table_key(other_side, 3), value), "置换表不命中不同行棋方");
 
     // 骰点不参与机会节点键：同一棋盘/行棋方/深度应复用。
-    core::GameState other_dice = state;
+    auto other_dice = state;
     other_dice.current_dice = 4;
     expect(table.lookup(table_key(other_dice, 3), value), "置换表忽略骰点");
 
@@ -98,7 +98,7 @@ void check_table_keys_and_replacement() {
 
 void check_full_depth_key() {
     // 深度键必须完整：255/256/270 不能互相覆盖或命中。
-    core::GameState state = make_thinking_state(core::Side::Red, 1);
+    auto state = make_thinking_state(core::Side::Red, 1);
     put_piece(state, {3, 3}, core::Side::Red, 1);
     put_piece(state, {0, 4}, core::Side::Blue, 1);
 
@@ -179,7 +179,7 @@ void check_winning_capture() {
 
 void check_search_cache_hits() {
     // 真实搜索命中：第二次调用必须命中，且与无表结果一致。
-    core::GameState state = make_thinking_state(core::Side::Red, 1);
+    auto state = make_thinking_state(core::Side::Red, 1);
     put_piece(state, {3, 3}, core::Side::Red, 1);
     put_piece(state, {0, 4}, core::Side::Blue, 1);
 
@@ -201,7 +201,7 @@ void check_search_cache_hits() {
            "红方即使先直走，第二次也必然进角，三层已能算到底");
 
     // 预先缓存两个非终局分支。第二层只能看到蓝方回应，轮到红方时仍要估分。
-    for (core::Pos to : {core::Pos{3, 4}, core::Pos{4, 3}}) {
+    for (auto to : {core::Pos{3, 4}, core::Pos{4, 3}}) {
         const auto child = core::apply_move_and_settle(state, {3, 3}, to);
         [[maybe_unused]] const double ignored =
             ai::detail::search_chance_node(child, 1, core::Side::Red, nullptr, &table);
@@ -222,7 +222,7 @@ void check_iterative_deepening() {
     options.max_depth = 4;
     // 两项预算都为零时只搜固定深度，无法覆盖逐层加深。
     options.node_budget = ai::kMaxNodeBudget;
-    const ai::detail::SearchOutcome outcome = ai::detail::choose_expectiminimax(state, options);
+    const auto outcome = ai::detail::choose_expectiminimax(state, options);
     expect(outcome.stats.depth_reached == 4, "预算充足时到达最大深度");
     expect(!outcome.stats.solved, "达到深度上限时仍有分支需要估分");
     expect(outcome.stats.nodes > 0, "迭代加深统计到节点数");
@@ -299,7 +299,7 @@ void check_node_budget() {
     options.min_depth = 1;
     options.max_depth = 6;
     options.node_budget = 50;
-    const ai::detail::SearchOutcome outcome = ai::detail::choose_expectiminimax(state, options);
+    const auto outcome = ai::detail::choose_expectiminimax(state, options);
     expect(outcome.stats.nodes <= 50, "节点数不超过预算");
     expect(outcome.stats.depth_reached < 6, "预算耗尽时达不到最大深度");
     expect(outcome.stats.depth_reached >= 1, "该局面的预算足以完成第一层");
@@ -396,8 +396,8 @@ void check_repeatable_budget() {
     options.min_depth = 1;
     options.max_depth = 8;
     options.node_budget = 5000;
-    const ai::detail::SearchOutcome first = ai::detail::choose_expectiminimax(state, options);
-    const ai::detail::SearchOutcome second = ai::detail::choose_expectiminimax(state, options);
+    const auto first = ai::detail::choose_expectiminimax(state, options);
+    const auto second = ai::detail::choose_expectiminimax(state, options);
     expect(first.stats.nodes == second.stats.nodes, "节点预算耗尽的节点数确定");
     expect(first.stats.depth_reached == second.stats.depth_reached, "节点预算耗尽的深度确定");
     expect(first.move == second.move, "节点预算耗尽的着法确定");
@@ -441,7 +441,7 @@ void check_time_budget() {
     options.min_depth = 1;
     options.max_depth = 0;
     options.time_budget_ms = 1;
-    const ai::detail::SearchOutcome outcome = ai::detail::choose_expectiminimax(state, options);
+    const auto outcome = ai::detail::choose_expectiminimax(state, options);
     expect(outcome.stats.time_aborted, "墙钟耗尽时标记被截断");
     expect(!outcome.stats.solved, "超时回退不能标记为算到底");
     expect(core::rules::check_move(state.rules_view(), outcome.move.from, outcome.move.to).empty(),

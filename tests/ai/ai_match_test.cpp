@@ -87,7 +87,7 @@ void check_paired_games() {
     }
 
     // 逐手耗时：每走一手记一条，且都是非负数。
-    for (const benchmark::GameRecord& game : first.games) {
+    for (const auto& game : first.games) {
         expect(game.move_ms.size() == static_cast<std::size_t>(game.plies), "逐手耗时条数等于手数");
         for (const double ms : game.move_ms) {
             expect(ms >= 0.0, "逐手耗时非负");
@@ -131,7 +131,7 @@ void check_layout_rotation() {
     bound.layouts_b = {core::Board::Layout{2, 1, 4, 3, 6, 5}};
     const benchmark::MatchResult bound_result = benchmark::run_match(bound);
     expect(bound_result.errors == 0, "不同布阵集合不产生异常");
-    for (const benchmark::GameRecord& game : bound_result.games) {
+    for (const auto& game : bound_result.games) {
         expect(game.layout_b_index == std::size_t{0}, "B 方只有一个布阵，始终用它");
     }
     expect(bound_result.games.size() == 4 &&
@@ -216,12 +216,12 @@ void check_start_position() {
     expect(start_result.games.size() == 2 && start_result.games[0].plies == 1 &&
                start_result.games[1].plies == 1,
            "起始局面离终局只有一手");
-    for (const benchmark::GameRecord& game : start_result.games) {
+    for (const auto& game : start_result.games) {
         expect(!game.layout_a_index.has_value() && !game.layout_b_index.has_value(),
                "从起始局面开局时没有布阵下标");
     }
 
-    core::GameState no_dice = win_in_one;
+    auto no_dice = win_in_one;
     no_dice.current_dice.reset();
     no_dice.phase = core::Phase::ThrowingDice;
     benchmark::MatchConfig bad_start = from_start;

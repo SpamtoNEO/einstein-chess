@@ -151,7 +151,7 @@ void check_move_and_reload(GamePage& page) {
     expect(empty && empty->isHidden(), "第一手后收起空提示");
     expect(!page.result->isVisible(), "普通走子不展示结算层");
     if (page.history->count() > before) {
-        const QString log = page.history->item(before)->text();
+        const auto log = page.history->item(before)->text();
         expect(log.contains(QStringLiteral("(0,2)→(1,2)")), "历史记录写明起点与终点");
     }
 

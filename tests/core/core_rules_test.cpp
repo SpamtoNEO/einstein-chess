@@ -49,19 +49,17 @@ void sort_moves(std::vector<core::Move>& moves) {
 }
 
 void expect_movegen_matches(const core::GameState& state, std::string_view what) {
-    const core::rules::LegalMoveList generated_list =
-        core::rules::collect_legal_moves(state.rules_view());
+    const auto generated_list = core::rules::collect_legal_moves(state.rules_view());
     std::vector<core::Move> generated(generated_list.begin(), generated_list.end());
-    std::vector<core::Move> brute = test_reference::legal_moves_unordered(state);
+    auto brute = test_reference::legal_moves_unordered(state);
     sort_moves(generated);
     sort_moves(brute);
     expect(generated == brute, what);
 }
 
 void expect_movegen_order(const core::GameState& state, std::string_view what) {
-    const core::rules::LegalMoveList generated =
-        core::rules::collect_legal_moves(state.rules_view());
-    const std::vector<core::Move> expected = test_reference::legal_moves_ordered(state);
+    const auto generated = core::rules::collect_legal_moves(state.rules_view());
+    const auto expected = test_reference::legal_moves_ordered(state);
     expect(generated.size() == expected.size(), what);
     expect(std::equal(generated.begin(), generated.end(), expected.begin(), expected.end()), what);
 }
@@ -73,7 +71,7 @@ static_assert(!core::is_playable_side(core::Side::None));
 
 void check_move_generation() {
     // 合法着法枚举与暴力扫描逐项一致（红方 / 蓝方、各个骰子点数）。
-    core::GameState red = test_support::make_thinking_state(core::Side::Red, 1);
+    auto red = test_support::make_thinking_state(core::Side::Red, 1);
     test_support::put_piece(red, {0, 0}, core::Side::Red, 1);
     test_support::put_piece(red, {0, 1}, core::Side::Red, 2);
     test_support::put_piece(red, {3, 0}, core::Side::Red, 6);
@@ -85,7 +83,7 @@ void check_move_generation() {
         expect_movegen_order(red, "红方着法枚举顺序符合契约");
     }
 
-    core::GameState blue = test_support::make_thinking_state(core::Side::Blue, 1);
+    auto blue = test_support::make_thinking_state(core::Side::Blue, 1);
     test_support::put_piece(blue, {4, 4}, core::Side::Blue, 1);
     test_support::put_piece(blue, {3, 4}, core::Side::Blue, 2);
     test_support::put_piece(blue, {4, 3}, core::Side::Blue, 6);
@@ -119,12 +117,12 @@ void check_moves_from_square() {
 
 void check_missing_turn_data() {
     // 未掷骰 / 行棋方为 None 时没有合法着法。
-    core::GameState no_dice = test_support::make_thinking_state(core::Side::Red, 1);
+    auto no_dice = test_support::make_thinking_state(core::Side::Red, 1);
     no_dice.current_dice = std::nullopt;
     test_support::put_piece(no_dice, {0, 0}, core::Side::Red, 1);
     expect(core::rules::collect_legal_moves(no_dice.rules_view()).empty(), "无骰子时没有合法着法");
 
-    core::GameState no_side = test_support::make_thinking_state(core::Side::None, 1);
+    auto no_side = test_support::make_thinking_state(core::Side::None, 1);
     test_support::put_piece(no_side, {0, 0}, core::Side::Red, 1);
     expect(core::rules::collect_legal_moves(no_side.rules_view()).empty(),
            "行棋方为 None 时没有合法着法");
@@ -132,18 +130,17 @@ void check_missing_turn_data() {
 
 void check_rules_view() {
     // 规则只依赖棋盘、行棋方与骰点，不依赖阶段/胜者/布阵标志。
-    core::GameState state = test_support::make_thinking_state(core::Side::Red, 1);
+    auto state = test_support::make_thinking_state(core::Side::Red, 1);
     test_support::put_piece(state, {0, 0}, core::Side::Red, 1);
     test_support::put_piece(state, {4, 4}, core::Side::Blue, 1);
-    const core::rules::LegalMoveList expected =
-        core::rules::collect_legal_moves(state.rules_view());
+    const auto expected = core::rules::collect_legal_moves(state.rules_view());
     expect(!expected.empty(), "规则基线局面有合法着法");
 
     state.phase = core::Phase::GameOver;
     state.winner = core::Side::Blue;
     state.player1_ready = true;
     state.player2_ready = true;
-    const core::rules::LegalMoveList actual = core::rules::collect_legal_moves(state.rules_view());
+    const auto actual = core::rules::collect_legal_moves(state.rules_view());
     expect(actual.size() == expected.size() &&
                std::equal(actual.begin(), actual.end(), expected.begin(), expected.end()),
            "阶段/胜者/布阵标志不影响着法枚举");
@@ -155,7 +152,7 @@ void check_rules_view() {
 
 void check_nearest_pieces() {
     // 降级选子：掷 3，红方场上只有 1、6 号，两个编号都可动。
-    core::GameState state = test_support::make_thinking_state(core::Side::Red, 3);
+    auto state = test_support::make_thinking_state(core::Side::Red, 3);
     test_support::put_piece(state, {0, 0}, core::Side::Red, 1);
     test_support::put_piece(state, {0, 1}, core::Side::Red, 6);
     test_support::put_piece(state, {4, 4}, core::Side::Blue, 1);
@@ -167,29 +164,29 @@ void check_nearest_pieces() {
 
 void check_friendly_capture() {
     // 吃己方棋子仍然合法（规则如此），落点覆盖后己方棋子数减少。
-    core::GameState state = test_support::make_thinking_state(core::Side::Red, 1);
+    auto state = test_support::make_thinking_state(core::Side::Red, 1);
     test_support::put_piece(state, {0, 0}, core::Side::Red, 1);
     test_support::put_piece(state, {1, 1}, core::Side::Red, 2);
     test_support::put_piece(state, {4, 4}, core::Side::Blue, 1);
     test_support::put_piece(state, {0, 4}, core::Side::Blue, 2);
     expect(core::rules::check_move(state.rules_view(), {0, 0}, {1, 1}).empty(), "吃己方棋子合法");
-    const core::rules::RulesView view = state.rules_view();
+    const auto view = state.rules_view();
     core::rules::apply_move(state.board, view, {{0, 0}, {1, 1}});
     expect(state.board.count_pieces(core::Side::Red) == 1, "吃己方棋子后目标子消失");
 }
 
 void check_move_settlement() {
     // 结算：落子、判胜、换手、清骰逐项对照手写期望。
-    core::GameState state = test_support::make_thinking_state(core::Side::Red, 1);
+    auto state = test_support::make_thinking_state(core::Side::Red, 1);
     test_support::put_piece(state, {0, 0}, core::Side::Red, 1);
     test_support::put_piece(state, {0, 1}, core::Side::Red, 2);
     test_support::put_piece(state, {4, 4}, core::Side::Blue, 1);
     test_support::put_piece(state, {0, 4}, core::Side::Blue, 2);
 
-    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
+    const auto moves = core::rules::collect_legal_moves(state.rules_view());
     expect(!moves.empty(), "结算用例存在合法着法");
-    for (const core::Move& move : moves) {
-        const core::GameState expected = test_reference::settle(state, move);
+    for (const auto& move : moves) {
+        const auto expected = test_reference::settle(state, move);
         expect(test_support::same_state(expected,
                                         core::apply_move_and_settle(state, move.from, move.to)),
                "apply_move_and_settle 与手写结算一致");
@@ -207,10 +204,10 @@ void check_move_settlement() {
 
 void check_corner_win() {
     // 抵达目标角判胜。
-    core::GameState red_win = test_support::make_thinking_state(core::Side::Red, 1);
+    auto red_win = test_support::make_thinking_state(core::Side::Red, 1);
     test_support::put_piece(red_win, {3, 3}, core::Side::Red, 1);
     test_support::put_piece(red_win, {0, 4}, core::Side::Blue, 1);
-    const core::GameState next = core::apply_move_and_settle(red_win, {3, 3}, {4, 4});
+    const auto next = core::apply_move_and_settle(red_win, {3, 3}, {4, 4});
     expect(
         next.winner == core::Side::Red && next.phase == core::Phase::GameOver && !next.current_dice,
         "红方抵达 (4,4) 判胜并清空骰子");
@@ -218,10 +215,10 @@ void check_corner_win() {
                next, core::detail::apply_legal_move_and_settle(red_win, {{3, 3}, {4, 4}})),
            "搜索中走到空的红方目标角也要判胜");
 
-    core::GameState blue_win = test_support::make_thinking_state(core::Side::Blue, 1);
+    auto blue_win = test_support::make_thinking_state(core::Side::Blue, 1);
     test_support::put_piece(blue_win, {1, 1}, core::Side::Blue, 1);
     test_support::put_piece(blue_win, {0, 4}, core::Side::Red, 1);
-    const core::GameState next_blue = core::apply_move_and_settle(blue_win, {1, 1}, {0, 0});
+    const auto next_blue = core::apply_move_and_settle(blue_win, {1, 1}, {0, 0});
     expect(next_blue.winner == core::Side::Blue && next_blue.phase == core::Phase::GameOver,
            "蓝方抵达 (0,0) 判胜");
     expect(test_support::same_state(
@@ -231,10 +228,10 @@ void check_corner_win() {
 
 void check_elimination() {
     // 吃光对方判胜。
-    core::GameState state = test_support::make_thinking_state(core::Side::Red, 1);
+    auto state = test_support::make_thinking_state(core::Side::Red, 1);
     test_support::put_piece(state, {2, 2}, core::Side::Red, 1);
     test_support::put_piece(state, {3, 3}, core::Side::Blue, 1);
-    const core::GameState next = core::apply_move_and_settle(state, {2, 2}, {3, 3});
+    const auto next = core::apply_move_and_settle(state, {2, 2}, {3, 3});
     expect(next.winner == core::Side::Red && next.phase == core::Phase::GameOver,
            "吃光对方最后一子判胜");
     const core::Move capture{{2, 2}, {3, 3}};
@@ -249,10 +246,10 @@ void check_elimination() {
 
 void check_illegal_move() {
     // 非法走法抛异常，且原状态不被修改。
-    core::GameState state = test_support::make_thinking_state(core::Side::Red, 1);
+    auto state = test_support::make_thinking_state(core::Side::Red, 1);
     test_support::put_piece(state, {0, 0}, core::Side::Red, 1);
     test_support::put_piece(state, {4, 4}, core::Side::Blue, 1);
-    const core::GameState before = state;
+    const auto before = state;
     bool threw = false;
     try {
         [[maybe_unused]] const auto& ignored = core::apply_move_and_settle(state, {0, 0}, {1, 2});
@@ -280,7 +277,7 @@ void check_selectable_pieces() {
                selectable(7, {1, 2, 3}) == std::array<int, 2>{-1, -1},
            "骰点越界时没有可选编号");
 
-    core::GameState exact = test_support::make_thinking_state(core::Side::Red, 3);
+    auto exact = test_support::make_thinking_state(core::Side::Red, 3);
     test_support::put_piece(exact, {0, 0}, core::Side::Red, 3);
     test_support::put_piece(exact, {0, 1}, core::Side::Red, 1);
     expect(core::rules::get_selectable_ids(exact.rules_view()) == std::vector<int>{3},
@@ -290,7 +287,7 @@ void check_selectable_pieces() {
 void check_move_errors() {
     // check_move 的拒绝文案：越界、起点归属、是否可选、方向。
     {
-        core::GameState state = test_support::make_thinking_state(core::Side::Red, 1);
+        auto state = test_support::make_thinking_state(core::Side::Red, 1);
         test_support::put_piece(state, {2, 2}, core::Side::Red, 1);
         test_support::put_piece(state, {4, 4}, core::Side::Blue, 1);
         expect(core::rules::check_move(state.rules_view(), {5, 0}, {4, 0}) == "坐标超出棋盘范围",
@@ -308,7 +305,7 @@ void check_move_errors() {
                "红方不能原地不动");
     }
     {
-        core::GameState state = test_support::make_thinking_state(core::Side::Blue, 1);
+        auto state = test_support::make_thinking_state(core::Side::Blue, 1);
         test_support::put_piece(state, {2, 2}, core::Side::Blue, 1);
         test_support::put_piece(state, {0, 0}, core::Side::Red, 1);
         expect(core::rules::check_move(state.rules_view(), {2, 2}, {1, 2}).empty(), "蓝方前进合法");
@@ -318,7 +315,7 @@ void check_move_errors() {
     }
     {
         // 骰 3 时场上只有 1、2 号：下界 2 可选，1 号不可选。
-        core::GameState state = test_support::make_thinking_state(core::Side::Red, 3);
+        auto state = test_support::make_thinking_state(core::Side::Red, 3);
         test_support::put_piece(state, {0, 0}, core::Side::Red, 1);
         test_support::put_piece(state, {0, 1}, core::Side::Red, 2);
         test_support::put_piece(state, {4, 4}, core::Side::Blue, 1);
@@ -332,7 +329,7 @@ void check_move_errors() {
 void check_winner_boundaries() {
     // 胜负只看目标角：红方在左上角、蓝方在右下角都不算赢。
     {
-        core::GameState state = test_support::make_thinking_state(core::Side::Red, 1);
+        auto state = test_support::make_thinking_state(core::Side::Red, 1);
         test_support::put_piece(state, {0, 0}, core::Side::Red, 1);
         test_support::put_piece(state, {4, 4}, core::Side::Blue, 1);
         expect(core::rules::check_winner(state.board) == core::Side::None, "棋子不在目标角不算胜");
@@ -342,19 +339,19 @@ void check_winner_boundaries() {
     }
     {
         // 双方都被吃光只可能来自手工构造；这种局面没有胜者。
-        core::GameState state = test_support::make_thinking_state(core::Side::Red, 1);
+        auto state = test_support::make_thinking_state(core::Side::Red, 1);
         expect(core::rules::check_winner(state.board) == core::Side::None,
                "双方都没有棋子时无胜者");
     }
     {
-        core::GameState state = test_support::make_thinking_state(core::Side::Blue, 1);
+        auto state = test_support::make_thinking_state(core::Side::Blue, 1);
         test_support::put_piece(state, {0, 0}, core::Side::Blue, 1);
         test_support::put_piece(state, {0, 4}, core::Side::Red, 1);
         expect(core::rules::check_winner(state.board) == core::Side::Blue, "蓝方占据 (0,0) 判胜");
     }
     {
         // 双方同时占角只可能来自手工构造：按无胜者处理，不因检查顺序单方面判红胜。
-        core::GameState state = test_support::make_thinking_state(core::Side::Red, 1);
+        auto state = test_support::make_thinking_state(core::Side::Red, 1);
         test_support::put_piece(state, {4, 4}, core::Side::Red, 1);
         test_support::put_piece(state, {0, 0}, core::Side::Blue, 1);
         expect(core::rules::check_winner(state.board) == core::Side::None, "双方同时占角无胜者");
@@ -363,10 +360,10 @@ void check_winner_boundaries() {
 
 void check_next_turn() {
     // 未分胜负的结算：换手、回到掷骰、清空本回合骰子。
-    core::GameState state = test_support::make_thinking_state(core::Side::Red, 1);
+    auto state = test_support::make_thinking_state(core::Side::Red, 1);
     test_support::put_piece(state, {0, 0}, core::Side::Red, 1);
     test_support::put_piece(state, {4, 4}, core::Side::Blue, 1);
-    const core::GameState next = core::apply_move_and_settle(state, {0, 0}, {0, 1});
+    const auto next = core::apply_move_and_settle(state, {0, 0}, {0, 1});
     expect(next.current_side == core::Side::Blue && next.phase == core::Phase::ThrowingDice &&
                !next.current_dice && next.winner == core::Side::None,
            "未分胜负时换手、回到掷骰并清空骰子");
@@ -402,7 +399,7 @@ void check_layout_positions() {
     const auto& red_positions = core::Board::start_positions(core::Side::Red);
     bool layout_matches_positions = true;
     for (int i = 0; i < core::Board::kPiecesPerSide; ++i) {
-        const core::Pos pos = red_positions[static_cast<std::size_t>(i)];
+        const auto pos = red_positions[static_cast<std::size_t>(i)];
         layout_matches_positions = layout_matches_positions && red.at(pos).id == i + 1 &&
                                    core::Board::start_index(core::Side::Red, pos) == i;
     }
@@ -453,7 +450,7 @@ void check_first_roll() {
     // Game 的布阵生命周期与掷骰入口。
     core::Game game;
     game.prepare_new_game(core::Side::Blue);
-    core::GameState state = game.get_state();
+    auto state = game.get_state();
     expect(state.phase == core::Phase::LayOut && state.player1_side == core::Side::Blue &&
                state.board.count_pieces(core::Side::Red) == 0,
            "prepare_new_game 重置为空布阵局面");
@@ -517,7 +514,7 @@ void check_invalid_position() {
     bool threw = false;
     std::string message;
     try {
-        [[maybe_unused]] const core::Piece& ignored = board.at({5, 0});
+        [[maybe_unused]] const auto& ignored = board.at({5, 0});
     } catch (const std::out_of_range& error) {
         threw = true;
         message = error.what();

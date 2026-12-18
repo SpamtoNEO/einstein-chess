@@ -26,7 +26,7 @@ std::vector<char*> make_argv(std::vector<std::string>& storage) {
     storage.insert(storage.begin(), "einstein_test");
     std::vector<char*> argv;
     argv.reserve(storage.size());
-    for (std::string& item : storage) {
+    for (auto& item : storage) {
         argv.push_back(item.data());
     }
     return argv;

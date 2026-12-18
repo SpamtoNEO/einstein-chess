@@ -69,7 +69,7 @@ void check_algorithm_popup() {
     auto* combo = setup.findChild<QComboBox*>(QStringLiteral("algorithm"));
     expect(combo != nullptr, "布阵页里有算法下拉框");
     if (combo != nullptr) {
-        const QFont combo_font = combo->font();
+        const auto combo_font = combo->font();
         std::cout << "下拉框字体: pointSize=" << combo_font.pointSize()
                   << " pixelSize=" << combo_font.pixelSize() << '\n';
         expect(combo_font.pointSize() > 0, "算法下拉框的字体带点字号");
@@ -95,7 +95,7 @@ int main(int argc, char* argv[]) {
     qInstallMessageHandler(previous_handler);
 
     bool font_warning_seen = false;
-    for (const QString& message : g_messages) {
+    for (const auto& message : g_messages) {
         if (is_font_size_warning(message)) {
             font_warning_seen = true;
             std::cout << "捕获到字体警告: " << message.toStdString() << '\n';

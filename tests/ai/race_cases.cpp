@@ -30,28 +30,28 @@ void check_positions(const ai::detail::PiecePositions& positions, const core::Bo
 
 void check_race_probabilities() {
     // 竞速评估：单子时 T 就是到目标角的距离，先手在等距时获胜。
-    core::GameState red_fast = make_thinking_state(core::Side::Red, 1);
+    auto red_fast = make_thinking_state(core::Side::Red, 1);
     put_piece(red_fast, {3, 4}, core::Side::Red, 1);   // 红 d1
     put_piece(red_fast, {4, 0}, core::Side::Blue, 1);  // 蓝 d4
     expect(std::abs(ai::estimate_win_rate(red_fast) - 1.0) < 1e-6, "竞速：更近的一方胜");
 
-    core::GameState red_slow = make_thinking_state(core::Side::Red, 1);
+    auto red_slow = make_thinking_state(core::Side::Red, 1);
     put_piece(red_slow, {1, 4}, core::Side::Red, 1);   // 红 d3
     put_piece(red_slow, {2, 0}, core::Side::Blue, 1);  // 蓝 d2
     expect(std::abs(ai::estimate_win_rate(red_slow) - 0.0) < 1e-6, "竞速：更远的一方负");
 
-    core::GameState equal = make_thinking_state(core::Side::Red, 1);
+    auto equal = make_thinking_state(core::Side::Red, 1);
     put_piece(equal, {2, 4}, core::Side::Red, 1);   // 红 d2
     put_piece(equal, {2, 0}, core::Side::Blue, 1);  // 蓝 d2
     expect(std::abs(ai::estimate_win_rate(equal) - 1.0) < 1e-6, "竞速：等距时先手胜");
 
-    core::GameState blue_to_move = make_thinking_state(core::Side::Blue, 1);
+    auto blue_to_move = make_thinking_state(core::Side::Blue, 1);
     put_piece(blue_to_move, {3, 4}, core::Side::Red, 1);   // 红 d1
     put_piece(blue_to_move, {4, 0}, core::Side::Blue, 1);  // 蓝 d4
     expect(std::abs(ai::estimate_win_rate(blue_to_move) - 0.0) < 1e-6, "竞速：胜率跟随当前行棋方");
 
     // 蓝方下一手必进角。红方掷到 1~5 都能选 1 号抢先获胜，只有 6 点不行。
-    core::GameState split = make_thinking_state(core::Side::Red, 1);
+    auto split = make_thinking_state(core::Side::Red, 1);
     put_piece(split, {3, 4}, core::Side::Red, 1);
     put_piece(split, {2, 3}, core::Side::Red, 6);
     put_piece(split, {1, 0}, core::Side::Blue, 1);
@@ -59,7 +59,7 @@ void check_race_probabilities() {
            "竞速：按各骰点下的最优选择取平均");
 
     // 蓝方两子距目标 1 步和 3 步，最迟第 3 手到达。红方也要 3 手，竞速模型下蓝先手必胜。
-    core::GameState blue_first = make_thinking_state(core::Side::Blue, 1);
+    auto blue_first = make_thinking_state(core::Side::Blue, 1);
     put_piece(blue_first, {1, 1}, core::Side::Red, 1);
     put_piece(blue_first, {0, 1}, core::Side::Blue, 1);
     put_piece(blue_first, {0, 3}, core::Side::Blue, 6);
@@ -67,13 +67,13 @@ void check_race_probabilities() {
            "竞速：多子先手必胜时累计概率接近 1");
 
     // 多子局面的分布经过浮点累加，胜率仍应落在 [0,1]。
-    core::GameState full = make_thinking_state(core::Side::Red, 1);
+    auto full = make_thinking_state(core::Side::Red, 1);
     full.board.setup_custom(core::Side::Red, {1, 2, 3, 4, 5, 6});
     full.board.setup_custom(core::Side::Blue, {1, 2, 3, 4, 5, 6});
     const double full_rate = ai::estimate_win_rate(full);
     expect(full_rate >= 0.0 && full_rate <= 1.0, "竞速：满盘胜率在 0 到 1 之间");
 
-    core::GameState sparse = make_thinking_state(core::Side::Blue, 1);
+    auto sparse = make_thinking_state(core::Side::Blue, 1);
     sparse.board.setup_custom(core::Side::Red, {1, 4, 6, 2, 5, 3});
     sparse.board.setup_custom(core::Side::Blue, {6, 3, 1, 5, 2, 4});
     const double sparse_rate = ai::estimate_win_rate(sparse);

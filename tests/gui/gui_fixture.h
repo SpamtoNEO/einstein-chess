@@ -33,7 +33,7 @@ inline void apply_gui_theme(QApplication& app) {
 
 /// @brief 按文本查找按钮，避免依赖控件创建顺序。
 inline QPushButton* find_button(QWidget& root, const QString& text) {
-    for (QPushButton* button : root.findChildren<QPushButton*>()) {
+    for (auto* button : root.findChildren<QPushButton*>()) {
         if (button->text() == text) {
             return button;
         }
@@ -43,7 +43,7 @@ inline QPushButton* find_button(QWidget& root, const QString& text) {
 
 /// @brief 判断对话框里是否存在包含指定文本的 QLabel。
 inline bool has_label(QWidget& root, const QString& needle) {
-    for (QLabel* label : root.findChildren<QLabel*>()) {
+    for (auto* label : root.findChildren<QLabel*>()) {
         if (label->text().contains(needle)) {
             return true;
         }

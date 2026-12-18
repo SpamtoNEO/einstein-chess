@@ -152,7 +152,7 @@ struct MoveReply {
 };
 
 MoveReply read_move_reply(const json& response) {
-    const json& inner = response.at("response");
+    const auto& inner = response.at("response");
     MoveReply reply;
     for (const char* key : {"x0", "y0", "x1", "y1"}) {
         if (!inner.contains(key) || !inner[key].is_number_integer()) {
@@ -199,9 +199,8 @@ void check_unknown_phase() {
 
 void check_red_move() {
     // 红方走子：color=0，返回的起点必须是红 1 号所在的 (0,0)，终点合法。
-    const core::GameState state = make_red_state(3);
-    const MoveReply reply =
-        read_move_reply(botzone::handle_request(make_move_request(state, 3, 0)));
+    const auto state = make_red_state(3);
+    const auto reply = read_move_reply(botzone::handle_request(make_move_request(state, 3, 0)));
     expect(reply.complete, "红方响应包含四个坐标");
     expect(reply.x0 == 0 && reply.y0 == 0, "红方从红子出发");
     expect(is_legal_move(state, reply.x0, reply.y0, reply.x1, reply.y1), "红方落点合法");
@@ -209,9 +208,8 @@ void check_red_move() {
 
 void check_blue_move() {
     // 蓝方走子：color=1，起点必须是蓝 1 号所在的 (4,4)。
-    const core::GameState state = make_blue_state(1);
-    const MoveReply reply =
-        read_move_reply(botzone::handle_request(make_move_request(state, 1, 1)));
+    const auto state = make_blue_state(1);
+    const auto reply = read_move_reply(botzone::handle_request(make_move_request(state, 1, 1)));
     expect(reply.complete, "蓝方响应包含四个坐标");
     expect(reply.x0 == 4 && reply.y0 == 4, "蓝方从蓝子出发");
     expect(is_legal_move(state, reply.x0, reply.y0, reply.x1, reply.y1), "蓝方落点合法");
@@ -358,7 +356,7 @@ void check_numeric_fields() {
 
 void check_single_turn() {
     // 长时运行只收到当前请求，仍须校验字段并使用这一手的棋盘。
-    const core::GameState state = make_red_state(1);
+    const auto state = make_red_state(1);
     const json turn = make_move_request(state, 1, 0).at("requests").back();
     const json history = {{"requests", json::array({json{{"phase", "layout"}}, turn})}};
     const json reply = botzone::handle_request(history);

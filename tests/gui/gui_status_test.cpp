@@ -65,7 +65,7 @@ void check_missing_dice() {
 
     // 思考阶段缺骰子的快照在入口就被拒绝，界面根本收不到；把它固定成断言，
     // 避免以后把这种快照当成可载入的数据。
-    core::GameState missing_dice = make_ai_thinking_state();
+    auto missing_dice = make_ai_thinking_state();
     missing_dice.current_dice.reset();
     expect(load_throws(widget, missing_dice), "思考阶段缺骰子在载入时被拒绝");
 }

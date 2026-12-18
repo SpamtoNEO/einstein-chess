@@ -65,7 +65,7 @@ void check_invalid_player_side() {
     // prepare_new_game 拒绝 None / 未知阵营，且失败不破坏旧局。
     core::Game game;
     game.prepare_new_game(core::Side::Red);
-    const core::GameState before = game.get_state();
+    const auto before = game.get_state();
 
     expect(throws_invalid([&] { game.prepare_new_game(core::Side::None); }),
            "prepare_new_game 拒绝 None");
@@ -81,7 +81,7 @@ void check_duplicate_layout() {
     core::Game game;
     game.prepare_new_game(core::Side::Red);
     game.submit_layout(core::Side::Red, {1, 2, 3, 4, 5, 6});
-    const core::GameState before = game.get_state();
+    const auto before = game.get_state();
 
     expect(throws_logic([&] { game.submit_layout(core::Side::Red, {6, 5, 4, 3, 2, 1}); }),
            "重复提交布阵被拒绝");
@@ -95,7 +95,7 @@ void check_layout_after_start() {
         game.prepare_new_game(core::Side::Red);
         game.submit_layout(core::Side::Red, {1, 2, 3, 4, 5, 6});
         game.submit_layout(core::Side::Blue, {1, 2, 3, 4, 5, 6});
-        const core::GameState before = game.get_state();
+        const auto before = game.get_state();
 
         expect(throws_logic([&] { game.submit_layout(core::Side::Blue, {6, 5, 4, 3, 2, 1}); }),
                "开赛后再提交布阵被拒绝");
@@ -104,7 +104,7 @@ void check_layout_after_start() {
     {
         core::Game game;
         game.load_game(make_game_over_state());
-        const core::GameState before = game.get_state();
+        const auto before = game.get_state();
 
         expect(throws_logic([&] { game.submit_layout(core::Side::Red, {1, 2, 3, 4, 5, 6}); }),
                "submit_layout 不能复活终局");
@@ -116,7 +116,7 @@ void check_invalid_layout() {
     // submit_layout：非法阵营 / 非法 layout 不改变状态。
     core::Game game;
     game.prepare_new_game(core::Side::Red);
-    const core::GameState before = game.get_state();
+    const auto before = game.get_state();
 
     expect(throws_invalid([&] { game.submit_layout(core::Side::None, {1, 2, 3, 4, 5, 6}); }),
            "submit_layout 拒绝 None");
@@ -158,7 +158,7 @@ void check_move_phase() {
     auto state = game.get_state();
     state.current_dice = 1;
     expect(throws_invalid([&] {
-               [[maybe_unused]] const core::GameState ignored =
+               [[maybe_unused]] const auto ignored =
                    core::apply_move_and_settle(state, {0, 0}, {0, 1});
            }),
            "直接结算拒绝阶段和骰点不符的局面");
@@ -172,7 +172,7 @@ void check_roll_phase() {
     // roll_dice：LayOut 阶段被拒，且不改状态；正常 ThrowingDice 仍可掷。
     core::Game game;
     game.prepare_new_game(core::Side::Red);
-    const core::GameState before = game.get_state();
+    const auto before = game.get_state();
 
     expect(throws_logic([&] { game.roll_dice(); }), "布阵阶段拒绝掷骰");
     expect(same_state(game.get_state(), before), "被拒绝的掷骰不改动状态");

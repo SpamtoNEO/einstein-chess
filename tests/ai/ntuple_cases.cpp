@@ -56,8 +56,7 @@ void update_checksum(std::vector<std::uint8_t>& bytes) {
 
 bool load_throws(const char* path) {
     try {
-        [[maybe_unused]] const ai::detail::NtupleWeights& ignored =
-            ai::detail::NtupleWeights::load(path);
+        [[maybe_unused]] const auto& ignored = ai::detail::NtupleWeights::load(path);
         return false;
     } catch (const std::runtime_error&) {
         return true;
@@ -91,14 +90,14 @@ void check_shared_update() {
 
 void check_weight_values(const core::GameState& state,
                          const std::vector<std::uint8_t>& valid_bytes) {
-    const ai::detail::NtupleWeights loaded = ai::detail::NtupleWeights::load(kNtuplePath);
+    const auto loaded = ai::detail::NtupleWeights::load(kNtuplePath);
     expect(loaded.tuples().size() == ai::detail::kNtupleTupleCount, "n-tuple 布局数量往返一致");
     expect(loaded.weights().size() == ai::detail::kNtupleWeightCount, "n-tuple 权重数量往返一致");
     expect(std::abs(loaded.value(state, core::Side::Red) - 0.5) < 1e-9,
            "零权重 n-tuple 的估值是 0.5");
 
     // 改一个确实命中当前局面的权重，估值必须偏离 0.5。
-    ai::detail::NtupleWeights nonzero = loaded;
+    auto nonzero = loaded;
     const std::size_t active = loaded.active_indices(state).front();
     nonzero.weights()[active] = 1.0f;
     expect(std::abs(nonzero.value(state, core::Side::Red) - 0.5) > 1e-6,
@@ -172,9 +171,9 @@ void check_move_replay(const core::GameState& state) {
     config.mcts.playouts = 200;
     config.mcts.leaf_search_depth = 1;
     ai::set_random_seed(2026);
-    const core::Move first = ai::decide_move(state, config);
+    const auto first = ai::decide_move(state, config);
     ai::set_random_seed(2026);
-    const core::Move second = ai::decide_move(state, config);
+    const auto second = ai::decide_move(state, config);
     expect(first == second, "n-tuple 档固定种子与配置复现同一着法");
     expect(core::rules::check_move(state.rules_view(), first.from, first.to).empty(),
            "n-tuple 档着法合法");
@@ -184,9 +183,9 @@ void check_move_replay(const core::GameState& state) {
     search_ntuple.weights_path = kNtuplePath;
     search_ntuple.expectiminimax.max_depth = 2;
     ai::set_random_seed(2026);
-    const core::Move search_first = ai::decide_move(state, search_ntuple);
+    const auto search_first = ai::decide_move(state, search_ntuple);
     ai::set_random_seed(2026);
-    const core::Move search_second = ai::decide_move(state, search_ntuple);
+    const auto search_second = ai::decide_move(state, search_ntuple);
     expect(search_first == search_second, "期望搜索 + n-tuple 固定种子复现同一着法");
     expect(core::rules::check_move(state.rules_view(), search_first.from, search_first.to).empty(),
            "期望搜索 + n-tuple 着法合法");
@@ -211,7 +210,7 @@ void check_weight_header(const std::vector<std::uint8_t>& valid_bytes) {
 }
 
 void check_corrupt_files(const std::vector<std::uint8_t>& valid_bytes) {
-    std::vector<std::uint8_t> corrupt = valid_bytes;
+    auto corrupt = valid_bytes;
     corrupt.back() ^= 0xFFU;
     write_bytes(kNtuplePath, corrupt);
     expect(load_throws(kNtuplePath), "n-tuple checksum 损坏被拒绝");
@@ -246,7 +245,7 @@ void search_cases::check_ntuple_weights() {
         return;
     }
 
-    core::GameState state = make_thinking_state(core::Side::Red, 1);
+    auto state = make_thinking_state(core::Side::Red, 1);
     put_piece(state, {0, 0}, core::Side::Red, 1);
     put_piece(state, {2, 2}, core::Side::Red, 2);
     put_piece(state, {4, 4}, core::Side::Blue, 1);

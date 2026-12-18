@@ -29,7 +29,7 @@ constexpr const char* kNtuplePath = "测试 权重.bin";
 
 // 红方 1 号在 (3,3)，可以斜进 (4,4) 一步获胜；随机档在该局面也有多个候选。
 core::GameState make_state() {
-    core::GameState state = test_support::make_thinking_state(core::Side::Red, 1);
+    auto state = test_support::make_thinking_state(core::Side::Red, 1);
     test_support::put_piece(state, {3, 3}, core::Side::Red, 1);
     test_support::put_piece(state, {0, 4}, core::Side::Blue, 1);
     test_support::put_piece(state, {1, 4}, core::Side::Blue, 2);
@@ -43,7 +43,7 @@ bool is_legal(const core::GameState& state, const core::Move& move) {
 bool rejects_bad_phase(const ai::PlayerConfig& config) {
     core::GameState idle;
     try {
-        [[maybe_unused]] const core::Move ignored = ai::decide_move(idle, config);
+        [[maybe_unused]] const auto ignored = ai::decide_move(idle, config);
     } catch (const std::invalid_argument&) {
         return true;
     }
@@ -74,7 +74,7 @@ void check_default_budgets() {
 }
 
 void check_search_parameters() {
-    ai::PlayerConfig config = ai::kLevelPresets[0].config;
+    auto config = ai::kLevelPresets[0].config;
     config.search = ai::SearchKind::Mcts;
     config.mcts = ai::MctsConfig{};
     expect(ai::is_valid_player_config(config), "默认 MCTS 参数合法");
@@ -107,7 +107,7 @@ void check_search_parameters() {
 
 void check_preset_metadata() {
     for (std::size_t i = 0; i < ai::kLevelPresets.size(); ++i) {
-        const ai::LevelPreset& info = ai::kLevelPresets[i];
+        const auto& info = ai::kLevelPresets[i];
         expect(ai::is_valid_player_config(info.config), "预设组合合法");
         expect(info.config.expectiminimax.time_budget_ms == 0,
                "界面档位不设时间预算，避免机器负载影响走法");
@@ -185,7 +185,7 @@ void check_custom_players(const core::GameState& state) {
     illegal.eval = ai::EvalKind::Ntuple;
     bool illegal_threw = false;
     try {
-        [[maybe_unused]] const core::Move ignored = ai::decide_move(state, illegal);
+        [[maybe_unused]] const auto ignored = ai::decide_move(state, illegal);
     } catch (const std::invalid_argument&) {
         illegal_threw = true;
     }
@@ -216,7 +216,7 @@ void check_immediate_win(const core::GameState& state) {
     // 除随机陪练外，所有预设都应抓住唯一的一步获胜机会。
     for (const auto& preset : ai::kLevelPresets) {
         ai::set_random_seed(7);
-        const core::Move move = ai::decide_move(state, preset.config);
+        const auto move = ai::decide_move(state, preset.config);
         expect(is_legal(state, move), "档位返回合法着法：" + std::string(preset.name));
         if (preset.config.search != ai::SearchKind::Random) {
             expect(move == core::Move{{3, 3}, {4, 4}},
@@ -229,9 +229,9 @@ void check_random_replay(const core::GameState& state) {
     // 随机档：同一种子重放必须得到同一步，证明档位分发接入了共享随机源。
     const auto& random = ai::level_preset(ai::Level::Random);
     ai::set_random_seed(123);
-    const core::Move first = ai::decide_move(state, random);
+    const auto first = ai::decide_move(state, random);
     ai::set_random_seed(123);
-    const core::Move second = ai::decide_move(state, random);
+    const auto second = ai::decide_move(state, random);
     expect(first == second, "随机档在固定种子下可复现");
 }
 
@@ -251,12 +251,12 @@ void check_layout_and_seeds(const core::GameState& state) {
     const auto& random = ai::level_preset(ai::Level::Random);
     const auto& search = ai::level_preset(ai::Level::Search);
     ai::set_random_seed(777);
-    const core::Move random_first = ai::decide_move(state, random);
-    const core::Move random_second = ai::decide_move(state, random);
+    const auto random_first = ai::decide_move(state, random);
+    const auto random_second = ai::decide_move(state, random);
     expect(random_first == random_second, "随机档重复决策不漂移");
 
-    const core::Move search_first = ai::decide_move(state, search);
-    const core::Move search_second = ai::decide_move(state, search);
+    const auto search_first = ai::decide_move(state, search);
+    const auto search_second = ai::decide_move(state, search);
     expect(search_first == search_second, "期望搜索档的平局抽签不随调用次数漂移");
 
     ai::set_random_seed(777);

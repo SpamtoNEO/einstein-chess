@@ -70,9 +70,9 @@ core::GameState make_game_over_state() {
 
 /// @brief 断言 state 至少产生一条 field 对应的问题。
 void expect_issue(const core::GameState& state, std::string_view field, std::string_view what) {
-    const std::vector<core::StateIssue> issues = core::validate_state(state);
+    const auto issues = core::validate_state(state);
     bool found = false;
-    for (const core::StateIssue& issue : issues) {
+    for (const auto& issue : issues) {
         if (issue.field == field) {
             found = true;
         }
@@ -113,14 +113,14 @@ void check_valid_states() {
 
 void check_player_side() {
     // player1_side 不能是 None。
-    core::GameState state = make_thinking_state();
+    auto state = make_thinking_state();
     state.player1_side = core::Side::None;
     expect_issue(state, "player1_side", "player1_side 为 None 被拒绝");
 }
 
 void check_rolling_side() {
     // 掷骰阶段必须有可实际行棋的当前方。
-    core::GameState state = make_thinking_state();
+    auto state = make_thinking_state();
     state.phase = core::Phase::ThrowingDice;
     state.current_side = core::Side::None;
     state.current_dice = std::nullopt;
@@ -129,7 +129,7 @@ void check_rolling_side() {
 
 void check_thinking_side() {
     // 思考阶段允许任一实际阵营走子。
-    core::GameState state = make_thinking_state();
+    auto state = make_thinking_state();
     state.current_side = core::Side::Blue;
     expect_valid(state, "发起方是红方时允许蓝方思考");
     state.current_side = core::Side::None;
@@ -138,7 +138,7 @@ void check_thinking_side() {
 
 void check_unknown_phase() {
     // 存档中的另一方思考编码不属于内存阶段。
-    core::GameState state = make_thinking_state();
+    auto state = make_thinking_state();
     state.phase = static_cast<core::Phase>(core::kOtherThinkingCode);
     expect_issue(state, "phase", "拒绝未定义的阶段值");
 }
@@ -146,12 +146,12 @@ void check_unknown_phase() {
 void check_dice_by_phase() {
     // 思考阶段不能缺骰子；非思考阶段不能带骰子。
     {
-        core::GameState state = make_thinking_state();
+        auto state = make_thinking_state();
         state.current_dice = std::nullopt;
         expect_issue(state, "current_dice", "思考阶段缺少骰子被拒绝");
     }
     {
-        core::GameState state = make_thinking_state();
+        auto state = make_thinking_state();
         state.phase = core::Phase::ThrowingDice;
         expect_issue(state, "current_dice", "掷骰阶段带骰子被拒绝");
     }
@@ -160,24 +160,24 @@ void check_dice_by_phase() {
 void check_winner_by_phase() {
     // winner 与阶段必须一致。
     {
-        core::GameState state = make_game_over_state();
+        auto state = make_game_over_state();
         state.winner = core::Side::None;
         expect_issue(state, "winner", "终局没有胜者被拒绝");
     }
     {
-        core::GameState state = make_thinking_state();
+        auto state = make_thinking_state();
         state.winner = core::Side::Red;
         expect_issue(state, "winner", "非终局带胜者被拒绝");
     }
     {
-        core::GameState state = make_game_over_state();
+        auto state = make_game_over_state();
         state.winner = core::Side::Red;  // 棋盘实际是蓝方占角
         expect_issue(state, "winner", "终局胜者与棋盘不符被拒绝");
     }
 }
 
 void check_premature_win() {
-    core::GameState state = make_thinking_state();
+    auto state = make_thinking_state();
     state.board.at({0, 0}) = {};
     state.board.at({0, 1}) = {core::Side::Blue, 1};
     state.board.at({4, 4}) = {core::Side::Red, 1};
@@ -195,17 +195,17 @@ void check_premature_win() {
 void check_piece_numbers() {
     // 棋盘数据本身：重复编号、越界编号、超过 6 子。
     {
-        core::GameState state = make_thinking_state();
+        auto state = make_thinking_state();
         state.board.at({0, 1}) = {core::Side::Red, 1};
         expect_issue(state, "board", "同方重复编号被拒绝");
     }
     {
-        core::GameState state = make_thinking_state();
+        auto state = make_thinking_state();
         state.board.at({0, 1}) = {core::Side::Red, 7};
         expect_issue(state, "board", "编号超出 1~6 被拒绝");
     }
     {
-        core::GameState state = make_thinking_state();
+        auto state = make_thinking_state();
         state.board = core::Board{};
         // 7 枚红子：1..6 各一枚，再重复一枚 1；坐标必须都在棋盘内。
         constexpr std::array<core::Pos, 7> kPositions{{
@@ -228,7 +228,7 @@ void check_piece_numbers() {
 void check_empty_board() {
     // 非终局空棋盘与双方都空的终局都必须拒绝。
     {
-        core::GameState state = make_thinking_state();
+        auto state = make_thinking_state();
         state.board = core::Board{};
         expect_issue(state, "board", "非布阵阶段的空棋盘被拒绝");
     }
@@ -255,7 +255,7 @@ void check_load_game() {
         expect(loaded, "load_game 接受合法局面");
     }
     {
-        core::GameState state = make_thinking_state();
+        auto state = make_thinking_state();
         state.player1_side = core::Side::None;
         expect(load_throws(state), "load_game 拒绝非法局面");
     }
@@ -263,7 +263,7 @@ void check_load_game() {
 
 void check_validation_exception() {
     // require_valid_state 的异常路径确实会被触发。
-    core::GameState state = make_thinking_state();
+    auto state = make_thinking_state();
     state.current_dice.reset();
     bool threw = false;
     try {
@@ -278,12 +278,12 @@ void check_layout_flags() {
     // 布阵阶段不能有当前行棋方，也不能双方都已就绪：双方都就绪却仍停在
     // 布阵，界面没有任何路径再触发开赛。
     {
-        core::GameState state = make_layout_state();
+        auto state = make_layout_state();
         state.current_side = core::Side::Red;
         expect_issue(state, "current_side", "布阵阶段带当前方被拒绝");
     }
     {
-        core::GameState state = make_layout_state();
+        auto state = make_layout_state();
         state.player1_ready = true;  // make_layout_state 的 player2_ready 已是 true
         expect_issue(state, "ready", "布阵阶段双方都已就绪被拒绝");
         expect(load_throws(state), "load_game 拒绝双方都已就绪的布阵局面");
@@ -293,12 +293,12 @@ void check_layout_flags() {
 void check_ready_pieces() {
     // 已就位一方的棋形必须自洽：子数、编号、布阵区。
     {
-        core::GameState state = make_layout_state();
+        auto state = make_layout_state();
         state.board.at({4, 4}) = core::Piece{};
         expect_issue(state, "board", "已就位一方少一个子被拒绝");
     }
     {
-        core::GameState state = make_layout_state();
+        auto state = make_layout_state();
         state.board.at({2, 2}) = state.board.at({4, 4});
         state.board.at({4, 4}) = {};
         expect(state.board.count_pieces(core::Side::Blue) == core::Board::kPiecesPerSide,
@@ -306,7 +306,7 @@ void check_ready_pieces() {
         expect_issue(state, "board", "已就位一方有子落在布阵区外被拒绝");
     }
     {
-        core::GameState state = make_layout_state();
+        auto state = make_layout_state();
         state.board.at({4, 4}) = core::Piece{core::Side::Blue, 2};
         expect_issue(state, "board", "已就位一方编号重复被拒绝");
     }

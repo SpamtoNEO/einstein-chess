@@ -177,7 +177,7 @@ void check_preset_opponents() {
 
 void check_rejected_writes(storage::SaveManager& manager, const core::GameState& game_over) {
     const auto layout = make_layout_state();
-    core::GameState invalid = make_full_state();
+    auto invalid = make_full_state();
     invalid.player1_side = core::Side::None;
     bool save_threw = false;
     try {
@@ -229,8 +229,8 @@ void check_rejected_writes(storage::SaveManager& manager, const core::GameState&
 void check_write_and_overwrite() {
     storage::SaveManager manager(kDbPath);
 
-    const core::GameState full = make_full_state();
-    const core::GameState game_over = make_game_over_state();
+    const auto full = make_full_state();
+    const auto game_over = make_game_over_state();
 
     manager.save_snapshot("完整对局", {full, {}}, ai::PlayerConfig{ai::SearchKind::Random});
     manager.save_snapshot("终局", {game_over, {}}, ai::level_preset());
@@ -277,7 +277,7 @@ void check_database_persistence() {
 
     // 写入连接已随函数返回而关闭。
     storage::SaveManager reopened(kDbPath);
-    const core::GameState game_over = make_game_over_state();
+    const auto game_over = make_game_over_state();
     const auto saved = reopened.load_game("完整对局");
     expect(saved && same_state(saved->game.get_state(), game_over), "重开数据库后局面仍在");
     expect(saved && ai::same_strategy(saved->opponent, ai::level_preset(ai::Level::Search)),
@@ -298,7 +298,7 @@ void check_save_order() {
     // 同一秒保存多个槽位时，名称必须作为稳定的次级排序键。
     {
         storage::SaveManager manager(kSortDbPath);
-        const core::GameState state = make_full_state();
+        const auto state = make_full_state();
         manager.save_snapshot("beta", {state, {}}, ai::level_preset());
         manager.save_snapshot("alpha", {state, {}}, ai::level_preset());
     }

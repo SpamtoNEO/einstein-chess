@@ -26,7 +26,7 @@ namespace endgame = ai::detail::endgame;
 
 // 只用在距终点很近的局面。逐个骰点走完所有分支，不用生成器的棋子编码和对称变换。
 double solve(core::GameState state) {
-    const Side mover = state.current_side;
+    const auto mover = state.current_side;
     state.phase = core::Phase::Thinking;
     double sum = 0;
     for (int face = 1; face <= core::kDiceFaceCount; ++face) {

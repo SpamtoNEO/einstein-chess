@@ -21,7 +21,7 @@ std::vector<int> selectable_ids_manual(const core::GameState& state) {
     std::vector<int> ids;
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
         for (std::size_t y = 0; y < core::Board::kSize; ++y) {
-            const core::Piece piece = state.board.at({x, y});
+            const auto piece = state.board.at({x, y});
             if (piece.side == state.current_side) {
                 ids.push_back(piece.id);
             }
@@ -68,18 +68,17 @@ std::vector<core::Move> legal_moves_ordered(const core::GameState& state) {
     if (!state.current_dice) {
         return moves;
     }
-    const std::vector<int> selectable = selectable_ids_manual(state);
-    const std::vector<std::pair<int, int>> steps =
-        state.current_side == core::Side::Red
-            ? std::vector<std::pair<int, int>>{{1, 0}, {0, 1}, {1, 1}}
-            : std::vector<std::pair<int, int>>{{-1, 0}, {0, -1}, {-1, -1}};
+    const auto selectable = selectable_ids_manual(state);
+    const auto steps = state.current_side == core::Side::Red
+                           ? std::vector<std::pair<int, int>>{{1, 0}, {0, 1}, {1, 1}}
+                           : std::vector<std::pair<int, int>>{{-1, 0}, {0, -1}, {-1, -1}};
 
     for (const int id : selectable) {
         core::Pos from{};
         bool found = false;
         for (std::size_t x = 0; x < core::Board::kSize && !found; ++x) {
             for (std::size_t y = 0; y < core::Board::kSize; ++y) {
-                const core::Piece piece = state.board.at({x, y});
+                const auto piece = state.board.at({x, y});
                 if (piece.side == state.current_side && piece.id == id) {
                     from = {x, y};
                     found = true;
@@ -107,16 +106,15 @@ std::vector<core::Move> legal_moves_unordered(const core::GameState& state) {
     if (!state.current_dice) {
         return moves;
     }
-    const std::vector<int> selectable = selectable_ids_manual(state);
-    const std::vector<std::pair<int, int>> steps =
-        state.current_side == core::Side::Red
-            ? std::vector<std::pair<int, int>>{{0, 1}, {1, 0}, {1, 1}}
-            : std::vector<std::pair<int, int>>{{0, -1}, {-1, 0}, {-1, -1}};
+    const auto selectable = selectable_ids_manual(state);
+    const auto steps = state.current_side == core::Side::Red
+                           ? std::vector<std::pair<int, int>>{{0, 1}, {1, 0}, {1, 1}}
+                           : std::vector<std::pair<int, int>>{{0, -1}, {-1, 0}, {-1, -1}};
 
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
         for (std::size_t y = 0; y < core::Board::kSize; ++y) {
             const core::Pos from{x, y};
-            const core::Piece piece = state.board.at(from);
+            const auto piece = state.board.at(from);
             if (piece.side != state.current_side) {
                 continue;
             }
@@ -138,8 +136,8 @@ std::vector<core::Move> legal_moves_unordered(const core::GameState& state) {
 }
 
 core::GameState settle(const core::GameState& state, const core::Move& move) {
-    core::GameState next = state;
-    const core::Piece moving = state.board.at(move.from);
+    auto next = state;
+    const auto moving = state.board.at(move.from);
     next.board.at(move.from) = {};
     next.board.at(move.to) = moving;
     next.current_dice = std::nullopt;

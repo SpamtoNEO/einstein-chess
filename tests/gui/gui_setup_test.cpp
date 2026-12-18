@@ -157,7 +157,7 @@ void check_pages() {
         expect(false, "预设按钮展示说明");
         return;
     }
-    const QPoint center = hint->rect().center();
+    const auto center = hint->rect().center();
     for (auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
         const auto buttons = type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton;
         QMouseEvent event(type, center, hint->mapToGlobal(center), Qt::LeftButton, buttons,
@@ -203,8 +203,8 @@ void check_pages() {
            "空盘可直接开局");
     press_button(*game, QStringLiteral("返回主页"));
     press_button(*menu, QStringLiteral("开始新游戏"));
-    for (const QPoint point : {QPoint(50, 213), QPoint(130, 133), QPoint(50, 133), QPoint(210, 53),
-                               QPoint(130, 53), QPoint(50, 53)}) {
+    for (const auto point : {QPoint(50, 213), QPoint(130, 133), QPoint(50, 133), QPoint(210, 53),
+                             QPoint(130, 53), QPoint(50, 53)}) {
         click(*board, point);
     }
     auto* start = find_button(*setup, QStringLiteral("开始对局"));
