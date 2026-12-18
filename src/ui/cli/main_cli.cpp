@@ -11,7 +11,6 @@
 #include <iostream>
 #include <memory>
 #include <string>
-#include <vector>
 
 #include "ai/ai.h"
 #include "ai/opponent.h"
@@ -20,9 +19,9 @@
 #include "core/game_state.h"
 #include "core/rules.h"
 #include "core/types.h"
-#include "menu_input.h"
 #include "opponent_menu.h"
 #include "parse/integer.h"
+#include "save_menu.h"
 #include "storage/save_manager.h"
 #include "ui/play_guide.h"
 
@@ -53,6 +52,7 @@ void print_help() {
               << "                启用限时搜索时，电脑的走法仍可能变化。\n\n"
               << "【开始游戏】\n"
               << "主菜单输入 1 开新局，2 读档，3 退出，help 查看帮助。\n"
+              << "读档时输入编号即可续玩并查看历史。rename 1 改名，delete 1 删除，back 返回。\n"
               << "先选对手，再选颜色。回车选默认对手，自定义时输入 back 可返回。\n"
               << "布阵时输入 1 到 6 各一次，例如 1 2 3 4 5 6。红方从左上角向右逐行摆，\n"
               << "蓝方从右下角向左逐行摆。棋盘上 R 表示红方，B 表示蓝方，点表示空格。\n";
@@ -203,14 +203,12 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager,
                     game.roll_dice();
                 }
 
-                // 落子会清空骰点，先留一份用于显示。
-                const int ai_dice = state.current_dice.value_or(0);
-
                 const core::Move move = ai::decide_move(state, opponent);
                 game.make_move(move.from, move.to);
 
-                std::cout << "电脑掷出了: " << ai_dice << "，从 (" << move.from.x << ","
-                          << move.from.y << ") 走到了 (" << move.to.x << "," << move.to.y << ")\n";
+                std::cout << "电脑掷出了: " << game.history().back().dice << "，从 (" << move.from.x
+                          << "," << move.from.y << ") 走到了 (" << move.to.x << "," << move.to.y
+                          << ")\n";
             } catch (const std::exception& e) {
                 std::cout << "电脑回合失败: " << e.what() << "\n";
                 std::cout << "本局已中止，返回主菜单。\n";
@@ -282,7 +280,7 @@ int main(int argc, char* argv[]) {
     // 主菜单循环：每轮处理一次选择。
     while (true) {
         std::cout << "1. 开始游戏\n";
-        std::cout << "2. 读档\n";
+        std::cout << "2. 读档与管理\n";
         std::cout << "3. 退出\n";
         std::cout << "请选择 (输入 help 查看帮助): ";
 
@@ -302,43 +300,19 @@ int main(int argc, char* argv[]) {
         }
 
         if (choice_str == "2") {
-            // 列存档只依赖数据库；表结构损坏、被锁或 IO 失败都不应终止进程，
-            // 打印原因后回到主菜单，玩家仍可开新局或退出。
-            std::vector<std::string> saves;
-            try {
-                saves = save_manager->list_saves();
-            } catch (const std::exception& e) {
-                std::cout << "读取存档列表失败: " << e.what() << "\n\n";
-                continue;
-            }
-            if (saves.empty()) {
-                std::cout << "没有找到任何存档\n";
-                continue;
-            }
-
-            std::cout << "【可用存档】\n";
-            for (std::size_t i = 0; i < saves.size(); ++i) {
-                std::cout << i + 1 << ". " << saves[i] << "\n";
-            }
-            std::cout << "请选择要读取的存档编号: ";
-
-            // 展示编号从 1 开始、数组下标从 0 开始，读入后统一减 1。
-            std::string save_id_str;
-            if (!read_line(save_id_str)) {
-                std::cout << "\n输入已结束，退出。\n";
-                return 0;
-            }
-            const auto save_number = cli::menu_number(save_id_str, static_cast<int>(saves.size()));
-            if (!save_number) {
-                std::cout << "无效的选择。\n";
+            const auto slot = cli::choose_save(*save_manager);
+            if (!slot) {
+                if (!std::cin) {
+                    std::cout << "\n输入已结束，退出。\n";
+                    return 0;
+                }
                 continue;
             }
 
             // 读档失败（存档被改坏、字段不自洽等）只影响这一次读取：
             // 打印具体原因后回主菜单，不能把异常吞成一句"无效的选择"。
             try {
-                const auto& slot = saves[static_cast<std::size_t>(*save_number - 1)];
-                auto saved = save_manager->load_game(slot);
+                auto saved = save_manager->load_game(*slot);
                 if (saved) {
                     if (saved->game.get_state().phase != core::Phase::GameOver) {
                         ai::prepare_opponent(saved->opponent);
@@ -346,6 +320,7 @@ int main(int argc, char* argv[]) {
                     ai::set_random_seed(saved->game.seed());
                     std::cout << "已开始游戏 (电脑对手: " << ai::opponent_name(saved->opponent)
                               << "; 在你的回合输入 save 可以存档, 输入 exit 可以退出)\n\n";
+                    cli::print_history(saved->game);
                     game_loop(saved->game, *save_manager, saved->opponent);
                 } else {
                     std::cout << "该存档槽位没有数据。\n";
@@ -356,8 +331,6 @@ int main(int argc, char* argv[]) {
             // 读档后（无论是否取到数据）都回主菜单，不落入新局流程。
             continue;
         }
-        // 走到这里说明不是有效的读档请求：只有 "1" 视为开新局，
-        // 其余输入（包括超出范围的存档编号）都按非法命令处理。
         if (choice_str != "1") {
             std::cout << "命令不合法\n\n";
             continue;

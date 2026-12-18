@@ -176,7 +176,7 @@ void GameWidget::enter_game(core::Game&& game, ai::PlayerConfig opponent) {
 
     abort_reason_.reset();
     selected_pos_.reset();
-    history_->clear_moves();
+    history_->reset_moves(game_);
     toast_->hide_now();
     update_ui();
     snapshot_scene();
@@ -335,8 +335,6 @@ void GameWidget::on_cell_clicked(core::Pos pos) {
 }
 
 std::optional<QString> GameWidget::try_move(core::Move move) {
-    // 按值保留落子前的棋盘，走子后目标格里已经是另一枚棋子。
-    const auto before = game_.get_state();
     try {
         game_.make_move(move.from, move.to);
     } catch (const std::exception& error) {
@@ -344,9 +342,10 @@ std::optional<QString> GameWidget::try_move(core::Move move) {
     }
 
     selected_pos_.reset();
-    history_->append_move(before, move);
-    const bool captured = before.board.at(move.to).side != core::Side::None;
+    const auto& record = game_.history().back();
     const auto& state = game_.get_state();
+    history_->append_move(record, state.player1_side);
+    const bool captured = record.captured.side != core::Side::None;
     emit piece_moved(captured, state.winner == state.player1_side);
     update_ui();
     snapshot_scene();

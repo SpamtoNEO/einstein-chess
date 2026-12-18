@@ -123,8 +123,8 @@ QWidget* save_guide() {
               QStringLiteral("点“保存”，输入新名称或选中已有存档，同名覆盖需要确认。电脑思考时也可"
                              "以保存。返回主页前记得手动保存。"));
     add_entry(*grid, QStringLiteral("继续游戏"),
-              QStringLiteral("在主页点“读取存档”，可以恢复棋盘、骰点和电脑对手。轮到电脑时会自动继"
-                             "续。存档在程序旁的 %1 中。")
+              QStringLiteral("在主页点“读取存档”，可读档、改名或删除。读档后恢复棋盘、骰点、对手和"
+                             "走子记录。悬停某一手可看骰点。存档文件为 %1。")
                   .arg(QString::fromUtf8(storage::kDefaultDbPath)));
     add_entry(*grid, QStringLiteral("查看终局"),
               QStringLiteral("结算时点“查看棋盘”或按 Esc，可以回看并保存终局。"));

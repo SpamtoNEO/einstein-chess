@@ -32,7 +32,7 @@ C++ 测试用 [expect 和 finish](support/test_support.h) 记录断言并返回�
 | --- | --- | --- |
 | `core` | 合法着法、阶段切换、骰子序列 | [独立规则对照](core/core_rules_test.cpp) |
 | `ai` | 走棋、档位、配对或训练参数 | [换边与播种](ai/ai_match_test.cpp) |
-| `storage` | 存档读写与非法数据 | [存档往返](storage/storage_roundtrip_test.cpp) · [损坏样本](storage/save_format_test.cpp) |
+| `storage` | 存档读写与非法数据 | [存档往返](storage/storage_roundtrip_test.cpp) · [走子重演和事务回滚](storage/save_history_test.cpp) · [损坏样本](storage/save_format_test.cpp) |
 | `gui` | 点击位置、对话框、异步选步、状态显示与声音 | [棋盘边缘点击](gui/board_geometry_test.cpp) · [自定义对手](gui/gui_opponent_test.cpp) · [电脑回合与取消](gui/gui_reconcile_test.cpp) · [离线混音](gui/gui_audio_test.cpp) |
 | `cli` | 参数解析、交互、程序输出与报告 | [比赛报告](cli/match_cli_test.cmake) |
 | `botzone` | 平台消息与响应 | [协议输入](botzone/botzone_protocol_test.cpp) · [程序入口](botzone/botzone_process_test.cmake) |

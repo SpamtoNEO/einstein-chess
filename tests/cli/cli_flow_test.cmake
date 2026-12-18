@@ -41,4 +41,15 @@ expect_output(custom_loaded "自定义 · 期望搜索 3 层" "本局随机种�
 run_cli(custom_mcts cli_custom_mcts.txt --seed 42 --db custom.db)
 expect_output(custom_mcts "大于 0 的有限数" "自定义 · 蒙特卡洛树搜索 40 次" "电脑掷出了")
 
+# 先走完双方各一手。重命名和取消删除后，按列表编号读取并且只打印一次历史。
+run_cli(history cli_history.txt --seed 42 --db history.db)
+expect_output(history "已重命名为“new slot”" "已取消删除" "1. new slot" "【对局记录】"
+              "1. 骰点 3  你 R3 (0,2)→(1,2)" "2. 骰点" "电脑 B"
+              "已删除“new slot”" "没有找到任何存档" "感谢你的游玩")
+string(REGEX MATCHALL "【对局记录】" records "${history}")
+list(LENGTH records record_count)
+if(NOT record_count EQUAL 1)
+    message(FATAL_ERROR "只有读档后显示一次历史\n${history}")
+endif()
+
 clean_test_directory()

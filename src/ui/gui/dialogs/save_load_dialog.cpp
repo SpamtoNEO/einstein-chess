@@ -1,56 +1,67 @@
 /// @file src/ui/gui/dialogs/save_load_dialog.cpp
-/// @brief 两种形态共用一套控件，按 mode_ 分支搭建与校验。
-///
-/// 打开即查库（list_saves），新存档后必须重新打开才能看到新列表；校验集中在
-/// on_confirm_clicked，不满足就留在对话框里，全部通过才 accept()。
+/// @brief 在对局页选择保存名称，在主页读取、重命名或删除存档。
 
 #include "save_load_dialog.h"
 
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
 #include <QString>
 #include <QVBoxLayout>
+#include <exception>
 #include <stdexcept>
 #include <string>
 
-#include "storage/save_manager.h"
+#include "theme.h"
 
 namespace gui {
+namespace {
+
+class RenameDialog final : public PanelDialog {
+public:
+    RenameDialog(const QString& original, QWidget* parent)
+        : PanelDialog(QStringLiteral("重命名存档"), 370, parent) {
+        input_ = new QLineEdit(original);
+        input_->selectAll();
+        column_->addWidget(input_);
+        auto* apply = add_actions(QStringLiteral("确认改名"));
+        apply->setEnabled(false);
+        connect(input_, &QLineEdit::textChanged, this, [apply, original](const QString& text) {
+            const auto name = text.trimmed();
+            apply->setEnabled(!name.isEmpty() && name != original);
+        });
+        connect(apply, &QPushButton::clicked, this, &QDialog::accept);
+        input_->setFocus();
+    }
+
+    QString name() const {
+        return input_->text().trimmed();
+    }
+
+private:
+    QLineEdit* input_;
+};
+
+}  // namespace
 
 SaveLoadDialog::SaveLoadDialog(DialogMode mode, QWidget* parent)
     : PanelDialog(
           mode == DialogMode::Save ? QStringLiteral("保存游戏") : QStringLiteral("读取存档"), 412,
           parent),
       mode_(mode) {
-    // 临时对象只为拿一次列表；数据库打不开时异常从构造函数抛给调用方，
-    // 因此调用方必须把“构造 + exec”整体放进 try。
-    storage::SaveManager save_manager(storage::kDefaultDbPath);
-    const auto saves = save_manager.list_saves();
-
+    summary_ = new QLabel;
+    list_widget_ = new QListWidget(this);
+    list_widget_->setFixedHeight(154);
     if (mode_ == DialogMode::Save) {
-        // 点已有存档名可以回填输入框，覆盖仍需二次确认。
         column_->addWidget(new QLabel(QStringLiteral("存档名称")));
         name_input_ = new QLineEdit(this);
         name_input_->setPlaceholderText(QStringLiteral("例如：绝地反击"));
         column_->addWidget(name_input_);
-
-        // 明确告知同名会被覆盖，避免玩家以为产生了第二个副本。
-        if (!saves.empty()) {
-            column_->addWidget(new QLabel(QStringLiteral("已有存档（同名将覆盖）")));
-        }
-    } else if (saves.empty()) {
-        column_->addWidget(new QLabel(QStringLiteral("当前没有任何存档。")));
+        column_->addWidget(summary_);
+    } else {
+        add_management();
     }
-
-    // 列表内容原样来自数据库，顺序是最近保存在前（list_saves 按时间倒序）。
-    list_widget_ = new QListWidget(this);
-    for (const auto& name : saves) {
-        list_widget_->addItem(QString::fromStdString(name));
-    }
-    list_widget_->setFixedHeight(154);
-    list_widget_->setVisible(!saves.empty());
     column_->addWidget(list_widget_);
-
     auto* confirm_btn =
         add_actions(mode_ == DialogMode::Save ? QStringLiteral("保存") : QStringLiteral("读取"));
     connect(confirm_btn, &QPushButton::clicked, this, &SaveLoadDialog::on_confirm_clicked);
@@ -66,9 +77,86 @@ SaveLoadDialog::SaveLoadDialog(DialogMode mode, QWidget* parent)
         connect(list_widget_, &QListWidget::currentRowChanged, this,
                 [confirm_btn](int row) { confirm_btn->setEnabled(row >= 0); });
     }
-    // 读取模式预选第一行（即最近一条），省掉一次点击；空库时保持无选中。
-    if (mode_ == DialogMode::Load && !saves.empty()) {
-        list_widget_->setCurrentRow(0);
+    refresh_list();
+}
+
+void SaveLoadDialog::add_management() {
+    auto* row = new QHBoxLayout;
+    auto* rename = new QPushButton(QStringLiteral("重命名"));
+    auto* remove = new QPushButton(QStringLiteral("删除"));
+    row->addWidget(summary_, 1);
+    row->setSpacing(18);
+    for (auto* button : {rename, remove}) {
+        button->setAutoDefault(false);
+        button->setEnabled(false);
+        theme::set_variant(button, QStringLiteral("link"));
+        row->addWidget(button);
+        connect(list_widget_, &QListWidget::currentRowChanged, this,
+                [button](int index) { button->setEnabled(index >= 0); });
+    }
+    column_->addLayout(row);
+    connect(rename, &QPushButton::clicked, this, &SaveLoadDialog::rename_selected);
+    connect(remove, &QPushButton::clicked, this, &SaveLoadDialog::delete_selected);
+}
+
+void SaveLoadDialog::refresh_list(const QString& selected) {
+    const auto saves = manager_.list_saves();
+    list_widget_->clear();
+    int row = 0;
+    for (const auto& name : saves) {
+        const auto text = QString::fromStdString(name);
+        if (text == selected) {
+            row = list_widget_->count();
+        }
+        auto* item = new QListWidgetItem(text, list_widget_);
+        item->setToolTip(text);
+    }
+    list_widget_->setVisible(!saves.empty());
+    if (mode_ == DialogMode::Save) {
+        summary_->setText(QStringLiteral("已有存档（同名将覆盖）"));
+        summary_->setVisible(!saves.empty());
+    } else {
+        summary_->setText(saves.empty()
+                              ? QStringLiteral("当前没有任何存档。")
+                              : QStringLiteral("共 %1 份存档").arg(list_widget_->count()));
+        list_widget_->setCurrentRow(saves.empty() ? -1 : row);
+        list_widget_->setFocus();
+    }
+}
+
+void SaveLoadDialog::rename_selected() {
+    const auto name = get_selected_name();
+    if (!name) {
+        return;
+    }
+    RenameDialog dialog(QString::fromStdString(*name), this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    try {
+        manager_.rename_save(*name, dialog.name().toStdString());
+        refresh_list(dialog.name());
+    } catch (const std::exception& error) {
+        PanelDialog::alert(this, QStringLiteral("重命名失败"), QString::fromUtf8(error.what()));
+    }
+}
+
+void SaveLoadDialog::delete_selected() {
+    const auto name = get_selected_name();
+    if (!name) {
+        return;
+    }
+    const auto message = QStringLiteral("确定删除“%1”和全部走子记录吗？\n删除后无法恢复。")
+                             .arg(QString::fromStdString(*name));
+    if (!PanelDialog::confirm(this, QStringLiteral("删除存档？"), message,
+                              QStringLiteral("删除"))) {
+        return;
+    }
+    try {
+        manager_.delete_save(*name);
+        refresh_list();
+    } catch (const std::exception& error) {
+        PanelDialog::alert(this, QStringLiteral("删除失败"), QString::fromUtf8(error.what()));
     }
 }
 

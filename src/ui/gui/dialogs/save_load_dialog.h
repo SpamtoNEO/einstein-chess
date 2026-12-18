@@ -9,6 +9,9 @@
 #include <string>
 
 #include "panel_dialog.h"
+#include "storage/save_manager.h"
+
+class QLabel;
 
 namespace gui {
 
@@ -17,7 +20,7 @@ enum class DialogMode { Save, Load };
 
 /// @brief 存档对话框，按 DialogMode 显示“保存”或“读取”两种界面。
 ///
-/// 构造时就查一次数据库（list_saves），因此新存档后要重新打开才会看到变化。
+/// 打开时查询存档列表。读取界面支持改名和删除，成功后刷新列表。
 /// Save 模式下点击列表可回填名称，同名保存会先弹出覆盖确认；Load 模式下默认选中最近的一条。
 class SaveLoadDialog : public PanelDialog {
     Q_OBJECT
@@ -44,7 +47,14 @@ private slots:
     void on_confirm_clicked();
 
 private:
-    DialogMode mode_;                     ///< 形态标记，所有分支都靠它区分
+    void add_management();
+    void refresh_list(const QString& selected = {});
+    void rename_selected();
+    void delete_selected();
+
+    DialogMode mode_;
+    storage::SaveManager manager_{storage::kDefaultDbPath};
+    QLabel* summary_ = nullptr;
     QListWidget* list_widget_ = nullptr;  ///< 已有存档名列表，内容来自 SaveManager::list_saves
     QLineEdit* name_input_ = nullptr;     ///< 仅 Save 模式创建的名称输入框
 };

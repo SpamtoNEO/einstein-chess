@@ -1,0 +1,21 @@
+1
+4
+1
+1 2 3 4 5 6
+
+0 2 1 2
+
+save
+first
+exit
+2
+rename 1
+new slot
+delete 1
+
+1
+exit
+2
+delete 1
+yes
+3

@@ -27,7 +27,8 @@ GUI 的[帮助面板](../src/ui/gui/dialogs/help_dialog.cpp)和 CLI 的 `-h` 共
    [规则允许吃己方棋子](RULES.md)，所以点另一枚己方棋子时，能走就吃，不能走才考虑改选。
 4. [对局对象](../src/core/game.cpp)检查是否到了走子阶段，[规则模块](../src/core/rules.cpp)检查这一步是否合法。
    走法合法时，程序在棋盘副本上落子并判胜。分出胜负就结束，否则换边。两种情况都会清除骰点。
-5. 走子成功后，[对局记录](../src/ui/gui/components/move_history.cpp)用落子前的棋盘写明谁吃了谁。对局页刷新棋盘并保存现场快照。如果轮到电脑，定时器会安排电脑掷骰。
+5. 走子成功后，`Game` 记下骰点、走法和落子前两格的棋子。[对局记录](../src/ui/gui/components/move_history.cpp)据此显示谁吃了谁。
+   对局页刷新棋盘并保存现场快照。如果轮到电脑，定时器会安排电脑掷骰。
 
 主窗口按页面切换配乐，并把普通按钮的按下信号接到[播放器](../src/ui/gui/services/audio_player.cpp)。
 掷骰按钮跳过普通按钮声。骰子和棋子的声音由实际掷骰和落子触发，重绘和读档不会重放动作。
@@ -72,14 +73,16 @@ CLI 和 Botzone 直接等待选步结果。GUI 里，`GameWidget` 持有对局�
 
 ## 存档如何接着玩
 
-[存档模块](../src/storage/save_manager.cpp)负责 SQLite 读写，按[存档格式](SAVE_FORMAT.md)保存局面、对手、随机种子和已掷次数。
+走子历史归 `Game` 管理。搜索只复制 `GameState`，推演的分支不会带上整局历史。
+[存档模块](../src/storage/save_manager.cpp)在同一个 SQLite 事务中写入[对局起点和逐手记录](SAVE_FORMAT.md)，覆盖失败会回滚。
 CLI 和 GUI 在选定对手时就得到一份 [PlayerConfig](../src/ai/config.h)。对局、后台任务和存档共用这套参数。
 [对手配置校验](../src/ai/opponent.h)在存取时不读外部文件，开始或继续对局时才加载所需资源。
 
-只有棋盘还不够。例如保存时玩家已经掷出 3，读档要让玩家接着走这一步，下一次掷骰也要接着原来的序列。
+例如双方各走一手，红方又掷出 3 后保存，读档时会依次执行以下操作。
 
-- `Game::restore_rng_state()` 从种子开始重放已掷的次数。AI 用同一个种子和当前局面生成决策所需的随机数。
-- GUI 开局和读档都在 `enter_game()` 重置界面、更新快照并检查是否轮到电脑。CLI 读档后直接进入 `game_loop()`。
+- `Game::replay()` 从双方布阵完成时恢复骰序，逐手核对点数并调用 `make_move()`。电脑走法已经记下，无需重新搜索。
+- 再掷一次并核对是否为 3，停在等待红方走子的阶段。若从中途快照起步，起点自带的骰点直接沿用。
+- GUI 在 `enter_game()` 中恢复记录并安排接下来的动作。CLI 打印一次历史后进入 `game_loop()`。
 - 同平台、同构建、同配置和同输入下，可以用 CLI [继续 GUI 的现场快照](USAGE.md#现场快照)。
   启用限时搜索时，机器负载会影响选步，见[设计取舍](DESIGN.md)。
 
@@ -89,7 +92,7 @@ CLI 和 GUI 在选定对手时就得到一份 [PlayerConfig](../src/ai/config.h)
 | --- | --- | --- |
 | 合法着法与胜负 | `src/core`，只依赖标准库 | [规则对照](../tests/core/core_rules_test.cpp) |
 | 电脑算法与档位 | [档位预设](../src/ai/ai.h)和 `src/ai` 各算法，依赖 `core` | [档位测试](../tests/ai/ai_level_test.cpp)和[配对比赛](MATCH.md) |
-| 保存和恢复 | `src/storage`，使用局面、对手、骰子随机流和 SQLite | [存档往返](../tests/storage/storage_roundtrip_test.cpp)和[续局骰序](../tests/cli/cli_flow_test.cmake) |
+| 保存和恢复 | `src/core/game.cpp` 重演，`src/storage` 读写 SQLite | [历史校验](../tests/storage/save_history_test.cpp)和[续局骰序](../tests/cli/cli_flow_test.cmake) |
 | 棋盘点击与显示 | `src/ui/gui`，使用 Qt Widgets | [布阵](../tests/gui/gui_setup_test.cpp)、[走子](../tests/gui/gui_game_widget_test.cpp)和[状态提示](../tests/gui/gui_status_test.cpp) |
 | 平台消息 | `src/ui/botzone`，使用 JSON，独立于 Qt 和 SQLite | [协议测试](../tests/botzone/botzone_protocol_test.cpp)和[程序入口测试](../tests/botzone/botzone_process_test.cmake) |
 

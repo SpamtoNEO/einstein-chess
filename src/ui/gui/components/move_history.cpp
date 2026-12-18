@@ -7,17 +7,9 @@
 #include <QVBoxLayout>
 
 #include "theme.h"
+#include "ui/move_text.h"
 
 namespace gui {
-
-namespace {
-
-QString piece_name(core::Piece piece) {
-    const auto side = piece.side == core::Side::Red ? QStringLiteral("R") : QStringLiteral("B");
-    return side + QString::number(piece.id);
-}
-
-}  // namespace
 
 MoveHistory::MoveHistory(QWidget* parent) : QListWidget(parent) {
     setObjectName(QStringLiteral("historyList"));
@@ -28,28 +20,22 @@ MoveHistory::MoveHistory(QWidget* parent) : QListWidget(parent) {
     layout->addWidget(empty_, 0, Qt::AlignCenter);
 }
 
-void MoveHistory::clear_moves() {
+void MoveHistory::reset_moves(const core::Game& game) {
     clear();
-    empty_->show();
+    empty_->setVisible(game.history().empty());
+    for (const auto& record : game.history()) {
+        append_move(record, game.get_state().player1_side);
+    }
 }
 
-void MoveHistory::append_move(const core::GameState& before, core::Move move) {
-    const bool human = before.current_side == before.player1_side;
-    QString line = QStringLiteral("%1  %2 %3 (%4,%5)→(%6,%7)")
-                       .arg(count() + 1, 2, 10, QLatin1Char('0'))
-                       .arg(human ? QStringLiteral("你") : QStringLiteral("电脑"))
-                       .arg(piece_name(before.board.at(move.from)))
-                       .arg(move.from.x)
-                       .arg(move.from.y)
-                       .arg(move.to.x)
-                       .arg(move.to.y);
-    const auto captured = before.board.at(move.to);
-    if (captured.side != core::Side::None) {
-        line += QStringLiteral(" 吃 ") + piece_name(captured);
-    }
-
+void MoveHistory::append_move(const core::MoveRecord& record, core::Side human_side) {
+    const bool human = record.piece.side == human_side;
+    const auto line = QStringLiteral("%1  %2")
+                          .arg(count() + 1, 2, 10, QLatin1Char('0'))
+                          .arg(QString::fromStdString(ui::move_text(record, human_side)));
     empty_->hide();
     auto* item = new QListWidgetItem(line, this);
+    item->setToolTip(QStringLiteral("骰点 %1").arg(record.dice));
     item->setForeground(theme::color(human ? theme::kTextHi : theme::kTextMid));
     scrollToBottom();
 }

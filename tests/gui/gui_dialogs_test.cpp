@@ -18,6 +18,7 @@
 #include <string>
 
 #include "ai/ai.h"
+#include "components/board_widget.h"
 #include "core/game.h"
 #include "core/game_state.h"
 #include "core/types.h"
@@ -245,6 +246,105 @@ void check_recent_save() {
     expect(dialog.result() == QDialog::Accepted, "读档接受选中槽位");
 }
 
+void check_save_management() {
+    const test_support::TestDirectory sandbox;
+    save_sample_game();
+    gui::SaveLoadDialog dialog(gui::DialogMode::Load);
+    dialog.show();
+    auto* rename = find_button(dialog, "重命名");
+    auto* remove = find_button(dialog, "删除");
+    auto* read = find_button(dialog, "读取");
+    if (!rename || !remove || !read) {
+        expect(false, "读档页提供重命名、删除和读取");
+        return;
+    }
+    QTimer::singleShot(0, &dialog, [&] {
+        auto* prompt = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!prompt || prompt == &dialog) {
+            return;
+        }
+        auto* input = prompt->findChild<QLineEdit*>();
+        auto* confirm = find_button(*prompt, "确认改名");
+        if (!input || !confirm) {
+            prompt->reject();
+            return;
+        }
+        expect(input->text() == "alpha" && !confirm->isEnabled(), "改名前填入原名，未修改不能提交");
+        input->setText("  新名称  ");
+        confirm->click();
+        if (prompt->isVisible()) {
+            prompt->reject();
+        }
+    });
+    rename->click();
+    storage::SaveManager manager(storage::kDefaultDbPath);
+    expect(dialog.get_selected_name() == "新名称" && !manager.load_game("alpha") &&
+               manager.load_game("新名称"),
+           "改名后保持选中，新名称可用");
+    check_prompt(*remove, "删除存档");
+    expect(dialog.get_selected_name() == "新名称" && manager.load_game("新名称"),
+           "回车默认取消删除");
+    check_prompt(*remove, "新名称", "删除");
+    expect(!dialog.get_selected_name() && manager.list_saves().empty() &&
+               has_label(dialog, "没有任何存档"),
+           "确认后删除最后一条，列表显示空库");
+    expect(!read->isEnabled() && !rename->isEnabled() && !remove->isEnabled(),
+           "删空后无法继续操作原来的存档");
+}
+
+void check_restore_history() {
+    const test_support::TestDirectory sandbox;
+    auto state = test_support::make_thinking_state(core::Side::Red, 1);
+    test_support::put_piece(state, {0, 0}, core::Side::Red, 1);
+    test_support::put_piece(state, {0, 1}, core::Side::Red, 2);
+    test_support::put_piece(state, {4, 4}, core::Side::Blue, 1);
+    auto game = core::Game::replay({state, {42, 0}});
+    game.make_move({0, 0}, {0, 1});
+    game.roll_dice();
+    game.make_move({4, 4}, {3, 4});
+    game.roll_dice();
+    storage::SaveManager(storage::kDefaultDbPath)
+        .save_game("已走两手", game, ai::PlayerConfig{ai::SearchKind::Random});
+
+    gui::MainWindow window;
+    window.show();
+    auto* load = find_button(window, "读取存档");
+    auto* page = window.findChild<gui::GameWidget*>();
+    auto* history = window.findChild<QListWidget*>("historyList");
+    auto* board = page ? page->findChild<gui::BoardWidget*>() : nullptr;
+    if (!load || !page || !history || !board) {
+        expect(false, "可以从主页读档并查看棋盘和记录");
+        return;
+    }
+    int sounds = 0;
+    QObject::connect(page, &gui::GameWidget::piece_moved, &window, [&] { ++sounds; });
+    QTimer::singleShot(0, &window, [] {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (dialog) {
+            auto* read = find_button(*dialog, "读取");
+            if (read && read->isEnabled()) {
+                read->click();
+            } else {
+                dialog->reject();
+            }
+        }
+    });
+    load->click();
+    expect(page->isVisible() && history->count() == 2 && sounds == 0,
+           "读档后显示双方各一手，旧记录不触发落子音效");
+    if (history->count() != 2) {
+        return;
+    }
+    expect(history->item(0)->text().contains("你 R1 (0,0)→(0,1) 吃 R2") &&
+               history->item(0)->toolTip() == "骰点 1" &&
+               history->item(1)->text().contains("电脑 B1 (4,4)→(3,4)"),
+           "恢复自吃、骰点和电脑走法");
+    board->cell_clicked({0, 1});
+    board->cell_clicked({1, 1});
+    expect(history->count() == 3 && history->item(2)->text().startsWith("03") && sounds == 1,
+           "沿用已掷骰点接着走第三手，只播放一次落子音效");
+}
+
 void check_save_name() {
     const test_support::TestDirectory sandbox;
     save_sample_game();
@@ -326,6 +426,8 @@ int main(int argc, char* argv[]) {
 
     check_empty_database();
     check_recent_save();
+    check_save_management();
+    check_restore_history();
     check_save_name();
     check_overwrite_confirmation();
     check_save_pause(false);
