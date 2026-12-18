@@ -4,6 +4,7 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets)
 # 测试不必重复编译一遍界面源码（Q_OBJECT 的 moc 也只生成一次）。
 add_library(einstein_gui_lib STATIC
     main_window.cpp
+    theme.cpp
 
     services/ai_worker.cpp
     services/audio_player.cpp

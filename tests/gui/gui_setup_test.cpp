@@ -2,7 +2,6 @@
 /// @brief 用实际鼠标事件检查布阵，再从主页进入布阵并启动对局。
 
 #include <QApplication>
-#include <QFile>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -219,10 +218,7 @@ void check_pages() {
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     const test_support::TestDirectory sandbox;
-    QFile style(":/style.qss");
-    if (style.open(QIODevice::ReadOnly)) {
-        app.setStyleSheet(QString::fromUtf8(style.readAll()));
-    }
+    test_support::apply_gui_theme(app);
     check_window_mode();
     check_placement();
     check_pages();

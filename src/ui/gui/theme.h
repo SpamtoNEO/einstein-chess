@@ -9,7 +9,12 @@
 #include <QStyle>
 #include <QWidget>
 
+class QApplication;
+
 namespace gui::theme {
+
+/// @brief 加载应用样式。没有微软雅黑时保留系统字体，样式表不可用时记录警告。
+void apply(QApplication& app);
 
 inline constexpr QRgb kTextHi = 0xFFFFFAF1;
 inline constexpr QRgb kTextMid = 0xFFB5B9C1;

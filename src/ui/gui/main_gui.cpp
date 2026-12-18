@@ -9,32 +9,24 @@
 #include <QApplication>
 #include <QDebug>
 #include <QDir>
-#include <QFile>
-#include <QFont>
 #include <QIcon>
 #include <QScopeGuard>
 #include <optional>
 
 #include "main_window.h"
 #include "services/audio_player.h"
+#include "theme.h"
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("爱因斯坦棋"));
     app.setWindowIcon(QIcon(QStringLiteral(":/icons/app_icon.png")));
 
-    app.setFont(QFont(QStringLiteral("Microsoft YaHei UI"), 10));
+    gui::theme::apply(app);
 
     // 无论从 IDE 还是快捷方式启动，都在程序旁读写存档。
     if (!QDir::setCurrent(QCoreApplication::applicationDirPath())) {
         qWarning() << "切换工作目录失败:" << QCoreApplication::applicationDirPath();
-    }
-
-    QFile style_file(QStringLiteral(":/style.qss"));
-    if (style_file.open(QFile::ReadOnly | QFile::Text)) {
-        app.setStyleSheet(QString::fromUtf8(style_file.readAll()));
-    } else {
-        qWarning() << "QSS 加载失败" << style_file.errorString();
     }
 
     // 窗口先销毁，再释放音轨，最后关闭设备。没有音频设备也能正常开局。

@@ -6,7 +6,6 @@
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
-#include <QFile>
 #include <QFont>
 #include <QPixmap>
 #include <QString>
@@ -49,13 +48,8 @@ void check_resources(QApplication& app) {
         expect(!QPixmap(QString::fromLatin1(path)).isNull(), path);
     }
 
-    // QSS 通过 resources.qrc 编进测试可执行文件，加载路径与产品一致。
-    QFile style_file(QStringLiteral(":/style.qss"));
-    const bool style_opened = style_file.open(QIODevice::ReadOnly | QIODevice::Text);
-    expect(style_opened, "能读到 :/style.qss");
-    if (style_opened) {
-        app.setStyleSheet(QString::fromUtf8(style_file.readAll()));
-    }
+    test_support::apply_gui_theme(app);
+    expect(!app.styleSheet().isEmpty(), "能读到 :/style.qss");
 }
 
 void check_algorithm_popup() {

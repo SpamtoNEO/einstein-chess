@@ -3,14 +3,33 @@
 
 #pragma once
 
+#include <QApplication>
+#include <QDir>
+#include <QFontDatabase>
 #include <QLabel>
 #include <QPushButton>
 #include <QString>
 #include <QWidget>
 
 #include "game_fixture.h"
+#include "theme.h"
 
 namespace test_support {
+
+/// @brief Windows 的离屏插件可能看不到系统字体，先注册本机字体再使用正式界面样式。
+inline void apply_gui_theme(QApplication& app) {
+#ifdef Q_OS_WIN
+    if (app.platformName() == QStringLiteral("offscreen")) {
+        const QDir fonts(qEnvironmentVariable("WINDIR") + QStringLiteral("/Fonts"));
+        for (const auto& name : {QStringLiteral("msyh.ttc"), QStringLiteral("msyhbd.ttc")}) {
+            if (fonts.exists(name)) {
+                QFontDatabase::addApplicationFont(fonts.filePath(name));
+            }
+        }
+    }
+#endif
+    gui::theme::apply(app);
+}
 
 /// @brief 按文本查找按钮，避免依赖控件创建顺序。
 inline QPushButton* find_button(QWidget& root, const QString& text) {
