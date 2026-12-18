@@ -1,8 +1,8 @@
 # AI 性能基准
 
-用 `einstein_benchmark` 测固定局面的每手延迟。要比较两个 AI 的胜负，请用[配对匹配赛](MATCH.md)。
+用 `einstein_benchmark` 测固定局面的每手延迟。要比较两个 AI 的胜负，请用[配对比赛](MATCH.md)。
 
-## 测量环境
+## 历史测量环境
 
 | 项目     | 值                                                    |
 | -------- | ----------------------------------------------------- |
@@ -15,21 +15,21 @@
 | 构建类型 | Release（`-O2`）                                      |
 | 构建选项 | `-DEINSTEIN_BUILD_GUI=OFF -DEINSTEIN_BUILD_TESTS=OFF` |
 
-## 复现命令
+## 在当前版本测量
 
-benchmark 目标随正常构建编译，但不注册为 CTest 用例。为了避免 Debug 的 `-Og` 污染耗时数据，建议单独建 Release 目录：
+基准程序随默认构建编译，不注册为 CTest 用例。建议单独建 Release 目录，避免混入 Debug 构建的耗时。
 
 ```bash
-cmake -S . -B build-bench -G "MinGW Makefiles" \
+cmake -S . -B build/bench -G "MinGW Makefiles" \
   -DCMAKE_BUILD_TYPE=Release \
   -DEINSTEIN_BUILD_GUI=OFF \
   -DEINSTEIN_BUILD_TESTS=OFF
-cmake --build build-bench --target einstein_benchmark --parallel 8
-./build-bench/bin/einstein_benchmark                       # 默认 depth 4、每局面 20 次
-./build-bench/bin/einstein_benchmark --depth 6 --repeats 100   # 固定深度 6
+cmake --build build/bench --target einstein_benchmark --parallel 8
+./build/bench/bin/einstein_benchmark                       # 默认 depth 4、每局面 20 次
+./build/bench/bin/einstein_benchmark --depth 6 --repeats 100   # 固定深度 6
 ```
 
-`build-bench/` 是临时目录，不必提交；benchmark 源码在 `benchmarks/ai_benchmark.cpp`。选项：
+以上命令在 Windows 的 MSYS2 终端中执行。其他环境可省略 `-G "MinGW Makefiles"`。参数取值见[基准程序](../benchmarks/ai_benchmark.cpp)。
 
 | 参数        | 含义                                   | 默认 |
 | ----------- | -------------------------------------- | ---- |
@@ -41,7 +41,9 @@ cmake --build build-bench --target einstein_benchmark --parallel 8
 | `--help`    | 打印帮助并退出                         | 否   |
 
 给定节点或时间预算时，搜索从 `--min-depth` 起逐层加深，整轮算到底就停止。
-预算耗尽时优先采用最近一轮完整结果。每个局面行末打印 `nodes=<展开节点数> depth=<实际到达深度>`。
+预算耗尽时优先采用最近一轮完整结果。输出中的 `nodes` 是进入搜索的节点数，包含被中断的一轮。
+`depth` 是**完整搜完**的最深层数。只有一手可走或起始深度都没算完时，`depth` 为 0。
+这两个数字来自计时结束后额外运行的一次搜索，限时模式下可能与某次采样不同。
 
 ## 测量方法
 
@@ -56,7 +58,7 @@ cmake --build build-bench --target einstein_benchmark --parallel 8
 - **midgame**：双方各 4 子，骰点 3；
 - **endgame**：双方各 2 子，骰点 2。
 
-表中给出中位数与 p95。p95 用最近秩法计算，更接近“用户偶尔遇到的那次卡顿”，而不是只看平均值。
+中位数和 p95 都按最近秩法取样。20 次测量中，排序后的第 10 个值是中位数，第 19 个值是 p95。
 
 ## 历史测量（深度 4，单位为 ms）
 
@@ -67,15 +69,14 @@ cmake --build build-bench --target einstein_benchmark --parallel 8
 | midgame  |   2.04 |          2.60 |   1.92 |   2.72 |
 | endgame  |   0.19 |          0.45 |   0.18 |   0.45 |
 
-每个局面只有 20 次采样，按最近秩法计算的 p95 就是次大值。评估时间预算时建议单进程运行，
-用 `--repeats 100` 或更多样本重测，留意最大耗时。
+以上结果只代表当时的实现。评估时间预算时建议单进程运行，用 `--repeats 100` 或更多样本重测，留意最大耗时。
 
 ## 解读
 
-固定深度的结果不能直接推算限时搜索的耗时。用 `--time-budget` 配合 `--min-depth`、`--depth`
-可以模拟 Botzone 的搜索预算。基准关闭四子表，每次采样都从空置换表开始，未计入进程启动和平台调度。
+固定深度的结果不能直接推算限时搜索的耗时。只传 `--time-budget` 仍会在默认深度停下。
+要模拟[Botzone 的预算](../src/ai/ai.h)，可用 `--depth 0 --min-depth 4 --time-budget 800`。
+基准关闭四子表，每次采样都从空置换表开始，未计入进程启动和平台调度。
 要看连续走棋时的搜索复用和整手响应时间，见[实验台账](EXPERIMENTS.md)第 3.20 节。
-每行的节点数与到达深度来自计时后另跑的一次搜索，限时模式下可能与某次采样不同。
 
 ## 局限
 

@@ -10,9 +10,10 @@ n-tuple 是一种可选的评估方法（`EvalKind::Ntuple`）。它把几组格
 例如两盘棋的各子距离相同，领跑的棋子却可能只有在其中一盘会被吃掉。
 一张小表可以同时观察几格。训练时只更新当前组合对应的分数，走棋时只需查表和合并分数。
 
-n-tuple 不改变搜索深度，也不保证比 `Search` 强；它的作用是提供手写评估之外的另一种价值来源。
-文献中 MCTS + n-tuple 对 baseline 的胜率约 61.05%（Hsueh, *An Agent for EinStein Würfelt Nicht!
-Using N-Tuple Networks*, IEEE 8356933），该数字不能直接换算成本项目对 `Search` 的胜率。
+选择 n-tuple 不会改动搜索的深度设置。在限时搜索中，计算一次评分所需的时间仍会影响实际完成的深度。
+[Chu 等人的论文](https://scholar.nycu.edu.tw/en/publications/an-agent-for-einstein-w%C3%BCrfelt-nicht-using-n-tuple-networks/)
+在 MCTS 中用 ε-greedy 策略引入 n-tuple。该方案对论文基线的胜率为 61.05%。
+本项目的结合方式和对手都不同，实际表现见[实验台账](EXPERIMENTS.md)第 3.3 节。
 
 ## 2. 状态编码
 
@@ -49,9 +50,9 @@ Using N-Tuple Networks*, IEEE 8356933），该数字不能直接换算成本项�
 4. 对和做 `sigmoid`，得到行棋方视角的胜率。
 5. 若 `p` 不是行棋方，返回 `1 - v`。
 
-[期望搜索](../src/ai/expectiminimax.cpp)用它给搜索边界的局面打分。
-[MCTS](../src/ai/mcts.cpp) 用它给没试过的走法排序。所有走法都试过后，UCT 的探索奖励与模型评分无关。
-模拟到终局直接记胜负，达到层数上限仍未分胜负时才用模型给截断局面或补搜边界打分。
+[期望搜索](../src/ai/expectiminimax.cpp)和[有界图搜索](../src/ai/graph.cpp)用它给搜索边界的局面打分。
+[MCTS](../src/ai/mcts.cpp) 优先走立即获胜的棋，否则按模型评分决定先试哪一步。所有走法都试过后，UCT 的探索奖励与模型评分无关。
+模拟走到终局用实际胜负，命中四子表用表中胜率。只有达到模拟手数上限仍需估分时，才用模型给截断局面或补搜边界打分。
 
 ## 5. 训练
 
