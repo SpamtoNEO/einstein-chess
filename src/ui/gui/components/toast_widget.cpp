@@ -26,9 +26,6 @@ constexpr int kFadeOutMs = 200;
 }  // namespace
 
 ToastWidget::ToastWidget(QWidget* parent) : QWidget(parent) {
-    // 提示条只是反馈，不该拦住鼠标：真正需要点击的棋盘在它下面。
-    setAttribute(Qt::WA_TransparentForMouseEvents);
-
     // 外层容器只负责定位、尺寸与透明度，自身不画任何东西；
     // 布局边距就是给内层标签的阴影预留的空间。
     auto* layout = new QVBoxLayout(this);
@@ -38,7 +35,7 @@ ToastWidget::ToastWidget(QWidget* parent) : QWidget(parent) {
     label_ = new QLabel(this);
     label_->setObjectName("toast");
     label_->setAlignment(Qt::AlignCenter);
-    label_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    label_->setTextFormat(Qt::PlainText);
     layout->addWidget(label_);
 
     // 阴影挂在标签上：effect 的父对象是标签，随控件树一起析构。
@@ -74,27 +71,21 @@ ToastWidget::ToastWidget(QWidget* parent) : QWidget(parent) {
 }
 
 void ToastWidget::show_message(const QString& msg, int duration) {
-    // 先按父控件宽度算一个上限，再把超长文本省略：提示条只做一句反馈，不该撑满整个窗口。
-    // 40 是样式表里 padding 左右各 20 像素，扣掉它才是文字真正能用的宽度。
-    constexpr int kHorizontalPadding = 40;
-    constexpr int kMaxWidthRatioNum = 4;
-    constexpr int kMaxWidthRatioDen = 5;
-    const QString shown = [&]() {
-        if (!parentWidget()) {
-            return msg;
-        }
-        const int max_width = parentWidget()->width() * kMaxWidthRatioNum / kMaxWidthRatioDen;
-        label_->setMaximumWidth(max_width - 2 * kShadowMargin);
-        label_->setToolTip(QString());
-        if (label_->fontMetrics().horizontalAdvance(msg) <=
-            label_->maximumWidth() - kHorizontalPadding) {
-            return msg;
-        }
-        // 截断后把完整文本挂到悬停提示上，长消息不至于丢信息。
-        label_->setToolTip(msg);
-        return label_->fontMetrics().elidedText(msg, Qt::ElideRight,
-                                                label_->maximumWidth() - kHorizontalPadding);
-    }();
+    QString shown = msg;
+    if (parentWidget()) {
+        label_->ensurePolished();
+        const auto margins = label_->contentsMargins();
+        const int width = qMax(0, parentWidget()->width() * 4 / 5 - 2 * kShadowMargin);
+        label_->setMaximumWidth(width);
+        const int available = qMax(0, width - margins.left() - margins.right());
+        shown = label_->fontMetrics().elidedText(msg, Qt::ElideRight, available);
+    }
+
+    // 短消息让点击穿过提示条到达棋盘。只有省略了内容才接收悬停事件。
+    const bool elided = shown != msg;
+    setAttribute(Qt::WA_TransparentForMouseEvents, !elided);
+    label_->setToolTip(elided ? msg : QString{});
+    label_->setAccessibleName(msg);
 
     // 先设文本再 adjustSize()，容器的尺寸由布局按标签的 sizeHint 重算；
     // 顺序颠倒会沿用上一条消息的宽度。

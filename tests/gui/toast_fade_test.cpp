@@ -7,19 +7,40 @@
 
 #include <QApplication>
 #include <QGraphicsOpacityEffect>
-#include <iostream>
-#include <string_view>
+#include <QLabel>
 
 #include "components/toast_widget.h"
+#include "gui_fixture.h"
 #include "qt_wait.h"
 #include "test_support.h"
 
 using test_support::expect;
 
-namespace {}  // namespace
+namespace {
+
+void check_long_message(QWidget& parent, gui::ToastWidget& toast) {
+    const QString message(150, QLatin1Char('W'));
+    toast.show_message(message);
+    auto* label = toast.findChild<QLabel*>("toast");
+    if (!label) {
+        expect(false, "提示条包含消息标签");
+        return;
+    }
+    const auto hit = [&] { return parent.childAt(label->mapTo(&parent, label->rect().center())); };
+    expect(label->text() != message && label->toolTip() == message && hit() == label,
+           "省略长消息后鼠标能悬停到带全文的标签");
+    expect(label->fontMetrics().horizontalAdvance(label->text()) <= label->contentsRect().width(),
+           "省略号能放进提示条");
+    toast.show_message(QStringLiteral("保存成功"));
+    expect(label->toolTip().isEmpty() && !hit(), "换回短消息后不再拦住棋盘点击");
+    toast.hide_now();
+}
+
+}  // namespace
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    test_support::apply_gui_theme(app);
 
     QWidget parent;
     parent.resize(400, 300);
@@ -27,6 +48,7 @@ int main(int argc, char** argv) {
     app.processEvents();
 
     gui::ToastWidget toast(&parent);
+    check_long_message(parent, toast);
     auto* opacity = toast.findChild<QGraphicsOpacityEffect*>();
     expect(opacity != nullptr, "Toast 持有透明度效果");
     if (opacity == nullptr) {
