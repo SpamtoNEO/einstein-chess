@@ -97,7 +97,7 @@ struct MatchResult {
 /// @pre layouts 非空，且在使用返回的引用期间保持有效。
 [[nodiscard]] inline std::pair<const core::Board::Layout&, std::size_t> pick_layout(
     const Layouts& layouts, int group) {
-    const std::size_t index = static_cast<std::size_t>(group) % layouts.size();
+    const auto index = static_cast<std::size_t>(group) % layouts.size();
     return {layouts[index], index};
 }
 
@@ -120,7 +120,7 @@ struct MatchResult {
             throw std::invalid_argument("双方各需要至少一个布阵");
         }
     } else {
-        for (const core::GameState& start : config.starts) {
+        for (const auto& start : config.starts) {
             if (start.phase != core::Phase::Thinking) {
                 throw std::invalid_argument("起始局面必须处于走子阶段");
             }
@@ -131,7 +131,7 @@ struct MatchResult {
         throw std::invalid_argument("配对模式要求对局数为偶数");
     }
     if (config.starts.empty()) {
-        for (const Layouts* layouts : {&config.layouts_a, &config.layouts_b}) {
+        for (const auto* layouts : {&config.layouts_a, &config.layouts_b}) {
             for (std::size_t i = 0; i < layouts->size(); ++i) {
                 if (!core::Board::is_valid_layout((*layouts)[i])) {
                     throw std::invalid_argument("布阵 " + std::to_string(i) + " 不是 1~6 的排列");
@@ -149,13 +149,13 @@ struct MatchResult {
     const auto start = std::chrono::steady_clock::now();
     for (int index = 0; index < config.games; ++index) {
         const int group = index / 2;
-        const std::uint32_t group_seed = static_cast<std::uint32_t>(group);
+        const auto group_seed = static_cast<std::uint32_t>(group);
         const std::uint32_t ai_seed = config.ai_seed + group_seed;
         const std::uint32_t dice_seed = config.dice_seed + group_seed;
         ai::set_random_seed(ai_seed);
 
         const core::Side a_side = (index % 2 == 0) ? core::Side::Red : core::Side::Blue;
-        const core::Side b_side = core::opposite_side(a_side);
+        const auto b_side = core::opposite_side(a_side);
 
         // 复用 core::Game 的门面：布阵、掷骰、走子结算与阶段校验都走同一份实现。
         core::Game game(dice_seed);
@@ -172,7 +172,7 @@ struct MatchResult {
         } else {
             // 从指定局面开局：棋盘已定，跳过布阵提交；同组两局从同一局面出发。
             // 此路径没有布阵来源，记录里两个布阵下标保持空值。
-            const std::size_t start_index = static_cast<std::size_t>(group) % config.starts.size();
+            const auto start_index = static_cast<std::size_t>(group) % config.starts.size();
             game.load_game(config.starts[start_index]);
         }
 
@@ -182,7 +182,7 @@ struct MatchResult {
         std::string error;
         move_ms.clear();
         while (plies < config.max_plies) {
-            const core::GameState& state = game.get_state();
+            const auto& state = game.get_state();
             if (state.phase == core::Phase::GameOver) {
                 break;
             }
@@ -215,12 +215,12 @@ struct MatchResult {
             }
 
             try {
-                const core::GameState& thinking = game.get_state();
+                const auto& thinking = game.get_state();
                 const ai::PlayerConfig& spec =
                     (thinking.current_side == a_side) ? config.a : config.b;
                 // 只计 AI 决策本身：掷骰、枚举与落子都不该算进思考预算。
                 const auto thinking_start = std::chrono::steady_clock::now();
-                const core::Move move = ai::decide_move(thinking, spec);
+                const auto move = ai::decide_move(thinking, spec);
                 const auto thinking_end = std::chrono::steady_clock::now();
                 const std::chrono::duration<double, std::milli> elapsed =
                     thinking_end - thinking_start;
@@ -233,7 +233,7 @@ struct MatchResult {
                 break;
             }
         }
-        const core::GameState& final_state = game.get_state();
+        const auto& final_state = game.get_state();
         if (!aborted && final_state.phase != core::Phase::GameOver && plies >= config.max_plies) {
             hit_ply_limit = true;
         }

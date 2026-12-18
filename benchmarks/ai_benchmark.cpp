@@ -57,7 +57,7 @@ core::GameState make_opening_state() {
 
 /// 降级选子：去掉双方 5 号后掷出 5，4/6 两枚都可选，分支因子最大。
 core::GameState make_fallback_state() {
-    core::GameState state = make_opening_state();
+    auto state = make_opening_state();
     state.board.at({1, 1}) = core::Piece{core::Side::None, 0};
     state.board.at({3, 3}) = core::Piece{core::Side::None, 0};
     return state;
@@ -251,13 +251,13 @@ constexpr std::array<parse::OptionSpec, 6> kOptionSpecs{{
 void measure_latency(const core::GameState& state, std::string_view name,
                      const ai::PlayerConfig& config, int repeats) {
     // 先跑一次，排除首次分配/缓存冷启动对样本的干扰。
-    [[maybe_unused]] const core::Move warmup = ai::decide_move(state, config);
+    [[maybe_unused]] const auto warmup = ai::decide_move(state, config);
 
     std::vector<double> samples;
     samples.reserve(static_cast<std::size_t>(repeats));
     for (int i = 0; i < repeats; ++i) {
         const auto start = std::chrono::steady_clock::now();
-        [[maybe_unused]] const core::Move move = ai::decide_move(state, config);
+        [[maybe_unused]] const auto move = ai::decide_move(state, config);
         const auto end = std::chrono::steady_clock::now();
         const std::chrono::duration<double, std::milli> elapsed = end - start;
         samples.push_back(elapsed.count());
@@ -266,8 +266,7 @@ void measure_latency(const core::GameState& state, std::string_view name,
     std::sort(samples.begin(), samples.end());
 
     // 额外跑一次取节点数与实际到达深度，只用于校准预算，不计入延迟样本。
-    const ai::detail::SearchOutcome probe =
-        ai::detail::choose_expectiminimax(state, config.expectiminimax);
+    const auto probe = ai::detail::choose_expectiminimax(state, config.expectiminimax);
 
     std::cout << std::left << std::setw(10) << name << std::right << std::fixed
               << std::setprecision(2) << " min=" << std::setw(7) << samples.front()
@@ -293,10 +292,10 @@ int main(int argc, char** argv) {
     }
 
     try {
-        const core::GameState opening = make_opening_state();
-        const core::GameState fallback = make_fallback_state();
-        const core::GameState midgame = make_midgame_state();
-        const core::GameState endgame = make_endgame_state();
+        const auto opening = make_opening_state();
+        const auto fallback = make_fallback_state();
+        const auto midgame = make_midgame_state();
+        const auto endgame = make_endgame_state();
         core::require_valid_state(opening);
         core::require_valid_state(fallback);
         core::require_valid_state(midgame);

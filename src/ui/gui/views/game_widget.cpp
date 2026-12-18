@@ -162,7 +162,7 @@ void GameWidget::start_new_game(core::Side human_side, const core::Board::Layout
     core::Game next;
     next.prepare_new_game(human_side);
     next.submit_layout(human_side, human_layout);
-    const core::Side ai_side = core::opposite_side(human_side);
+    const auto ai_side = core::opposite_side(human_side);
     next.submit_layout(ai_side, ai::decide_layout());
     enter_game(std::move(next), std::move(opponent));
 }
@@ -263,7 +263,7 @@ void GameWidget::on_roll_dice_timeout() {
 auto GameWidget::pause_for_dialog() {
     // 对话框的嵌套事件循环仍会接收搜索结果。先暂存，关闭后再继续走棋。
     paused_ = true;
-    const PendingActions paused = pause_action_timers();
+    const auto paused = pause_action_timers();
     return qScopeGuard([this, paused]() {
         paused_ = false;
         resume_action_timers(paused);

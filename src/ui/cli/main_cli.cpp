@@ -110,7 +110,7 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager,
     }
 
     // 引用跟随 Game 更新，掷骰和落子后读到的都是最新局面。
-    const core::GameState& state = game.get_state();
+    const auto& state = game.get_state();
     while (state.phase != core::Phase::GameOver) {
         // 每轮开头重绘棋盘：玩家能直接看到上一手（或读档）后的局面。
         std::cout << "【当前棋盘】\n";
@@ -223,7 +223,7 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager,
                     game.roll_dice();
                 }
 
-                const core::Move move = ai::decide_move(state, opponent);
+                const auto move = ai::decide_move(state, opponent);
                 game.make_move(move.from, move.to);
 
                 std::cout << "电脑掷出了: " << game.history().back().dice << "，从 (" << move.from.x
@@ -361,7 +361,7 @@ int run_console(int argc, char* argv[]) {
         }
 
         // 新局的骰子与 AI 共用种子，读档则使用存档中已经还原的对局。
-        core::Game game = options->seed ? core::Game(*options->seed) : core::Game();
+        auto game = options->seed ? core::Game(*options->seed) : core::Game();
         ai::set_random_seed(game.seed());
         std::cout << "已开始游戏 (你的回合可输入 help 查看走法、save 存档、exit 返回主菜单)\n\n";
 
@@ -399,7 +399,7 @@ int run_console(int argc, char* argv[]) {
 
         std::cout << "你选择了" << core::side_name(player1_side) << "\n\n";
         game.prepare_new_game(player1_side);
-        const core::Side player2_side = core::opposite_side(player1_side);
+        const auto player2_side = core::opposite_side(player1_side);
 
         // 人类手动布阵，电脑使用固定布阵。双方就绪后由红方先掷骰。
         std::cout << "【布阵阶段】\n";
@@ -420,7 +420,7 @@ int run_console(int argc, char* argv[]) {
                 continue;
             }
 
-            const core::Board::Layout ai_layout = ai::decide_layout();
+            const auto ai_layout = ai::decide_layout();
             try {
                 // 排列是否合法（1~6 各一个）由 Board::setup_custom 校验；
                 // 抛异常时 Game 状态保持不变，可以放心重输。

@@ -184,15 +184,15 @@ GameState apply_move_and_settle(const GameState& state, Pos from, Pos to) {
         throw std::invalid_argument("走子要求处于思考阶段");
     }
     // 非法走法在这里抛出，state 不受影响（apply_move 先校验后修改）。
-    GameState next = state;
+    auto next = state;
     rules::apply_move(next.board, next.rules_view(), {from, to});
     settle_after_move(next, rules::check_winner(next.board));
     return next;
 }
 
 GameState detail::apply_legal_move_and_settle(const GameState& state, const Move& move) {
-    GameState next = state;
-    const Side winner =
+    auto next = state;
+    const auto winner =
         rules::detail::apply_legal_move_and_check_winner(next.board, next.rules_view(), move);
     settle_after_move(next, winner);
     return next;
@@ -209,7 +209,7 @@ void Game::make_move(Pos from, Pos to) {
         throw std::logic_error("current_side 不是红方或蓝方，不能走子");
     }
     // 结算顺序只在 settle_after_move 中维护一份，校验版与 AI 热路径共用。
-    const GameState next = apply_move_and_settle(game_state_, from, to);
+    const auto next = apply_move_and_settle(game_state_, from, to);
     // 校验和追加记录都成功后再替换局面，非法走法不会留下半手记录。
     history_.push_back({*game_state_.current_dice,
                         {from, to},

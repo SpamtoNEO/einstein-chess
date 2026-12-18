@@ -242,7 +242,7 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     const std::string_view key = item.substr(0, equal);
     const std::string_view text = item.substr(equal + 1);
     const ParamSpec* spec = nullptr;
-    for (const ParamSpec& candidate : kParamSpecs) {
+    for (const auto& candidate : kParamSpecs) {
         if (candidate.key == key) {
             spec = &candidate;
             break;
@@ -633,12 +633,12 @@ void print_usage(std::ostream& out) {
         error = "--report 不能与开赛或写入选项混用";
         return std::nullopt;
     }
-    for (const std::string& item : options.params_a) {
+    for (const auto& item : options.params_a) {
         if (!apply_param(options.a, item, error)) {
             return std::nullopt;
         }
     }
-    for (const std::string& item : options.params_b) {
+    for (const auto& item : options.params_b) {
         if (!apply_param(options.b, item, error)) {
             return std::nullopt;
         }

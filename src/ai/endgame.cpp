@@ -105,7 +105,7 @@ double Table::win_rate(const core::GameState& state, core::Side perspective) con
         if (piece.side == core::Side::None) {
             continue;
         }
-        const int square = static_cast<int>(i);
+        const auto square = static_cast<int>(i);
         if (red.count + blue.count >= kPieceLimit || piece.id < 1 ||
             piece.id > core::Board::kPiecesPerSide ||
             (piece.side == core::Side::Red ? square == kLastSquare : square == 0)) {

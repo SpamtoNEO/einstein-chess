@@ -153,7 +153,7 @@ struct PlayerConfig {
     if (!is_valid_search_kind(config.search) || !is_valid_eval_kind(config.eval)) {
         return false;
     }
-    const ExpectiminimaxConfig& search = config.expectiminimax;
+    const auto& search = config.expectiminimax;
     if (!search.valid_depth()) {
         return false;
     }

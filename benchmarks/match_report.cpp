@@ -58,7 +58,7 @@ struct Interval {
     if (trials <= 0) {
         return {};
     }
-    const double n = static_cast<double>(trials);
+    const auto n = static_cast<double>(trials);
     const double p = static_cast<double>(successes) / n;
     const double z2 = kZ95 * kZ95;
     const double denominator = 1.0 + z2 / n;
@@ -121,14 +121,14 @@ struct Summary {
 /// @brief 单局指标统计所有正常结束的对局，配对指标只使用双方都完成的组。
 void tally_pair(Summary& summary, const Row& red, const Row& blue) {
     double score = 0.0;
-    for (const Row* row : {&red, &blue}) {
+    for (const auto* row : {&red, &blue}) {
         ++summary.games;
         if (row->aborted) {
             ++summary.errors;
             continue;
         }
         summary.ms.insert(summary.ms.end(), row->ms.begin(), row->ms.end());
-        PairTally& pair = summary.pairs[row->layouts];
+        auto& pair = summary.pairs[row->layouts];
         ++pair.games;
         if (row->winner == 'a') {
             ++summary.a_wins;
@@ -196,7 +196,7 @@ void print_summary(const std::string& players, const std::string& setups, Summar
         std::cout << "没有有效对局，无法计算胜率\n";
         return;
     }
-    const Interval interval = wilson_interval(summary.a_wins, valid);
+    const auto interval = wilson_interval(summary.a_wins, valid);
     std::cout << std::fixed << std::setprecision(2)
               << "A 胜率=" << 100.0 * static_cast<double>(summary.a_wins) / valid
               << "% (95% 置信区间 " << 100.0 * interval.low << "% ~ " << 100.0 * interval.high
@@ -207,7 +207,7 @@ void print_summary(const std::string& players, const std::string& setups, Summar
     if (rates.size() >= 2) {
         const double mean =
             std::accumulate(rates.begin(), rates.end(), 0.0) / static_cast<double>(rates.size());
-        const Interval block_interval = block_score_interval(rates);
+        const auto block_interval = block_score_interval(rates);
         std::cout << "，块级 A 得分率=" << 100.0 * mean << "% (聚类 bootstrap 95% CI "
                   << 100.0 * block_interval.low << "% ~ " << 100.0 * block_interval.high << "%)";
     }
@@ -230,7 +230,7 @@ void print_summary(const std::string& players, const std::string& setups, Summar
         std::cout << "\n布阵对: " << summary.pairs.size() << " 组（按 A 得分率降序）\n";
         std::cout << "     layout_a    layout_b 局数 A 得分率 A 胜率(95% 置信区间)\n";
         for (const auto& [key, tally_view] : sorted) {
-            const Interval pair_interval = wilson_interval(tally_view.a_wins, tally_view.games);
+            const auto pair_interval = wilson_interval(tally_view.a_wins, tally_view.games);
             const double pair_win = 100.0 * static_cast<double>(tally_view.a_wins) /
                                     static_cast<double>(tally_view.games);
             std::cout << std::setw(12) << key.first << std::setw(12) << key.second << std::setw(5)
@@ -264,7 +264,7 @@ void write_csv(const std::string& path, const std::string& spec, const std::vect
         return id.has_value() ? std::to_string(*id) : std::string();
     };
     for (std::size_t i = 0; i < rows.size(); ++i) {
-        const Row& row = rows[i];
+        const auto& row = rows[i];
         out << i << ',' << row.group << ',' << row.ai_seed << ',' << row.dice_seed << ','
             << row.a_side << ',' << id_text(row.layout_a_id) << ',' << row.layouts.first << ','
             << id_text(row.layout_b_id) << ',' << row.layouts.second << ',' << row.winner << ','
@@ -453,7 +453,7 @@ bool report_csv(const std::vector<std::string>& paths) {
             return line;
         };
         try {
-            const CsvSpec spec = parse_spec(next_line());
+            const auto spec = parse_spec(next_line());
             if (spec.games > std::numeric_limits<int>::max() - summary.games) {
                 throw std::runtime_error("分片累计局数过大");
             }
@@ -467,14 +467,14 @@ bool report_csv(const std::vector<std::string>& paths) {
                 throw std::runtime_error("CSV 表头不匹配");
             }
             for (int i = 0; i < spec.games; i += 2) {
-                const Row red = parse_row(next_line(), spec, i);
+                const auto red = parse_row(next_line(), spec, i);
                 if (!ai_seeds.insert(red.ai_seed).second) {
                     throw std::runtime_error("AI 种子重复: " + std::to_string(red.ai_seed));
                 }
                 if (!dice_seeds.insert(red.dice_seed).second) {
                     throw std::runtime_error("骰子种子重复: " + std::to_string(red.dice_seed));
                 }
-                const Row blue = parse_row(next_line(), spec, i + 1);
+                const auto blue = parse_row(next_line(), spec, i + 1);
                 if (red.layouts != blue.layouts || red.layout_a_id != blue.layout_a_id ||
                     red.layout_b_id != blue.layout_b_id) {
                     throw std::runtime_error("同组两局的布阵不一致");
@@ -502,7 +502,7 @@ void report_match(const Options& options, const MatchConfig& config, const Match
     Summary summary;
     std::vector<Row> rows;
     rows.reserve(result.games.size());
-    for (const benchmark::GameRecord& game : result.games) {
+    for (const auto& game : result.games) {
         Row row;
         row.group = game.group;
         row.ai_seed = game.ai_seed;

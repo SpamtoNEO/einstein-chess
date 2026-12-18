@@ -96,7 +96,7 @@ public:
 
     /// @brief 从落子前的棋盘推算剩余子数，原计数不变。
     [[nodiscard]] Probe after(const core::Board& board, const core::Move& move) const {
-        Probe next = *this;
+        auto next = *this;
         // 目标格被占用就少一子，吃己方也一样。
         if (remaining_ && board.at(move.to).side != core::Side::None) {
             --next.remaining_;

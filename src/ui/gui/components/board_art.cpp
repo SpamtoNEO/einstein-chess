@@ -42,7 +42,7 @@ void BoardArt::draw_board(QPainter& painter, const BoardGeometry& board) {
         scaled_pieces_ = pieces_.scaledToHeight(pixels, Qt::SmoothTransformation);
     }
     constexpr int kFrame = BoardGeometry::kFrame;
-    const QRect& grid = board.grid;
+    const auto& grid = board.grid;
     QLinearGradient rim(grid.topLeft(), grid.bottomRight());
     rim.setColorAt(0, theme::color(theme::kMetalDark));
     rim.setColorAt(0.08, theme::color(theme::kRim));
@@ -70,7 +70,7 @@ void BoardArt::draw_board(QPainter& painter, const BoardGeometry& board) {
     painter.setBrush(Qt::NoBrush);
     for (std::size_t row = 0; row < core::Board::kSize; ++row) {
         for (std::size_t col = 0; col < core::Board::kSize; ++col) {
-            const QRect cell = board.cell({row, col});
+            const auto cell = board.cell({row, col});
             painter.fillRect(cell,
                              theme::color((row + col) % 2 ? theme::kCellDark : theme::kCellLight));
             painter.drawLine(cell.topLeft(), cell.bottomLeft());
@@ -85,7 +85,7 @@ void BoardArt::draw_board(QPainter& painter, const BoardGeometry& board) {
 
 void BoardArt::draw_piece(QPainter& painter, const QRect& cell, const core::Piece& piece) const {
     const int size = cell.width();
-    QFont font = painter.font();
+    auto font = painter.font();
     font.setBold(true);
     font.setPixelSize(size * 43 / 100);
     painter.setFont(font);
@@ -106,7 +106,7 @@ void BoardArt::draw_piece(QPainter& painter, const QRect& cell, const core::Piec
 // 细圈提示可选，亮圈标出已选棋子，四段短弧标在可以吃掉的棋子外。
 void draw_ring(QPainter& painter, const QRect& cell, Mark mark) {
     const double inset = cell.width() * 0.045;
-    const QRectF ring = QRectF(cell).adjusted(inset, inset, -inset, -inset);
+    const auto ring = QRectF(cell).adjusted(inset, inset, -inset, -inset);
     const double line = std::max(1.5, cell.width() * 0.016);
     painter.setBrush(Qt::NoBrush);
     const auto stroke = [&](const QColor& color, double width) {

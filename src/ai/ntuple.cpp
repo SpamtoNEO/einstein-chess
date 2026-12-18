@@ -133,7 +133,7 @@ std::vector<std::uint8_t> read_file(const std::string& path) {
 // 行棋方是蓝时旋转 180° 并交换红蓝，这样红蓝两个视角共享同一组权重。
 std::array<int, core::Board::kCellCount> canonical_cells(const core::GameState& state) {
     std::array<int, core::Board::kCellCount> cells{};
-    const core::Side mover = state.current_side;
+    const auto mover = state.current_side;
     if (mover == core::Side::None) {
         return cells;
     }
@@ -142,7 +142,7 @@ std::array<int, core::Board::kCellCount> canonical_cells(const core::GameState& 
         for (std::size_t y = 0; y < core::Board::kSize; ++y) {
             const std::size_t source_x = rotate ? core::Board::kSize - 1U - x : x;
             const std::size_t source_y = rotate ? core::Board::kSize - 1U - y : y;
-            const core::Piece& piece = state.board.at({source_x, source_y});
+            const auto& piece = state.board.at({source_x, source_y});
             int code = 0;
             if (piece.side != core::Side::None) {
                 // 行棋方自己的棋子是 1..kPiecesPerSide，对方加同一偏移；编号本身保持 1..kPiecesPerSide。
@@ -175,7 +175,7 @@ NtupleWeights::NtupleWeights() : tuples_(kTuples), weights_(kNtupleWeightCount, 
 }
 
 NtupleWeights NtupleWeights::load(const std::string& path) {
-    const std::vector<std::uint8_t> bytes = read_file(path);
+    const auto bytes = read_file(path);
 
     // 旧权重也用独立的 version 字段，文件标识只用于辨认类型。
     const std::string_view magic(reinterpret_cast<const char*>(bytes.data()), kMagic.size());
@@ -196,7 +196,7 @@ NtupleWeights NtupleWeights::load(const std::string& path) {
     }
 
     NtupleWeights result;
-    for (NtupleTuple& tuple : result.tuples_) {
+    for (auto& tuple : result.tuples_) {
         for (std::uint8_t& cell : tuple.cells) {
             if (offset >= bytes.size()) {
                 throw std::runtime_error("n-tuple 权重文件不完整: " + path);
@@ -256,7 +256,7 @@ void NtupleWeights::save(const std::string& path) const {
     append_u32(bytes, static_cast<std::uint32_t>(kNtupleTupleSize));
     append_u32(bytes, static_cast<std::uint32_t>(kNtupleStateCount));
     append_u32(bytes, static_cast<std::uint32_t>(core::Board::kSize));
-    for (const NtupleTuple& tuple : tuples_) {
+    for (const auto& tuple : tuples_) {
         for (const std::uint8_t cell : tuple.cells) {
             bytes.push_back(cell);
         }
@@ -342,7 +342,7 @@ double NtupleWeights::value(const core::GameState& state, core::Side perspective
     if (state.winner != core::Side::None) {
         return state.winner == perspective ? 1.0 : 0.0;
     }
-    const core::Side mover = state.current_side;
+    const auto mover = state.current_side;
     if (mover == core::Side::None || perspective == core::Side::None) {
         return 0.5;
     }
@@ -377,7 +377,7 @@ std::string default_ntuple_weights_path() {
     }
 
     for (const char* prefix : {"", "../", "../../", "../../../"}) {
-        const std::string candidate = std::string(prefix) + kDefaultWeightsPath;
+        const auto candidate = std::string(prefix) + kDefaultWeightsPath;
         std::ifstream input(candidate, std::ios::binary);
         if (input) {
             return candidate;

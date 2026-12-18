@@ -155,7 +155,7 @@ double move_node_impl(const core::GameState& state, int depth, core::Side root,
         return terminal_value(state.winner, root, depth);
     }
 
-    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
+    const auto moves = core::rules::collect_legal_moves(state.rules_view());
     if (moves.empty()) {
         // 正常对局不会出现；搜索到异常局面时退化为静态评估，而不是抛异常中断整次搜索。
         return eval.value(state, root);
@@ -164,7 +164,7 @@ double move_node_impl(const core::GameState& state, int depth, core::Side root,
     const bool maximizing = (state.current_side == root);
     double best = maximizing ? -std::numeric_limits<double>::infinity()
                              : std::numeric_limits<double>::infinity();
-    for (const core::Move& move : moves) {
+    for (const auto& move : moves) {
         const auto value = search_after_move(state, move, depth, root, eval, positions, ctx, probe);
         if (ctx.aborted) {
             return 0.0;
@@ -205,13 +205,13 @@ SearchValue chance_node_impl(const core::GameState& state, int depth, core::Side
 
     // 行棋方看到骰点后再选子。不同点数若允许同一着法，走完后的局面相同。
     // 因此先为每枚可动棋子搜索一次最优走法，再按各骰点的可选编号取最优值。
-    const core::Side mover = state.current_side;
+    const auto mover = state.current_side;
     const bool maximizing = (mover == root);
     constexpr double kInfinity = std::numeric_limits<double>::infinity();
 
     std::array<std::optional<double>, core::Board::kPiecesPerSide + 1> piece_value{};
     bool solved = true;
-    core::GameState with_dice = state;
+    auto with_dice = state;
     with_dice.phase = core::Phase::Thinking;
     const auto search = [&](const core::Move& move) {
         return search_after_move(with_dice, move, depth, root, eval, positions, ctx, probe);
@@ -246,7 +246,7 @@ SearchValue chance_node_impl(const core::GameState& state, int depth, core::Side
         };
 
         double best = maximizing ? -kInfinity : kInfinity;
-        for (const core::Move& move : moves) {
+        for (const auto& move : moves) {
             const auto value = score_move(move);
             if (ctx.aborted) {
                 return {};
@@ -316,7 +316,7 @@ SearchOutcome choose_expectiminimax(const core::GameState& state,
     if (!options.valid_depth()) {
         throw std::invalid_argument("搜索深度与预算不匹配");
     }
-    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
+    const auto moves = core::rules::collect_legal_moves(state.rules_view());
     if (moves.empty()) {
         throw std::invalid_argument("局面没有合法着法可走");
     }
@@ -324,7 +324,7 @@ SearchOutcome choose_expectiminimax(const core::GameState& state,
     SearchOutcome outcome;
     outcome.move = moves[0];
     // Botzone 的 player1_side 固定为红方，评分视角必须取本手实际行棋方。
-    const core::Side root = state.current_side;
+    const auto root = state.current_side;
     if (cache != nullptr) {
         if (ntuple != nullptr) {
             // 权重文件可能已被重新加载，不能凭文件名判断两次估分是否相同。
@@ -368,7 +368,7 @@ SearchOutcome choose_expectiminimax(const core::GameState& state,
 
         // 加深中断时会走上一轮选中的棋。先搜它，让下一手有机会复用已算完的子树。
         search(outcome.move);
-        for (const core::Move& move : moves) {
+        for (const auto& move : moves) {
             if (ctx.aborted) {
                 break;
             }

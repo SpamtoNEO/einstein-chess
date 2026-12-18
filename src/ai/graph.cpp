@@ -144,7 +144,7 @@ double static_value(const core::GameState& state, const NtupleWeights* ntuple) {
 int add_node(const core::GameState& state, endgame::Probe probe, std::size_t budget,
              std::vector<GraphNode>& nodes,
              std::unordered_map<StateKey, int, StateKeyHash>& index) {
-    const StateKey key = make_key(state);
+    const auto key = make_key(state);
     const auto found = index.find(key);
     if (found != index.end()) {
         return found->second;
@@ -152,7 +152,7 @@ int add_node(const core::GameState& state, endgame::Probe probe, std::size_t bud
     if (nodes.size() >= budget) {
         return -1;
     }
-    const int id = static_cast<int>(nodes.size());
+    const auto id = static_cast<int>(nodes.size());
     GraphNode node;
     node.state = state;
     node.probe = probe;
@@ -190,17 +190,16 @@ void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t 
         }
 
         nodes[static_cast<std::size_t>(node_index)].expanded = true;
-        const core::GameState state = nodes[static_cast<std::size_t>(node_index)].state;
+        const auto state = nodes[static_cast<std::size_t>(node_index)].state;
         const auto parent_probe = nodes[static_cast<std::size_t>(node_index)].probe;
-        const core::rules::LegalMoveList moves =
-            core::rules::collect_legal_moves(state.rules_view());
+        const auto moves = core::rules::collect_legal_moves(state.rules_view());
         std::vector<MoveEdge> edges;
         edges.reserve(moves.size());
 
-        for (const core::Move& move : moves) {
+        for (const auto& move : moves) {
             MoveEdge edge;
             edge.move = move;
-            const core::GameState child = core::detail::apply_legal_move_and_settle(state, move);
+            const auto child = core::detail::apply_legal_move_and_settle(state, move);
             const auto child_probe = parent_probe.after(state.board, move);
             if (child.winner != core::Side::None || child_probe.covered()) {
                 // 边界值始终按对手视角保存。查表已对骰点取平均，无需再生成六个节点。
@@ -221,7 +220,7 @@ void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t 
                     edge.children[slot] = edge.children[groups[slot]];
                     continue;
                 }
-                core::GameState with_dice = child;
+                auto with_dice = child;
                 with_dice.current_dice = dice;
                 with_dice.phase = core::Phase::Thinking;
                 const int child_index = add_node(with_dice, child_probe, budget, nodes, index);
@@ -246,13 +245,13 @@ void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t 
 /// @brief 计算节点值；图是 DAG，用记忆化递归避免显式拓扑排序。
 double compute_value(int index, std::vector<GraphNode>& nodes, std::vector<double>& values,
                      const NtupleWeights* ntuple, const std::atomic_bool* cancelled) {
-    const std::size_t slot = static_cast<std::size_t>(index);
+    const auto slot = static_cast<std::size_t>(index);
     if (!std::isnan(values[slot])) {
         return values[slot];
     }
 
     check_cancelled(cancelled);
-    GraphNode& node = nodes[slot];
+    auto& node = nodes[slot];
     if (!node.expanded || node.edges.empty()) {
         node.value = static_value(node.state, ntuple);
         values[slot] = node.value;
@@ -260,10 +259,10 @@ double compute_value(int index, std::vector<GraphNode>& nodes, std::vector<doubl
     }
 
     double best = -std::numeric_limits<double>::infinity();
-    for (const MoveEdge& edge : node.edges) {
+    for (const auto& edge : node.edges) {
         double sum = 0.0;
         for (int dice = 0; dice < core::kDiceFaceCount; ++dice) {
-            const std::size_t dice_slot = static_cast<std::size_t>(dice);
+            const auto dice_slot = static_cast<std::size_t>(dice);
             const int child_index = edge.children[dice_slot];
             const double opponent_win =
                 child_index >= 0 ? compute_value(child_index, nodes, values, ntuple, cancelled)
@@ -283,7 +282,7 @@ double move_value(const MoveEdge& edge, std::vector<GraphNode>& nodes, std::vect
                   const NtupleWeights* ntuple, const std::atomic_bool* cancelled) {
     double sum = 0.0;
     for (int dice = 0; dice < core::kDiceFaceCount; ++dice) {
-        const std::size_t dice_slot = static_cast<std::size_t>(dice);
+        const auto dice_slot = static_cast<std::size_t>(dice);
         const int child_index = edge.children[dice_slot];
         const double opponent_win =
             child_index >= 0 ? compute_value(child_index, nodes, values, ntuple, cancelled)
@@ -299,13 +298,13 @@ core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
                         const NtupleWeights* ntuple, endgame::Probe probe,
                         const std::atomic_bool* cancelled) {
     check_cancelled(cancelled);
-    const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
+    const auto moves = core::rules::collect_legal_moves(state.rules_view());
     if (const auto move = direct_move(state, moves)) {
         return *move;
     }
 
     const int max_nodes = std::clamp(config.max_nodes, 1, kMaxGraphNodes);
-    const std::size_t budget = static_cast<std::size_t>(max_nodes);
+    const auto budget = static_cast<std::size_t>(max_nodes);
 
     std::vector<GraphNode> nodes;
     std::unordered_map<StateKey, int, StateKeyHash> index;
@@ -315,14 +314,14 @@ core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
     }
 
     std::vector<double> values(nodes.size(), std::numeric_limits<double>::quiet_NaN());
-    const GraphNode& root = nodes.front();
+    const auto& root = nodes.front();
     if (root.edges.empty()) {
         return moves[0];
     }
 
     std::vector<ScoredMove> scores;
     scores.reserve(root.edges.size());
-    for (const MoveEdge& edge : root.edges) {
+    for (const auto& edge : root.edges) {
         scores.push_back({edge.move, move_value(edge, nodes, values, ntuple, cancelled)});
     }
     return pick_best_move(state, scores);

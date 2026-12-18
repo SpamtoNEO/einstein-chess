@@ -117,7 +117,7 @@ DecisionNode& Search::expand(const core::GameState& state,
                              const core::rules::LegalMoveList& moves) {
     auto& node = nodes.emplace_back(&storage);
     node.moves.reserve(moves.size());
-    for (const core::Move& move : moves) {
+    for (const auto& move : moves) {
         const auto next = core::detail::apply_legal_move_and_settle(state, move);
         if (node.win_index < 0 && next.winner == state.current_side) {
             node.win_index = static_cast<int>(node.moves.size());
@@ -154,7 +154,7 @@ DecisionNode& Search::roll_dice(MoveBranch& branch, core::GameState& state) {
     const int dice = draw_face(branch, rng);
     state.current_dice = dice;
     state.phase = core::Phase::Thinking;
-    const std::size_t face = static_cast<std::size_t>(dice - 1);
+    const auto face = static_cast<std::size_t>(dice - 1);
     for (auto* group = branch.replies; group != nullptr; group = group->next) {
         if (group->faces[face]) {
             return *group;

@@ -134,7 +134,7 @@ private:
 void Builder::index_layouts(const std::vector<Layout>& layouts, int count) {
     // 格子组合和编号排列相互独立，查表时只需将两段下标相加。
     std::map<int, std::uint32_t> squares, labels;
-    for (const Layout& layout : layouts) {
+    for (const auto& layout : layouts) {
         const auto key = encode(layout);
         squares.emplace(key.squares, static_cast<std::uint32_t>(squares.size()));
         labels.emplace(key.labels, static_cast<std::uint32_t>(labels.size()));
@@ -142,7 +142,7 @@ void Builder::index_layouts(const std::vector<Layout>& layouts, int count) {
     const auto start = static_cast<std::uint32_t>(table_.teams.size());
     table_.teams.resize(start + layouts.size());
     auto& group = by_count_[count];
-    for (const Layout& layout : layouts) {
+    for (const auto& layout : layouts) {
         const auto key = encode(layout);
         table_.squares[key.squares] =
             start + squares.at(key.squares) * static_cast<std::uint32_t>(labels.size());
@@ -177,13 +177,13 @@ void Builder::prepare(const Layout& layout) {
     for (int i = 0; i < team.count; ++i) {
         const auto [square, id] = layout[i];
         position[id] = i + 1;
-        Layout rest = layout;
+        auto rest = layout;
         remove_piece(rest, square);
         team.after_capture[square] = table_.team(encode(rest));
         auto& moves = team.moves[i];
         for (const auto& move : core::rules::collect_legal_moves({board, core::Side::Red, id})) {
             const auto to = static_cast<int>(move.to.x * core::Board::kSize + move.to.y);
-            Layout next = rest;
+            auto next = rest;
             remove_piece(next, to);  // 可以吃掉己方棋子
             next.emplace_back(to, id);
             std::sort(next.begin(), next.end());
@@ -203,8 +203,8 @@ void Builder::prepare(const Layout& layout) {
 }
 
 std::uint32_t Builder::solve(std::uint32_t mover, std::uint32_t other) {
-    const Team& a = teams_[mover];
-    const Team& b = teams_[other];
+    const auto& a = teams_[mover];
+    const auto& b = teams_[other];
     auto& result = slots_[table_.slot(mover, other, b.count)];
     if (result != 0) {
         return result;
@@ -251,7 +251,7 @@ Table Builder::build() {
     }
     teams_.resize(table_.teams.size());
     for (int n = 1; n < kPieceLimit; ++n) {
-        for (const Layout& layout : layouts[n]) {
+        for (const auto& layout : layouts[n]) {
             prepare(layout);
             auto& team = table_.teams[table_.team(encode(layout))];
             for (int m = 1; m + n <= kPieceLimit; ++m) {
@@ -326,7 +326,7 @@ int run_console(int argc, char** argv) {
         return 2;
     }
     try {
-        const Table table = Builder{}.build();
+        const auto table = Builder{}.build();
         write_table(table, argv[1]);
         std::cout << "四子表已生成，共 " << table.entries.size() << " 项\n";
     } catch (const std::exception& error) {

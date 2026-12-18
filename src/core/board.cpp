@@ -45,7 +45,7 @@ bool Board::has_piece(Side side, int id) const {
         return false;
     }
     for (const auto& column : cells_) {
-        for (const Piece& piece : column) {
+        for (const auto& piece : column) {
             if (piece.side == side && piece.id == id) {
                 return true;
             }
@@ -60,7 +60,7 @@ std::optional<Pos> Board::find_piece(Side side, int id) const {
     }
     for (std::size_t i = 0; i < kSize; ++i) {
         for (std::size_t j = 0; j < kSize; ++j) {
-            const Piece& piece = cells_[i][j];
+            const auto& piece = cells_[i][j];
             if (piece.side == side && piece.id == id) {
                 return Pos{i, j};
             }
@@ -85,7 +85,7 @@ std::pair<int, int> Board::count_both_pieces() const {
     int blue = 0;
     for (std::size_t i = 0; i < kSize; ++i) {
         for (std::size_t j = 0; j < kSize; ++j) {
-            const Side side = at({i, j}).side;
+            const auto side = at({i, j}).side;
             red += side == Side::Red ? 1 : 0;
             blue += side == Side::Blue ? 1 : 0;
         }
@@ -144,7 +144,7 @@ void Board::setup_custom(Side side, const Layout& layout) {
     // 非法 layout 不会破坏原棋盘（强异常保证）。
     for (std::size_t x = 0; x < kSize; ++x) {
         for (std::size_t y = 0; y < kSize; ++y) {
-            Piece& piece = at({x, y});
+            auto& piece = at({x, y});
             if (piece.side == side) {
                 piece = {Side::None, 0};
             }
@@ -173,7 +173,7 @@ std::string Board::to_string() const {
     for (std::size_t i = 0; i < kSize; ++i) {
         oss << i;
         for (std::size_t j = 0; j < kSize; ++j) {
-            const Piece& cell = at({i, j});
+            const auto& cell = at({i, j});
             switch (cell.side) {
                 case Side::None:
                     oss << " . ";

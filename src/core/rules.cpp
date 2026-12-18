@@ -78,7 +78,7 @@ std::string check_move(const RulesView& view, Pos from, Pos to) {
         return "坐标超出棋盘范围";
     }
 
-    const Piece& piece = view.board.at(from);
+    const auto& piece = view.board.at(from);
     if (piece.side != view.side) {
         return "起点不是己方棋子";
     }
@@ -154,7 +154,7 @@ void apply_legal_move(Board& board, const RulesView& view, const Move& move) {
     assert(board.is_in_bounds(move.from));
     assert(board.is_in_bounds(move.to));
 
-    const Piece piece = board.at(move.from);
+    const auto piece = board.at(move.from);
     assert(piece.side == view.side);
 
     assert(is_selectable(view, piece.id));
@@ -185,7 +185,7 @@ void apply_move(Board& board, const RulesView& view, const Move& move) {
 
 Side detail::apply_legal_move_and_check_winner(Board& board, const RulesView& view,
                                                const Move& move) {
-    const Side captured = board.at(move.to).side;
+    const auto captured = board.at(move.to).side;
     apply_legal_move(board, view, move);
 
     // 落子前双方都还有棋。自吃后移动的棋子仍在，只有吃对手或进角才可能分出胜负。

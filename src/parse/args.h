@@ -154,7 +154,7 @@ inline Args::Status Args::next(Option& option) {
 inline std::string Args::usage() const {
     std::string text;
     for (std::size_t i = 0; i < spec_count_; ++i) {
-        const OptionSpec& spec = specs_[i];
+        const auto& spec = specs_[i];
         if (!text.empty()) {
             text += ", ";
         }

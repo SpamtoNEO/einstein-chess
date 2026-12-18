@@ -54,7 +54,7 @@ std::uint64_t hash_state(const core::GameState& state) {
     hasher.update(static_cast<std::uint8_t>(state.current_dice.value_or(0)));
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
         for (std::size_t y = 0; y < core::Board::kSize; ++y) {
-            const core::Piece& piece = state.board.at({x, y});
+            const auto& piece = state.board.at({x, y});
             hasher.update(static_cast<std::uint8_t>(piece.side));
             hasher.update(static_cast<std::uint8_t>(piece.id));
         }
@@ -82,7 +82,7 @@ std::optional<core::Move> direct_move(const core::GameState& state,
     }
 
     // 边界估值也可能达到 1，先取已经能进角或吃光对方的走法。
-    for (const core::Move& move : moves) {
+    for (const auto& move : moves) {
         if (core::detail::apply_legal_move_and_settle(state, move).winner == state.current_side) {
             return move;
         }
@@ -119,7 +119,7 @@ core::Move pick_best_move(const core::GameState& state, const std::vector<Scored
         }
     }
 
-    std::mt19937 gen = make_engine(state);
+    auto gen = make_engine(state);
     std::uniform_int_distribution<std::size_t> dist(0, candidates.size() - 1);
     return candidates[dist(gen)];
 }
@@ -160,7 +160,7 @@ std::optional<Level> parse_level_token(std::string_view token) {
     if (token.empty()) {
         return std::nullopt;
     }
-    for (const LevelPreset& preset : kLevelPresets) {
+    for (const auto& preset : kLevelPresets) {
         if (token_equals(token, preset.token)) {
             return preset.level;
         }
@@ -268,7 +268,7 @@ std::string player_name(const PlayerConfig& config) {
 }
 
 const PlayerConfig& level_preset(Level level) {
-    for (const LevelPreset& preset : kLevelPresets) {
+    for (const auto& preset : kLevelPresets) {
         if (preset.level == level) {
             return preset.config;
         }
@@ -293,7 +293,7 @@ core::Board::Layout decide_layout() {
 }
 
 void preload_endgame_table() {
-    [[maybe_unused]] const detail::endgame::Table& ignored = detail::endgame::table();
+    [[maybe_unused]] const auto& ignored = detail::endgame::table();
 }
 
 SearchCache::SearchCache() : table_(std::make_unique<detail::TranspositionTable>()) {

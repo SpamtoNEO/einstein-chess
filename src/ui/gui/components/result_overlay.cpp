@@ -58,7 +58,7 @@ QPointF flight_offset(QPointF velocity, double spin, double seconds) {
         const double speed = std::hypot(velocity.x(), velocity.y());
         const double drag_factor = kEdgeDrag + (kFaceDrag - kEdgeDrag) * face;
         const QPointF drag = -velocity * (drag_factor * speed);
-        const QPointF acceleration = QPointF(0, kGravity) + drag;
+        const auto acceleration = QPointF(0, kGravity) + drag;
         offset += (velocity + acceleration * (dt / 2)) * dt;
         velocity += acceleration * dt;
     }
@@ -155,7 +155,7 @@ void ResultOverlay::show_result(const core::GameState& state) {
                  .scaledToWidth(pixels, Qt::SmoothTransformation);
     animation_.setDuration(kBoardHoldMs + (won_ ? kBurstStartMs + kFlightMs : 900));
     title_->setText(won_ ? QStringLiteral("你赢了") : QStringLiteral("你输了"));
-    const QString winner = QString::fromStdString(core::side_name(state.winner));
+    const auto winner = QString::fromStdString(core::side_name(state.winner));
     const auto loser = core::opposite_side(state.winner);
     reason_->setText(state.board.count_pieces(loser) == 0
                          ? QStringLiteral("%1吃掉了%2最后一枚棋子")

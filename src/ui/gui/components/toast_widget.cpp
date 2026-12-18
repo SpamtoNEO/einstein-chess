@@ -71,7 +71,7 @@ ToastWidget::ToastWidget(QWidget* parent) : QWidget(parent) {
 }
 
 void ToastWidget::show_message(const QString& msg, int duration) {
-    QString shown = msg;
+    auto shown = msg;
     if (parentWidget()) {
         label_->ensurePolished();
         const auto margins = label_->contentsMargins();

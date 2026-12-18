@@ -177,8 +177,8 @@ QWidget* SetupWidget::make_presets() {
         presets_->addButton(button, static_cast<int>(preset.level));
         column->addWidget(button, 1);
 
-        const QString name = QString::fromUtf8(preset.name);
-        const QString hint = QString::fromUtf8(preset.hint);
+        const auto name = QString::fromUtf8(preset.name);
+        const auto hint = QString::fromUtf8(preset.hint);
         button->setAccessibleName(name);
         button->setAccessibleDescription(hint);
         button->setToolTip(QString::fromStdString(preset.description()));
@@ -241,7 +241,7 @@ void SetupWidget::keyPressEvent(QKeyEvent* event) {
 void SetupWidget::update_actions() {
     const int count = board_->placed_count();
     const int remaining = static_cast<int>(core::Board::kPiecesPerSide) - count;
-    QString text = QStringLiteral("已摆 %1/%2").arg(count).arg(core::Board::kPiecesPerSide);
+    auto text = QStringLiteral("已摆 %1/%2").arg(count).arg(core::Board::kPiecesPerSide);
     const int id = board_->current_piece();
     if (id) {
         text += (board_->on_board(id) ? QStringLiteral("  ·  移动 %1 号")

@@ -33,7 +33,7 @@ void validate_board(std::vector<StateIssue>& issues, const Board& board) {
 
     for (std::size_t x = 0; x < Board::kSize; ++x) {
         for (std::size_t y = 0; y < Board::kSize; ++y) {
-            const Piece& piece = board.at({x, y});
+            const auto& piece = board.at({x, y});
 
             if (piece.side == Side::None) {
                 if (piece.id != 0) {
@@ -53,7 +53,7 @@ void validate_board(std::vector<StateIssue>& issues, const Board& board) {
             }
 
             const std::size_t side_index = piece.side == Side::Red ? 0 : 1;
-            const std::size_t id_index = static_cast<std::size_t>(piece.id);
+            const auto id_index = static_cast<std::size_t>(piece.id);
             if (seen[side_index][id_index]) {
                 add_issue(issues, "board", "同一方出现了重复的棋子编号");
             } else {
@@ -171,7 +171,7 @@ std::vector<StateIssue> validate_state(const GameState& state) {
         if (red_count == 0 && blue_count == 0) {
             add_issue(issues, "board", "终局不能双方都没有棋子");
         }
-        const Side actual = rules::check_winner(state.board);
+        const auto actual = rules::check_winner(state.board);
         if (is_playable_side(state.winner) && actual != state.winner) {
             add_issue(issues, "winner", "记录的胜者与棋盘上的胜负条件不一致");
         }
@@ -190,13 +190,13 @@ std::vector<StateIssue> validate_state(const GameState& state) {
 }
 
 void require_valid_state(const GameState& state) {
-    const std::vector<StateIssue> issues = validate_state(state);
+    const auto issues = validate_state(state);
     if (issues.empty()) {
         return;
     }
 
     std::string message = "局面状态不合法";
-    for (const StateIssue& issue : issues) {
+    for (const auto& issue : issues) {
         message += "\n- ";
         message += issue.field;
         message += ": ";

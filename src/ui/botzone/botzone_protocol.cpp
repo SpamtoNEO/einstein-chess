@@ -109,13 +109,13 @@ void decode_board(const json& board_json, core::GameState& state) {
 
     std::array<std::array<bool, core::Board::kPiecesPerSide + 1>, 2> seen{};
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
-        const json& row = board_json[x];
+        const auto& row = board_json[x];
         if (!row.is_array() || row.size() != core::Board::kSize) {
             throw ProtocolError("board 的每一行必须恰好有 5 格");
         }
 
         for (std::size_t y = 0; y < core::Board::kSize; ++y) {
-            const json& cell = row[y];
+            const auto& cell = row[y];
             int val = checked_json_int(cell, "board cell");
 
             // 先做范围检查再取绝对值，避免 INT_MIN 取负溢出。
@@ -232,7 +232,7 @@ json handle_request(const json& input, const ai::PlayerConfig& config, ai::Searc
         return empty_response();
     }
 
-    const core::Move move = ai::decide_move(decode_state(*request), config, cache);
+    const auto move = ai::decide_move(decode_state(*request), config, cache);
     json output = empty_response();
     output["response"]["x0"] = static_cast<int>(move.from.x);
     output["response"]["y0"] = static_cast<int>(move.from.y);

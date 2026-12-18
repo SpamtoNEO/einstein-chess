@@ -244,7 +244,7 @@ core::Board::Layout random_layout(std::mt19937& rng) {
 }
 
 core::GameState transpose_state(const core::GameState& state) {
-    core::GameState transposed = state;
+    auto transposed = state;
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
         for (std::size_t y = 0; y < core::Board::kSize; ++y) {
             transposed.board.at({y, x}) = state.board.at({x, y});
@@ -279,7 +279,7 @@ ValidationResult validate(const ai::detail::NtupleWeights& weights,
     double loss = 0.0;
     std::size_t correct = 0;
     std::size_t decided = 0;
-    for (const Sample& sample : samples) {
+    for (const auto& sample : samples) {
         const double prediction = std::clamp(weights.value(sample.state, sample.state.current_side),
                                              1.0e-6, 1.0 - 1.0e-6);
         loss -= sample.target * std::log(prediction) +
@@ -316,15 +316,14 @@ void generate_samples(const Options& options, std::vector<Sample>& train,
         int plies = 0;
         while (game.get_state().winner == core::Side::None && plies < options.max_plies) {
             game.roll_dice();
-            const core::GameState state = game.get_state();
+            const auto state = game.get_state();
             game_samples.push_back({state, 0.5});
 
-            const core::rules::LegalMoveList moves =
-                core::rules::collect_legal_moves(state.rules_view());
+            const auto moves = core::rules::collect_legal_moves(state.rules_view());
             if (moves.empty()) {
                 break;
             }
-            core::Move move = moves[0];
+            auto move = moves[0];
             if (chance(rng) < options.epsilon) {
                 std::uniform_int_distribution<std::size_t> pick(0, moves.size() - 1);
                 move = moves[pick(rng)];
@@ -338,8 +337,8 @@ void generate_samples(const Options& options, std::vector<Sample>& train,
             ++plies;
         }
 
-        const core::Side winner = game.get_state().winner;
-        for (Sample& sample : game_samples) {
+        const auto winner = game.get_state().winner;
+        for (auto& sample : game_samples) {
             if (winner == core::Side::None) {
                 sample.target = 0.5;
             } else {
@@ -349,10 +348,10 @@ void generate_samples(const Options& options, std::vector<Sample>& train,
 
         const bool is_validation = (game_index % options.validation_every) == 0;
         auto& destination = is_validation ? validation : train;
-        for (const Sample& sample : game_samples) {
+        for (const auto& sample : game_samples) {
             destination.push_back(sample);
             if (options.augment && !is_validation) {
-                Sample transposed = sample;
+                auto transposed = sample;
                 transposed.state = transpose_state(sample.state);
                 destination.push_back(transposed);
             }
@@ -372,7 +371,7 @@ void generate_samples(const Options& options, std::vector<Sample>& train,
 
 int run_console(int argc, char** argv) {
     try {
-        const std::optional<Options> parsed = parse_options(argc, argv);
+        const auto parsed = parse_options(argc, argv);
         if (!parsed) {
             return 2;
         }
@@ -380,7 +379,7 @@ int run_console(int argc, char** argv) {
             print_usage();
             return 0;
         }
-        const Options& options = *parsed;
+        const auto& options = *parsed;
 
         if (options.output.empty()) {
             std::cerr << "参数错误: 必须用 --output 指定一个尚不存在的权重输出路径；"
@@ -391,8 +390,7 @@ int run_console(int argc, char** argv) {
         // 新路径也可能设置错误码。检查链接本身，避免把失效的链接当作可用文件名。
         const auto output = std::filesystem::u8path(options.output);
         std::error_code output_error;
-        const std::filesystem::file_status output_status =
-            std::filesystem::symlink_status(output, output_error);
+        const auto output_status = std::filesystem::symlink_status(output, output_error);
         if (output_error && output_status.type() != std::filesystem::file_type::not_found) {
             std::cerr << "参数错误: 无法检查 --output 路径 " << options.output << ": "
                       << output_error.message() << "\n";
@@ -432,11 +430,11 @@ int run_console(int argc, char** argv) {
         }
 
         // 分母包含棋规下不可能出现的组合，非零比例只描述表内数据的分布。
-        const std::vector<float>& table = weights.weights();
+        const auto& table = weights.weights();
         for (int group = 0; group < ai::detail::kNtupleTupleCount; ++group) {
             const auto begin =
                 table.begin() + static_cast<std::ptrdiff_t>(group) * ai::detail::kNtupleTableSize;
-            const std::size_t nonzero = static_cast<std::size_t>(
+            const auto nonzero = static_cast<std::size_t>(
                 std::count_if(begin, begin + ai::detail::kNtupleTableSize,
                               [](float weight) { return weight != 0.0F; }));
             const double ratio = static_cast<double>(nonzero) / ai::detail::kNtupleTableSize;

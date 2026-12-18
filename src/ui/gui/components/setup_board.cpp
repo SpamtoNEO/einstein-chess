@@ -58,7 +58,7 @@ SetupGeometry geometry_for(const QRect& area) {
 
 void draw_empty_slot(QPainter& painter, const QRect& cell) {
     // 加号与虚线圈共用几何中心，避免字体基线带来的偏移。
-    const QPointF center = QRectF(cell).center();
+    const auto center = QRectF(cell).center();
     const double radius = cell.width() * 0.37;
     painter.setPen(QPen(theme::color(theme::kGoldLight), 1.5, Qt::DashLine));
     painter.setBrush(QColor(30, 23, 18, 57));

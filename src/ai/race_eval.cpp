@@ -132,7 +132,7 @@ RaceCodes::RaceCodes(const core::Board& board) {
     RaceDigits blue_digits{};
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
         for (std::size_t y = 0; y < core::Board::kSize; ++y) {
-            const core::Piece& piece = board.at({x, y});
+            const auto& piece = board.at({x, y});
             if (piece.id < 1 || piece.id > core::Board::kPiecesPerSide) {
                 continue;
             }
@@ -178,13 +178,13 @@ double RaceCodes::win_rate(const core::GameState& state, core::Side root) const 
         return state.winner == root ? 1.0 : 0.0;
     }
 
-    const core::Side mover = state.current_side;
+    const auto mover = state.current_side;
     if (mover == core::Side::None) {
         return 0.0;
     }
     const int mover_state = mover == core::Side::Red ? red_ : blue_;
     const int opponent_state = mover == core::Side::Red ? blue_ : red_;
-    const RaceTable& table = race_table();
+    const auto& table = race_table();
     const auto& mover_times = table[static_cast<std::size_t>(mover_state)];
     const auto& opponent_times = table[static_cast<std::size_t>(opponent_state)];
 

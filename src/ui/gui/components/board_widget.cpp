@@ -13,7 +13,7 @@ namespace gui {
 namespace {
 
 void draw_target(QPainter& painter, const QRect& cell) {
-    const QPointF center = QRectF(cell).center();
+    const auto center = QRectF(cell).center();
     const double radius = cell.width() * 0.09;
     QRadialGradient light(center, radius * 1.9);
     light.setColorAt(0, theme::color(theme::kGoldLight));
