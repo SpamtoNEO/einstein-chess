@@ -28,7 +28,7 @@ QLabel* section(const QString& text) {
 
 }  // namespace
 
-SetupWidget::SetupWidget(QWidget* parent) : QWidget(parent) {
+SetupWidget::SetupWidget(QWidget* parent, const AudioActions& audio) : QWidget(parent) {
     setObjectName("setupPage");
     setAttribute(Qt::WA_StyledBackground);
     auto* page = new QVBoxLayout(this);
@@ -44,6 +44,7 @@ SetupWidget::SetupWidget(QWidget* parent) : QWidget(parent) {
     header->addSpacing(12);
     header->addWidget(title);
     header->addStretch();
+    audio.add_to(*header);
     page->addLayout(header);
     connect(back, &QPushButton::clicked, this, &SetupWidget::back_requested);
 

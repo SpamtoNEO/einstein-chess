@@ -83,6 +83,16 @@ int main(int argc, char** argv) {
     const test_support::TestDirectory sandbox;
 
     gui::GameWidget widget;
+    int moves = 0;
+    int captures = 0;
+    int victories = 0;
+    int rolls = 0;
+    QObject::connect(&widget, &gui::GameWidget::piece_moved, [&](bool captured, bool won) {
+        ++moves;
+        captures += captured;
+        victories += won;
+    });
+    QObject::connect(&widget, &gui::GameWidget::dice_rolled, [&]() { ++rolls; });
     widget.resize(900, 600);
     widget.set_action_delays(1, 5000, 5000);
     widget.show();
@@ -121,6 +131,8 @@ int main(int argc, char** argv) {
     const int after_move = history->count();
     click_cell(board, {1, 2});
     test_support::expect(history->count() == after_move, "点已走过的棋子不产生新记录");
+    test_support::expect(moves == 1 && captures == 0 && victories == 0 && rolls == 0,
+                         "读入骰面、选子和无效点击都不重播，普通落子只响一次");
 
     // 骰点是 3 时只有 3 号可选：点 1 号棋子既不进入选中，也不会把随后的点击当成走子。
     widget.load_game_state(human_turn_state(), ai::Level::Random, core::RngState{});
@@ -141,6 +153,7 @@ int main(int argc, char** argv) {
     test_support::expect(
         history->count() == 1 && history->item(0)->text().contains(QStringLiteral("吃 R4")),
         "合法落点优先吃己方棋子，即使目标也可选");
+    test_support::expect(captures == 1 && victories == 0, "吃己方棋子也用吃子音效");
 
     widget.load_game_state(two_choices, ai::Level::Random, {});
     click_cell(board, {1, 2});
@@ -165,6 +178,7 @@ int main(int argc, char** argv) {
     test_support::expect(result->isVisible() && test_support::has_label(*result, "你赢了") &&
                              test_support::has_label(*result, "最后一枚"),
                          "吃光对手后说明获胜原因");
+    test_support::expect(captures == 2 && victories == 1, "最后一次吃子也有胜利提示");
     auto* review = test_support::find_button(*result, QStringLiteral("查看棋盘"));
     auto* save = test_support::find_button(widget, QStringLiteral("保存"));
     if (review == nullptr) {
@@ -197,10 +211,13 @@ int main(int argc, char** argv) {
 
     // 读回同一终局时，即使上一场动画尚未结束，也应该直接展示棋盘。
     const auto finished = core::apply_move_and_settle(winning_state(), {3, 4}, {4, 4});
+    const int before_reload = moves;
     widget.load_game_state(finished, ai::Level::Random, {});
     app.processEvents();
     test_support::expect(!result->isVisible() && test_support::has_label(widget, "红方 获胜"),
                          "终局读档保留胜者，不重播结算");
+    test_support::expect(moves == before_reload && victories == 2 && rolls == 0,
+                         "读入终局不再发出落子、胜利或掷骰提示");
 
     auto blue = test_support::make_thinking_state(core::Side::Blue, 3);
     blue.player1_side = core::Side::Blue;
@@ -219,12 +236,16 @@ int main(int argc, char** argv) {
     // 玩家仍执蓝。红方电脑位于最后一列，只能向下进角。
     auto ai_win = winning_state();
     ai_win.player1_side = core::Side::Blue;
+    ai_win.phase = core::Phase::ThrowingDice;
+    ai_win.current_dice.reset();
     widget.set_action_delays(1, 1, 1);
     widget.load_game_state(ai_win, ai::Level::Random, {});
     test_support::expect(
         test_support::wait_until([&] { return result->isVisible(); }, 3000, "电脑走完最后一手") &&
             test_support::has_label(*result, "你输了") && history->count() == 1,
         "电脑进角后保留最后一手，按玩家视角显示落败");
+    test_support::expect(rolls == 1 && moves == before_reload + 2 && victories == 3,
+                         "蓝方玩家获胜也有提示，电脑获胜时只有掷骰和落子声");
     bool left = false;
     QObject::connect(&widget, &gui::GameWidget::exit_to_menu, [&] { left = true; });
     if (auto* exit = test_support::find_button(*result, QStringLiteral("返回主页"))) {

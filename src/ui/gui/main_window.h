@@ -10,6 +10,8 @@
 
 namespace gui {
 
+class AudioPlayer;
+
 /// @brief 执行开局动作，把异常转交给错误处理函数，避免穿出 Qt 事件循环。
 ///
 /// 主窗口的开局流程会创建对局、切换页面；对局构造失败必须留在布阵页。
@@ -31,7 +33,8 @@ inline void run_guarded_start(const std::function<void()>& start,
 class MainWindow : public QWidget {
     Q_OBJECT
 public:
-    explicit MainWindow(QWidget* parent = nullptr);
+    /// @brief 播放器由调用方持有，须在窗口关闭后销毁。未提供时仍可正常下棋。
+    explicit MainWindow(QWidget* parent = nullptr, AudioPlayer* audio = nullptr);
 };
 
 }  // namespace gui

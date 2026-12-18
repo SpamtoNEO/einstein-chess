@@ -1,9 +1,11 @@
 /// @file src/ui/gui/views/menu_widget.h
-/// @brief 主菜单页：只发“开始新游戏 / 读取存档”两个信号，不决定流程。
+/// @brief 主菜单页，提供开局、读档和声音开关。
 
 #pragma once
 
 #include <QWidget>
+
+#include "components/audio_actions.h"
 
 namespace gui {
 
@@ -16,7 +18,8 @@ class MenuWidget : public QWidget {
 public:
     /// @brief 搭好标题、两个入口按钮与页脚版本号，并把点击翻译成信号。
     /// @param parent 父控件，生命周期交给 Qt 对象树
-    explicit MenuWidget(QWidget* parent = nullptr);
+    /// @param audio 主窗口提供的声音开关
+    explicit MenuWidget(QWidget* parent = nullptr, const AudioActions& audio = {});
 
 signals:
     /// @brief 用户点了“开始新游戏”；接收方负责切换到布阵页。

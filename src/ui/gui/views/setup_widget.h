@@ -7,6 +7,7 @@
 #include <optional>
 
 #include "ai/opponent.h"
+#include "components/audio_actions.h"
 #include "components/setup_board.h"
 
 class QComboBox;
@@ -20,7 +21,7 @@ namespace gui {
 class SetupWidget : public QWidget {
     Q_OBJECT
 public:
-    explicit SetupWidget(QWidget* parent = nullptr);
+    explicit SetupWidget(QWidget* parent = nullptr, const AudioActions& audio = {});
 
     /// @brief 从主页进入新一局时清空棋盘。
     void begin_setup();

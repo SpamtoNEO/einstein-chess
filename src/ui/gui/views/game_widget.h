@@ -16,6 +16,7 @@
 
 #include "ai/opponent.h"
 #include "ai_worker.h"
+#include "components/audio_actions.h"
 #include "components/board_widget.h"
 #include "components/dice_widget.h"
 #include "components/toast_widget.h"
@@ -26,7 +27,7 @@ namespace gui {
 
 class ResultOverlay;
 
-/// @brief 对局主界面：左侧棋盘，右侧骰子与历史记录，顶部状态文案与三个操作按钮。
+/// @brief 对局主界面，左侧棋盘，右侧骰子与历史记录，顶部提示当前回合。
 ///
 /// 人类固定占用 GameState::player1_side，另一方由 ai::decide_move 接管。
 /// 判断“轮到谁”一律写 state.current_side == state.player1_side，不把红蓝写死，
@@ -36,7 +37,8 @@ class GameWidget : public QWidget {
 public:
     /// @brief 创建控件并启动工作线程，等待开局或读档。
     /// @param parent 父控件，生命周期交给 Qt 对象树
-    explicit GameWidget(QWidget* parent = nullptr);
+    /// @param audio 主窗口提供的声音开关
+    explicit GameWidget(QWidget* parent = nullptr, const AudioActions& audio = {});
     /// @brief 撤销本手搜索，等待工作线程退出。
     ~GameWidget() override;
 
@@ -61,6 +63,11 @@ public:
 signals:
     /// @brief 提交本手的局面副本，工作线程串行处理请求。
     void ai_requested(const std::shared_ptr<AiTask>& task);
+
+    /// @brief 一次实际掷骰成功，读档和重绘已有骰面不触发。
+    void dice_rolled();
+    /// @brief 实际落子后通知音效层，区分吃子和玩家获胜。
+    void piece_moved(bool captured, bool won);
 
     /// @brief 用户点了“返回主页”；MainWindow 据此把栈切回菜单页。
     void exit_to_menu();
@@ -118,7 +125,7 @@ private:
     /// @brief 结果到达、展示结束、保存关闭三个条件都满足时才处理本手。
     void finish_ai_turn();
     /// @brief 落子后刷新棋盘、保存现场，再展示胜负或安排下一回合。
-    void after_move();
+    void after_move(bool captured);
     /// @brief 用悬浮 Toast 提示一句，到期自动消失。
     /// @param msg 提示正文
     void show_message(const QString& msg);

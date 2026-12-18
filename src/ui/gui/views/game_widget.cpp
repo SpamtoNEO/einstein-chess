@@ -66,7 +66,8 @@ QString format_move(const QString& actor, const core::GameState& before, core::P
 
 }  // namespace
 
-GameWidget::GameWidget(QWidget* parent) : QWidget(parent), roll_timer_(this), ai_timer_(this) {
+GameWidget::GameWidget(QWidget* parent, const AudioActions& audio)
+    : QWidget(parent), roll_timer_(this), ai_timer_(this) {
     // 页面底色由 style.qss 的 #gamePage 提供。
     setObjectName("gamePage");
     setAttribute(Qt::WA_StyledBackground);
@@ -79,7 +80,7 @@ GameWidget::GameWidget(QWidget* parent) : QWidget(parent), roll_timer_(this), ai
     main_layout->setContentsMargins(20, 16, 20, 20);
     main_layout->setSpacing(16);
 
-    // ---- 顶栏：左边“轮到谁 + 状态文案”，右边两个导航/辅助操作 ----
+    // 顶栏左边提示回合，右边放声音开关、保存和返回主页。
     auto* top_layout = new QHBoxLayout();
     top_layout->setSpacing(12);
 
@@ -101,6 +102,7 @@ GameWidget::GameWidget(QWidget* parent) : QWidget(parent), roll_timer_(this), ai
     top_layout->addWidget(turn_pill_);
     top_layout->addWidget(status_label_);
     top_layout->addStretch();
+    audio.add_to(*top_layout);
     top_layout->addWidget(save_btn_);
     top_layout->addWidget(exit_btn_);
     main_layout->addLayout(top_layout);
@@ -269,6 +271,7 @@ void GameWidget::on_roll_dice_clicked() {
 void GameWidget::on_roll_dice_timeout() {
     try {
         game_.roll_dice();
+        emit dice_rolled();
         update_ui();
         snapshot_scene();
     } catch (const std::exception& e) {
@@ -381,14 +384,15 @@ void GameWidget::on_cell_clicked(core::Pos pos) {
 
     selected_pos_.reset();
     add_history_log(format_move(QStringLiteral("你"), state, from, pos), true);
-    after_move();
+    after_move(state.board.at(pos).side != core::Side::None);
 }
 
-void GameWidget::after_move() {
+void GameWidget::after_move(bool captured) {
+    const auto& state = game_.get_state();
+    emit piece_moved(captured, state.winner == state.player1_side);
     update_ui();
     snapshot_scene();
     // 只在实际落子时触发。读入终局存档或刷新界面时，保留棋盘供查看。
-    const auto& state = game_.get_state();
     if (state.phase == core::Phase::GameOver) {
         toast_->hide_now();
         result_->show_result(state);
@@ -484,6 +488,7 @@ void GameWidget::handle_ai_turn() {
         case core::Phase::ThrowingDice:
             try {
                 game_.roll_dice();
+                emit dice_rolled();
             } catch (const std::exception& e) {
                 qDebug() << "电脑掷骰失败:" << e.what();
                 abort_game(QStringLiteral("电脑掷骰失败: %1").arg(QString::fromUtf8(e.what())));
@@ -529,12 +534,13 @@ void GameWidget::finish_ai_turn() {
     const auto move = std::get<core::Move>(result);
     try {
         // 落子前算好日志（落子后读不到被吃的棋子），但先不写列表，避免失败时留下假记录。
-        const QString log =
-            format_move(QStringLiteral("电脑"), game_.get_state(), move.from, move.to);
+        const auto& before = game_.get_state();
+        const auto captured = before.board.at(move.to).side != core::Side::None;
+        const QString log = format_move(QStringLiteral("电脑"), before, move.from, move.to);
 
         game_.make_move(move.from, move.to);
         add_history_log(log, false);
-        after_move();
+        after_move(captured);
     } catch (const std::exception& e) {
         qDebug() << "AI 异常:" << e.what();
         abort_game(QStringLiteral("电脑走子失败: %1").arg(QString::fromUtf8(e.what())));

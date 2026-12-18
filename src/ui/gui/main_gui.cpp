@@ -4,13 +4,18 @@
 /// 与 CLI 的两点差异：工作目录固定到 exe 目录，存档库因此总落在 exe 旁边；
 /// QSS 从 qrc 读取，读失败只打日志、不阻断启动。
 
+#include <miniaudio.h>
+
 #include <QApplication>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFont>
 #include <QIcon>
+#include <QScopeGuard>
+#include <optional>
 
+#include "audio_player.h"
 #include "main_window.h"
 
 int main(int argc, char* argv[]) {
@@ -44,8 +49,21 @@ int main(int argc, char* argv[]) {
         qDebug() << "QSS 加载失败: 找不到 :/style.qss";
     }
 
-    // 主窗口放在栈上：exec() 返回后 main 结束，窗口随之析构。
-    gui::MainWindow w;
+    // 窗口先销毁，再释放音轨，最后关闭设备。没有音频设备也能正常开局。
+    ma_engine engine;
+    const auto result = ma_engine_init(nullptr, &engine);
+    const auto close_engine = qScopeGuard([&]() {
+        if (result == MA_SUCCESS) {
+            ma_engine_uninit(&engine);
+        }
+    });
+    std::optional<gui::AudioPlayer> audio;
+    if (result == MA_SUCCESS) {
+        audio.emplace(engine);
+    } else {
+        qWarning() << "无法启动音频设备" << ma_result_description(result);
+    }
+    gui::MainWindow w(nullptr, audio ? &*audio : nullptr);
     w.setWindowTitle(QStringLiteral("爱因斯坦棋"));
     w.show();
     return app.exec();

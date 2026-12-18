@@ -3,11 +3,14 @@
 
 #include "main_window.h"
 
+#include <QAction>
 #include <QMessageBox>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 #include <exception>
 
+#include "audio_player.h"
+#include "components/audio_actions.h"
 #include "dialogs/save_load_dialog.h"
 #include "storage/save_manager.h"
 #include "views/game_widget.h"
@@ -16,19 +19,38 @@
 
 namespace gui {
 
-MainWindow::MainWindow(QWidget* parent) : QWidget(parent) {
+MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio) : QWidget(parent) {
     setObjectName("appRoot");
     resize(1000, 720);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     auto* pages = new QStackedWidget(this);
     layout->addWidget(pages);
-    auto* menu = new MenuWidget;
-    auto* setup = new SetupWidget;
-    auto* game = new GameWidget;
+    AudioActions actions;
+    if (audio) {
+        const auto toggle = [this, audio](const QString& text, auto set_enabled) {
+            auto* action = new QAction(text, this);
+            action->setCheckable(true);
+            action->setChecked(true);
+            connect(action, &QAction::toggled, audio, set_enabled);
+            return action;
+        };
+        actions.music = toggle(QStringLiteral("音乐"), &AudioPlayer::set_music_enabled);
+        actions.effects = toggle(QStringLiteral("音效"), &AudioPlayer::set_effects_enabled);
+    }
+    auto* menu = new MenuWidget(pages, actions);
+    auto* setup = new SetupWidget(pages, actions);
+    auto* game = new GameWidget(pages, actions);
     pages->addWidget(menu);
     pages->addWidget(setup);
     pages->addWidget(game);
+
+    if (audio) {
+        connect(pages, &QStackedWidget::currentChanged, audio,
+                [audio, pages, game]() { audio->set_in_game(pages->currentWidget() == game); });
+        connect(game, &GameWidget::dice_rolled, audio, &AudioPlayer::roll_dice);
+        connect(game, &GameWidget::piece_moved, audio, &AudioPlayer::move_piece);
+    }
 
     const auto home = [pages, menu]() { pages->setCurrentWidget(menu); };
     connect(setup, &SetupWidget::back_requested, this, home);

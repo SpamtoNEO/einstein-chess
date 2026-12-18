@@ -89,6 +89,8 @@ int main(int argc, char** argv) {
         expect(history != nullptr, "对局页暴露历史列表");
         expect(roll != nullptr, "对局页暴露掷骰按钮");
 
+        int rolls = 0;
+        QObject::connect(&widget, &gui::GameWidget::dice_rolled, [&]() { ++rolls; });
         widget.load_game_state(make_ai_thinking_state(), ai::kDefaultLevel, core::RngState{});
 
         expect(QMetaObject::invokeMethod(&widget, "on_roll_dice_clicked", Qt::DirectConnection),
@@ -109,6 +111,7 @@ int main(int argc, char** argv) {
                                         "掷骰按钮恢复可用"),
                "进入人类掷骰阶段后按钮恢复");
         expect(has_label(widget, QStringLiteral("轮到你了")), "按钮恢复时文案同步为人类回合");
+        expect(rolls == 0, "已有骰点的电脑回合和掷骰失败都不播放掷骰声");
 
         if (!roll) {
             return test_support::finish();
@@ -118,6 +121,7 @@ int main(int argc, char** argv) {
             test_support::wait_until([&] { return has_label(widget, QStringLiteral("你掷出了")); },
                                      3000, "恢复后能正常掷骰"),
             "恢复后的按钮可以完成一次真实掷骰");
+        expect(rolls == 1, "玩家掷骰成功只播放一次");
     }
 
     {

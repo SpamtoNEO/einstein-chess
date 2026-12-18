@@ -185,6 +185,12 @@ if(EINSTEIN_BUILD_GUI)
                       ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
                       RESOURCE_LOCK qt_gui)
 
+    # 使用正式音频资源离线混音，测试机不需要声卡。
+    add_executable(test_gui_audio gui_audio_test.cpp)
+    target_link_libraries(test_gui_audio PRIVATE einstein_gui_lib einstein_audio_resources
+                          miniaudio einstein_warnings)
+    einstein_add_test(gui_audio test_gui_audio LABEL gui)
+
     # 存档对话框用例自行切换到独立目录，也支持手动启动。
     add_executable(test_gui_dialogs gui_dialogs_test.cpp)
     add_dependencies(test_gui_dialogs einstein_endgame_table)

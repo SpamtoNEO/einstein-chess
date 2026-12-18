@@ -40,11 +40,16 @@ private:
 
 }  // namespace
 
-MenuWidget::MenuWidget(QWidget* parent) : QWidget(parent) {
+MenuWidget::MenuWidget(QWidget* parent, const AudioActions& audio) : QWidget(parent) {
     setObjectName("menuBackground");
     setAttribute(Qt::WA_StyledBackground);
     auto* page = new QVBoxLayout(this);
-    page->setContentsMargins(30, 26, 12, 22);
+    page->setContentsMargins(30, 20, 22, 22);
+    auto* header = new QHBoxLayout;
+    header->setSpacing(16);
+    header->addStretch();
+    audio.add_to(*header);
+    page->addLayout(header);
     auto* main = new QHBoxLayout;
     auto* menu = new QVBoxLayout;
     menu->setSpacing(0);
