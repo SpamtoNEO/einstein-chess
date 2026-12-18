@@ -136,7 +136,7 @@ std::optional<Options> parse_options(int argc, char* argv[]) {
         }
         if (name == "--help") {
             options.help = true;
-            continue;
+            return options;
         }
         if (status == parse::Args::Status::MissingValue && name == "--seed") {
             std::cerr << "--seed 需要一个 0.." << std::numeric_limits<unsigned int>::max()

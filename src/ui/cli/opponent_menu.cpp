@@ -78,6 +78,7 @@ bool ask_search(ai::ExpectiminimaxConfig& search) {
         }
         if (choice == 2) {
             search.time_budget_ms = 0;
+            std::cout << "已取消限时。\n";
         }
     }
     if (!search.has_budget()) {
@@ -91,7 +92,7 @@ bool ask_search(ai::ExpectiminimaxConfig& search) {
 }
 
 std::optional<ai::PlayerConfig> customize() {
-    std::cout << "【自定义对手】回车沿用方括号内的值，输入 back 返回算法选择。\n";
+    std::cout << "【自定义对手】回车沿用方括号内的值，输入 back 返回对手列表。\n";
     for (std::size_t i = 0; i < ai::kSearchKinds.size(); ++i) {
         std::cout << i + 1 << ". " << ai::player_name(ai::custom_defaults(ai::kSearchKinds[i]))
                   << '\n';

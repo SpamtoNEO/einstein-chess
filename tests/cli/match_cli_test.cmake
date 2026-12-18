@@ -44,6 +44,10 @@ run_match_tool(help 0 --help)
 expect_contains(help "${MATCH_STDOUT}" "--param-a")
 expect_contains(help "${MATCH_STDOUT}" "--layouts-a")
 expect_contains(help "${MATCH_STDOUT}" "--report")
+run_match_tool(missing-report 2 --report -h)
+expect_contains(missing-report "${MATCH_STDERR}" "--report 缺少值")
+run_match_tool(report-help 0 --report first.csv -h)
+expect_contains(report-help "${MATCH_STDOUT}" "--param-a")
 
 run_match_tool(greedy 0 --games 2 --a greedy --search-b defense)
 expect_contains(greedy "${MATCH_STDOUT}" "greedy")
@@ -132,6 +136,10 @@ run_match_tool(shard-b 0
 run_match_tool(shards 0 --report match_cli_shard_a.csv match_cli_shard_b.csv)
 expect_contains(shards "${MATCH_STDOUT}" "对局=4")
 expect_contains(shards "${MATCH_STDOUT}" "配对块: 2 块")
+
+configure_file("${work}/match_cli_shard_b.csv" "${work}/--second.csv" COPYONLY)
+run_match_tool(dashed 0 --report match_cli_shard_a.csv -- --second.csv)
+expect_contains(dashed "${MATCH_STDOUT}" "对局=4")
 
 # 查表开关属于各方的比赛配置，不能合并开关不同的分片。
 set(quick --games 2 --param-a depth=2 --param-b depth=2)

@@ -385,9 +385,9 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
 }
 
 /// @brief 本工具接受的选项清单；`parse::Args` 用它判定未知选项并拼用法提示。
-constexpr std::array<parse::OptionSpec, 20> kOptionSpecs{{
+constexpr std::array<parse::OptionSpec, 19> kOptionSpecs{{
     {"--help", false, ""},
-    {"-h", false, ""},
+    // 双方策略
     {"--a", true, "<档位>"},
     {"--b", true, "<档位>"},
     {"--search-a", true, "<算法>"},
@@ -398,12 +398,14 @@ constexpr std::array<parse::OptionSpec, 20> kOptionSpecs{{
     {"--weights-b", true, "<路径>"},
     {"--param-a", true, "<键=值>"},
     {"--param-b", true, "<键=值>"},
+    // 对局设置
     {"--games", true, "<n>"},
     {"--seed", true, "<n>"},
     {"--layouts-a", true, "<来源>"},
     {"--layouts-b", true, "<来源>"},
     {"--start-from", true, "<路径>"},
     {"--max-plies", true, "<n>"},
+    // 逐局数据与汇总
     {"--csv", true, "<路径>"},
     {"--report", true, "<CSV...>"},
 }};
@@ -499,7 +501,7 @@ void print_usage(std::ostream& out) {
 
         const std::string_view name = option.name;
         const std::string_view value = option.value;
-        if (name == "--help" || name == "-h") {
+        if (name == "--help") {
             options.help = true;
             return options;
         }

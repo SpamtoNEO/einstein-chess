@@ -158,9 +158,8 @@ void print_usage(std::ostream& out) {
 }
 
 /// 本工具接受的选项清单；`parse::Args` 用它判定未知选项并拼用法提示。
-constexpr std::array<parse::OptionSpec, 7> kOptionSpecs{{
+constexpr std::array<parse::OptionSpec, 6> kOptionSpecs{{
     {"--help", false, ""},
-    {"-h", false, ""},
     {"--depth", true, "<n>"},
     {"--repeats", true, "<n>"},
     {"--min-depth", true, "<n>"},
@@ -197,7 +196,7 @@ constexpr std::array<parse::OptionSpec, 7> kOptionSpecs{{
 
         const std::string_view name = option.name;
         const std::string_view value = option.value;
-        if (name == "--help" || name == "-h") {
+        if (name == "--help") {
             options.help = true;
             return options;
         }

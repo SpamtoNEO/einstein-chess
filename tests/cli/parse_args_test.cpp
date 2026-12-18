@@ -128,6 +128,28 @@ void test_help_alias_and_terminator() {
     expect(option.value == "--db", "-- 之后的 --db 原样成为位置参数");
     expect(terminator.take_positional(value) && value == "x.db", "位置参数继续按顺序读出");
     expect(terminator.take_positional(value) && value == "-h", "-- 之后的 -h 也是位置参数");
+
+    std::vector<std::string> files{"first", "-h", "--", "--file", "-h", "--"};
+    const auto paths = make_argv(files);
+    parse::Args reader(static_cast<int>(paths.size()), paths.data(), specs);
+    expect(reader.take_positional(value) && value == "first", "接受第一个文件名");
+    expect(!reader.take_positional(value) && reader.next(option) == parse::Args::Status::Option &&
+               option.name == "--help",
+           "读取多个文件时把 -h 留给选项解析");
+    expect(reader.take_positional(value) && value == "--file", "读取文件名时跳过终止符");
+    expect(reader.next(option) == parse::Args::Status::Positional && option.value == "-h",
+           "两种读取方式共用终止符状态");
+    expect(reader.take_positional(value) && value == "--", "只有第一个 -- 结束选项扫描");
+
+    std::vector<std::string> literals{"--db=-h", "--db=--", "--"};
+    const auto literal_args = make_argv(literals);
+    parse::Args inline_paths(static_cast<int>(literal_args.size()), literal_args.data(), specs);
+    expect(inline_paths.next(option) == parse::Args::Status::Option && option.value == "-h" &&
+               inline_paths.next(option) == parse::Args::Status::Option && option.value == "--",
+           "等号后的 -h 和 -- 按字面值读取");
+    expect(!inline_paths.take_positional(value) &&
+               inline_paths.next(option) == parse::Args::Status::Done,
+           "末尾的终止符不占一个文件名");
 }
 
 void test_usage() {

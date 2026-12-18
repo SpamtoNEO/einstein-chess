@@ -30,7 +30,7 @@ public:
     /// @brief 扫描结果。
     enum class Status {
         Option,           ///< 读到一个已知选项，`option` 有效
-        Positional,       ///< 读到一个不以 `--` 开头的参数
+        Positional,       ///< 普通参数或终止符之后的任意文本
         Unknown,          ///< 选项不在清单里
         MissingValue,     ///< 要值的选项后面没有值
         UnexpectedValue,  ///< 不要值的选项却写了 `=值`
@@ -56,7 +56,7 @@ public:
     /// @param option 结果写入这里；`Unknown`/`MissingValue` 时只有 `name` 有效
     [[nodiscard]] Status next(Option& option);
 
-    /// @brief 读一个位置参数；当前不是位置参数时返回 false 且不前进。
+    /// @brief 跳过选项终止符后取一个位置参数。遇到选项时保留给 next() 处理。
     [[nodiscard]] bool take_positional(std::string_view& value);
 
     /// @brief 由选项清单拼出的"可用: ..."正文，如 `--seed <n>, --db <路径>`。
@@ -73,95 +73,82 @@ private:
     std::size_t spec_count_;
 };
 
-/// @brief 是不是一个"看起来像选项"的参数（以 `--` 开头）。
+/// @brief 选项、帮助别名和终止符都不能充当前一个选项的值。字面值可用等号传入。
 [[nodiscard]] inline bool looks_like_option(std::string_view text) {
-    return text.size() > 2 && text[0] == '-' && text[1] == '-';
+    return text == "-h" || text.substr(0, 2) == "--";
+}
+
+inline bool Args::take_positional(std::string_view& value) {
+    if (!end_of_options_ && index_ < argc_ && std::string_view(argv_[index_]) == "--") {
+        end_of_options_ = true;
+        ++index_;
+    }
+    if (index_ >= argc_ || (!end_of_options_ && looks_like_option(argv_[index_]))) {
+        return false;
+    }
+    value = argv_[index_++];
+    return true;
 }
 
 inline Args::Status Args::next(Option& option) {
     option = Option{};
-    while (index_ < argc_) {
-        const std::string_view token(argv_[index_]);
-
-        // `--` 之后一律按位置参数处理，便于把以 `-` 开头的文件名原样传下去。
-        if (!end_of_options_ && token == "--") {
-            end_of_options_ = true;
-            ++index_;
-            continue;
-        }
-
-        // `-h` 是 `--help` 的简写；只认这一个单字母选项，不把 `-x` 一律当选项。
-        if (!end_of_options_ && token == "-h") {
-            ++index_;
-            if (find("--help") == nullptr) {
-                option.name = token;
-                return Status::Unknown;
-            }
-            option.name = "--help";
-            return Status::Option;
-        }
-
-        if (end_of_options_ || !looks_like_option(token)) {
-            option.value = token;
-            option.has_value = true;
-            ++index_;
-            return Status::Positional;
-        }
-
-        std::string_view name = token;
-        std::string_view inline_value;
-        bool has_inline = false;
-        const std::size_t equals = token.find('=');
-        if (equals != std::string_view::npos) {
-            name = token.substr(0, equals);
-            inline_value = token.substr(equals + 1);
-            has_inline = true;
-        }
-
-        const OptionSpec* const spec = find(name);
+    if (take_positional(option.value)) {
+        option.has_value = true;
+        return Status::Positional;
+    }
+    if (index_ >= argc_) {
+        return Status::Done;
+    }
+    const std::string_view token(argv_[index_]);
+    if (token == "-h") {
         ++index_;
-        if (spec == nullptr) {
-            option.name = name;
+        if (find("--help") == nullptr) {
+            option.name = token;
             return Status::Unknown;
         }
+        option.name = "--help";
+        return Status::Option;
+    }
 
+    std::string_view name = token;
+    std::string_view inline_value;
+    bool has_inline = false;
+    const std::size_t equals = token.find('=');
+    if (equals != std::string_view::npos) {
+        name = token.substr(0, equals);
+        inline_value = token.substr(equals + 1);
+        has_inline = true;
+    }
+
+    const OptionSpec* const spec = find(name);
+    ++index_;
+    if (spec == nullptr) {
         option.name = name;
-        if (!spec->takes_value) {
-            if (has_inline) {
-                option.value = inline_value;
-                option.has_value = true;
-                return Status::UnexpectedValue;
-            }
-            return Status::Option;
-        }
+        return Status::Unknown;
+    }
 
+    option.name = name;
+    if (!spec->takes_value) {
         if (has_inline) {
             option.value = inline_value;
             option.has_value = true;
-            return Status::Option;
+            return Status::UnexpectedValue;
         }
-        if (index_ >= argc_ || looks_like_option(std::string_view(argv_[index_]))) {
-            return Status::MissingValue;
-        }
-        option.value = argv_[index_];
-        option.has_value = true;
-        ++index_;
         return Status::Option;
     }
-    return Status::Done;
-}
 
-inline bool Args::take_positional(std::string_view& value) {
-    if (index_ >= argc_) {
-        return false;
+    if (has_inline) {
+        option.value = inline_value;
+        option.has_value = true;
+        return Status::Option;
     }
-    const std::string_view token(argv_[index_]);
-    if (!end_of_options_ && looks_like_option(token)) {
-        return false;
+    if (index_ >= argc_ || looks_like_option(std::string_view(argv_[index_]))) {
+        return Status::MissingValue;
     }
-    value = token;
+    option.value = argv_[index_];
+    option.has_value = true;
     ++index_;
-    return true;
+    return Status::Option;
 }
 
 inline std::string Args::usage() const {

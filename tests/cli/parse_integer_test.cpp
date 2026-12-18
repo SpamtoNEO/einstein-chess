@@ -51,11 +51,13 @@ void test_integers_4() {
     expect(parse::integers<4>(" 0  2\t1 2 ").has_value(), "integers 接受多余空白");
 
     const auto negative = parse::integers<4>("-1 0 0 0");
-    expect(negative.has_value() && (*negative)[0] == -1, "integers 把负坐标留给 core 拒绝");
+    expect(negative.has_value() && (*negative)[0] == -1, "integers 把负坐标留给调用方拒绝");
 
     expect(!parse::integers<4>("0 2 1").has_value(), "integers 拒绝个数不足");
     expect(!parse::integers<4>("0 2 1 2 9").has_value(), "integers 拒绝多余整数");
     expect(!parse::integers<4>("0 2 1 x").has_value(), "integers 拒绝非整数");
+    expect(!parse::integers<4>("0-0 1 0"), "整数之间缺少空白时不能把负号当作分隔符");
+    expect(!parse::integers<4>("0 2 1 99999999999999999999"), "拒绝超出 int 范围的坐标");
     expect(!parse::integers<4>("").has_value(), "integers 拒绝空串");
 }
 

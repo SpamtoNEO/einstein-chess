@@ -17,6 +17,8 @@ endfunction()
 expect_retries("请选择电脑对手" 2)
 expect_retries("请选择你方颜色" 2)
 expect_retries("请输入 红方" 4)
+expect_retries("轮到你了，按回车掷骰子" 2)
+expect_output(session "未掷骰")
 
 # 骰序固定，电脑可以选择任意合法落点。走完之后必须停在继续提示。
 if(NOT session MATCHES "电脑掷出了: [1-6]，从 [^\n]+走到了 [^\n]+\n按回车继续")

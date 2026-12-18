@@ -136,9 +136,14 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager,
                     }
                     // 回到循环开头重新提示掷骰。
                     continue;
-                } else if (pause == "exit") {
+                }
+                if (pause == "exit") {
                     // 放弃本局，回到主菜单。
                     return;
+                }
+                if (!pause.empty()) {
+                    std::cout << "命令不合法，未掷骰。请直接回车或输入 help、save、exit。\n";
+                    continue;
                 }
 
                 try {
@@ -191,6 +196,10 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager,
                     continue;
                 }
                 const auto [from_x, from_y, to_x, to_y] = *move_values;
+                if (from_x < 0 || from_y < 0 || to_x < 0 || to_y < 0) {
+                    std::cout << "移动失败: 坐标不能为负数。\n\n";
+                    continue;
+                }
                 try {
                     game.make_move(
                         {static_cast<std::size_t>(from_x), static_cast<std::size_t>(from_y)},
