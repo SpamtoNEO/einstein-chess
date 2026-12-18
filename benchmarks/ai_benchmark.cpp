@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -32,7 +31,7 @@ constexpr int kLatencyRepeats = 20;
 
 /// 延迟重复次数的下限：少于这个数 p95 与 max 几乎等价，没有参考价值。
 constexpr int kMinRepeats = 5;
-/// 搜索深度上限，与 `--param-a depth` 的表驱动范围保持一致。
+/// 单步基准的深度上限，独立于配对赛。
 constexpr int kMaxDepth = 10;
 
 /// 在棋盘上放置一枚棋子；这里只摆坐标，局面合法性由 main 统一校验。
@@ -102,14 +101,6 @@ core::GameState make_endgame_state() {
     return state;
 }
 
-/// 延迟统计结果；所有时间单位均为毫秒。
-struct LatencyStats {
-    double min_ms = 0.0;
-    double median_ms = 0.0;
-    double p95_ms = 0.0;
-    double max_ms = 0.0;
-};
-
 /// 最近秩百分位；样本已升序排序。
 double percentile(const std::vector<double>& sorted, double fraction) {
     if (sorted.empty()) {
@@ -122,10 +113,7 @@ double percentile(const std::vector<double>& sorted, double fraction) {
 }
 
 struct Options {
-    int depth = kSearchDepth;       ///< 搜索深度（固定深度模式下为唯一深度）
-    int min_depth = 1;              ///< 迭代加深的起始深度
-    long long node_budget = 0;      ///< 节点预算；0 表示不限
-    long long time_budget_ms = 0;   ///< 墙钟预算（毫秒）；0 表示不设时限
+    ai::ExpectiminimaxConfig search{kSearchDepth};
     int repeats = kLatencyRepeats;  ///< 每个局面的重复次数
     bool help = false;              ///< 显示帮助
 };
@@ -148,8 +136,10 @@ void print_usage(std::ostream& out) {
         << "，有预算时 0 表示不限深度）\n"
         << "  --min-depth <1-" << kMaxDepth
         << ">  迭代加深的起始深度（默认 1；仅当预算 >0 时生效）\n"
-        << "  --node-budget <整数>  一次决策的节点预算，0 表示不限（默认 0）\n"
-        << "  --time-budget <毫秒>  一次决策的墙钟预算，0 表示不设时限（默认 0）\n"
+        << "  --node-budget <整数>  一次决策的节点预算，最多 " << ai::kMaxNodeBudget
+        << "，0 表示不限（默认 0）\n"
+        << "  --time-budget <毫秒>  一次决策的墙钟预算，最多 " << ai::kMaxTimeBudgetMs
+        << "，0 表示不设时限（默认 0）\n"
         << "  --repeats <整数>      每个局面的重复次数，至少 " << kMinRepeats << "（默认 "
         << kLatencyRepeats << "）\n"
         << "  --help                显示本说明\n"
@@ -206,7 +196,7 @@ constexpr std::array<parse::OptionSpec, 6> kOptionSpecs{{
                 error = "--depth 必须在 0 到 " + std::to_string(kMaxDepth) + " 之间";
                 return std::nullopt;
             }
-            options.depth = depth;
+            options.search.max_depth = depth;
             continue;
         }
         if (name == "--repeats") {
@@ -224,40 +214,42 @@ constexpr std::array<parse::OptionSpec, 6> kOptionSpecs{{
                 error = "--min-depth 必须在 1 到 " + std::to_string(kMaxDepth) + " 之间";
                 return std::nullopt;
             }
-            options.min_depth = depth;
+            options.search.min_depth = depth;
             continue;
         }
         if (name == "--node-budget") {
             int budget = 0;
-            if (!parse_int(value, budget) || budget < 0) {
-                error = "--node-budget 不能为负";
+            if (!parse_int(value, budget) || budget < 0 || budget > ai::kMaxNodeBudget) {
+                error = "--node-budget 必须在 0 到 " + std::to_string(ai::kMaxNodeBudget) + " 之间";
                 return std::nullopt;
             }
-            options.node_budget = budget;
+            options.search.node_budget = budget;
             continue;
         }
         if (name == "--time-budget") {
             int budget = 0;
-            if (!parse_int(value, budget) || budget < 0) {
-                error = "--time-budget 不能为负";
+            if (!parse_int(value, budget) || budget < 0 || budget > ai::kMaxTimeBudgetMs) {
+                error =
+                    "--time-budget 必须在 0 到 " + std::to_string(ai::kMaxTimeBudgetMs) + " 之间";
                 return std::nullopt;
             }
-            options.time_budget_ms = budget;
+            options.search.time_budget_ms = budget;
             continue;
         }
         error = "未知参数: " + std::string(name) + "（可用: " + args.usage() + "）";
         return std::nullopt;
     }
-    if (options.depth == 0 && options.node_budget == 0 && options.time_budget_ms == 0) {
-        error = "--depth 0 必须设置节点或时间预算";
+    if (!options.search.valid_depth()) {
+        error = options.search.max_depth == 0 ? "--depth 0 必须设置节点或时间预算"
+                                              : "--min-depth 不能超过 --depth";
         return std::nullopt;
     }
     return options;
 }
 
 /// 测量一个局面的单步搜索延迟，并立即打印统计结果。
-LatencyStats measure_latency(const core::GameState& state, std::string_view name,
-                             const ai::PlayerConfig& config, int repeats) {
+void measure_latency(const core::GameState& state, std::string_view name,
+                     const ai::PlayerConfig& config, int repeats) {
     // 先跑一次，排除首次分配/缓存冷启动对样本的干扰。
     [[maybe_unused]] const core::Move warmup = ai::decide_move(state, config);
 
@@ -272,23 +264,17 @@ LatencyStats measure_latency(const core::GameState& state, std::string_view name
     }
 
     std::sort(samples.begin(), samples.end());
-    LatencyStats stats;
-    stats.min_ms = samples.front();
-    stats.median_ms = percentile(samples, 0.50);
-    stats.p95_ms = percentile(samples, 0.95);
-    stats.max_ms = samples.back();
 
     // 额外跑一次取节点数与实际到达深度，只用于校准预算，不计入延迟样本。
     const ai::detail::SearchOutcome probe =
         ai::detail::choose_expectiminimax(state, config.expectiminimax);
 
     std::cout << std::left << std::setw(10) << name << std::right << std::fixed
-              << std::setprecision(2) << " min=" << std::setw(7) << stats.min_ms
-              << " median=" << std::setw(7) << stats.median_ms << " p95=" << std::setw(7)
-              << stats.p95_ms << " max=" << std::setw(7) << stats.max_ms
+              << std::setprecision(2) << " min=" << std::setw(7) << samples.front()
+              << " median=" << std::setw(7) << percentile(samples, 0.50) << " p95=" << std::setw(7)
+              << percentile(samples, 0.95) << " max=" << std::setw(7) << samples.back()
               << " ms nodes=" << probe.stats.nodes << " depth=" << probe.stats.depth_reached
               << "\n";
-    return stats;
 }
 
 }  // namespace
@@ -319,14 +305,12 @@ int main(int argc, char** argv) {
         ai::PlayerConfig config;
         config.use_endgame_table = false;  // 基准测量期望搜索本身，包括残局用例。
         config.search = ai::SearchKind::Expectiminimax;
-        config.expectiminimax.max_depth = parsed->depth;
-        config.expectiminimax.min_depth = parsed->min_depth;
-        config.expectiminimax.node_budget = parsed->node_budget;
-        config.expectiminimax.time_budget_ms = parsed->time_budget_ms;
+        config.expectiminimax = parsed->search;
 
-        std::cout << "AI 基准: depth=" << parsed->depth << ", min_depth=" << parsed->min_depth
-                  << ", node_budget=" << parsed->node_budget
-                  << ", time_budget_ms=" << parsed->time_budget_ms
+        std::cout << "AI 基准: depth=" << parsed->search.max_depth
+                  << ", min_depth=" << parsed->search.min_depth
+                  << ", node_budget=" << parsed->search.node_budget
+                  << ", time_budget_ms=" << parsed->search.time_budget_ms
                   << ", repeats=" << parsed->repeats << "\n";
         measure_latency(opening, "opening", config, parsed->repeats);
         measure_latency(fallback, "fallback", config, parsed->repeats);

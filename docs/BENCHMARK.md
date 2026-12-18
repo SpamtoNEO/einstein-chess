@@ -40,6 +40,7 @@ cmake --build build/bench --target einstein_benchmark --parallel 8
 | `--time-budget N` | 每手时间预算（毫秒），`0` 表示不限时 | 0 |
 | `--help`    | 打印帮助并退出                         | 否   |
 
+指定正的 `--depth` 时，`--min-depth` 不能超过它。节点和时间预算的上限见 `--help`。
 给定节点或时间预算时，搜索从 `--min-depth` 起逐层加深，整轮算到底就停止。
 预算耗尽时优先采用最近一轮完整结果。输出中的 `nodes` 是进入搜索的节点数，包含被中断的一轮。
 `depth` 是**完整搜完**的最深层数。只有一手可走或起始深度都没算完时，`depth` 为 0。
