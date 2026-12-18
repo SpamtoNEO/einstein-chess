@@ -161,16 +161,16 @@ void check_custom_opponents() {
 void check_preset_opponents() {
     storage::SaveManager manager(":memory:");
     const auto full = make_full_state();
-    constexpr core::RngState rng{7, 3};
+    constexpr core::RngState kRng{7, 3};
     for (const auto& preset : ai::kLevelPresets) {
-        manager.save_snapshot(std::string(preset.name), {full, rng}, preset.config);
+        manager.save_snapshot(std::string(preset.name), {full, kRng}, preset.config);
     }
     for (const auto& preset : ai::kLevelPresets) {
         const auto saved = manager.load_game(std::string(preset.name));
         expect(saved && ai::same_strategy(saved->opponent, preset.config) &&
                    same_state(saved->game.get_state(), full),
                "每套预设都按实际参数保存并恢复局面");
-        expect(saved && saved->game.seed() == rng.seed && saved->game.roll_count() == rng.rolls,
+        expect(saved && saved->game.seed() == kRng.seed && saved->game.roll_count() == kRng.rolls,
                "随机种子和已掷次数一起恢复");
     }
 }

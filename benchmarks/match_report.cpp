@@ -308,11 +308,11 @@ struct CsvSpec {
 
 /// @brief 按固定顺序读取本工具写出的配置行，文件路径允许包含空格。
 CsvSpec parse_spec(const std::string& line) {
-    constexpr std::string_view prefix = "# spec: ";
-    if (line.rfind(prefix, 0) != 0) {
+    constexpr std::string_view kSpecPrefix = "# spec: ";
+    if (line.rfind(kSpecPrefix, 0) != 0) {
         throw std::runtime_error("缺少 # spec 配置行");
     }
-    std::istringstream input(line.substr(prefix.size()));
+    std::istringstream input(line.substr(kSpecPrefix.size()));
     const auto field = [&](const std::string& key) {
         std::string name;
         std::string value;

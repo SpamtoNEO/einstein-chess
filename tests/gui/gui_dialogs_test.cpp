@@ -84,8 +84,8 @@ void check_prompt(QPushButton& trigger, const QString& expected_text, const QStr
 void check_save_pause(bool accept) {
     const test_support::TestDirectory sandbox;
     gui::GameWidget widget;
-    constexpr int delay_ms = 100;
-    widget.set_action_delays(1, delay_ms, delay_ms);
+    constexpr int kDelayMs = 100;
+    widget.set_action_delays(1, kDelayMs, kDelayMs);
     widget.resize(900, 700);
     widget.show();
     auto* history = widget.findChild<QListWidget*>("historyList");
@@ -108,7 +108,7 @@ void check_save_pause(bool accept) {
         }
         opened = true;
         expect(test_support::expect_remains_false([&] { return history->count() != 0; },
-                                                  delay_ms * 3, "保存期间电脑走子"),
+                                                  kDelayMs * 3, "保存期间电脑走子"),
                "对话框打开期间电脑保持暂停");
         if (!accept) {
             dialog->reject();

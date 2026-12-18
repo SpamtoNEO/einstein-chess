@@ -25,13 +25,13 @@ void test_known_vectors() {
 }
 
 void test_streaming_matches_one_shot() {
-    constexpr std::string_view text = "einstein";
+    constexpr std::string_view kText = "einstein";
     ai::detail::Fnv1a64 streamed;
-    for (const char ch : text) {
+    for (const char ch : kText) {
         streamed.update(static_cast<std::uint8_t>(ch));
     }
 
-    expect(streamed.value() == ai::detail::fnv1a64(text.data(), text.size()),
+    expect(streamed.value() == ai::detail::fnv1a64(kText.data(), kText.size()),
            "逐字节更新与一次计算一致");
 }
 

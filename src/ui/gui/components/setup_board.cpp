@@ -51,8 +51,8 @@ SetupGeometry geometry_for(const QRect& area) {
     const int tray_height = seat + 2 * kPadding;
     const int x = area.left() + (area.width() - span) / 2;
     const int y = area.top() + (area.height() - span - kGap - tray_height) / 2;
-    constexpr int frame = BoardGeometry::kFrame;
-    return {BoardGeometry(QRect(x, y, span, span).adjusted(frame, frame, -frame, -frame)),
+    constexpr int kFrame = BoardGeometry::kFrame;
+    return {BoardGeometry(QRect(x, y, span, span).adjusted(kFrame, kFrame, -kFrame, -kFrame)),
             QRect(x, y + span + kGap, span, tray_height), seat};
 }
 

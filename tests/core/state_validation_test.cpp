@@ -208,7 +208,7 @@ void check_piece_numbers() {
         core::GameState state = make_thinking_state();
         state.board = core::Board{};
         // 7 枚红子：1..6 各一枚，再重复一枚 1；坐标必须都在棋盘内。
-        constexpr std::array<core::Pos, 7> positions{{
+        constexpr std::array<core::Pos, 7> kPositions{{
             {0, 0},
             {0, 1},
             {0, 2},
@@ -217,9 +217,9 @@ void check_piece_numbers() {
             {1, 1},
             {1, 2},
         }};
-        for (std::size_t i = 0; i < positions.size(); ++i) {
+        for (std::size_t i = 0; i < kPositions.size(); ++i) {
             const int id = (i < 6) ? static_cast<int>(i + 1) : 1;
-            state.board.at(positions[i]) = {core::Side::Red, id};
+            state.board.at(kPositions[i]) = {core::Side::Red, id};
         }
         expect_issue(state, "board", "单方超过 6 枚棋子被拒绝");
     }

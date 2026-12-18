@@ -99,7 +99,7 @@ double Table::win_rate(const core::GameState& state, core::Side perspective) con
     TeamKey red, blue;
     int square_weight = 1;
     int label_weight = 1;
-    constexpr int last = core::Board::kCellCount - 1;
+    constexpr int kLastSquare = core::Board::kCellCount - 1;
     for (std::size_t i = 0; i < core::Board::kCellCount; ++i) {
         const auto& piece = state.board.at({i / core::Board::kSize, i % core::Board::kSize});
         if (piece.side == core::Side::None) {
@@ -108,14 +108,14 @@ double Table::win_rate(const core::GameState& state, core::Side perspective) con
         const int square = static_cast<int>(i);
         if (red.count + blue.count >= kPieceLimit || piece.id < 1 ||
             piece.id > core::Board::kPiecesPerSide ||
-            (piece.side == core::Side::Red ? square == last : square == 0)) {
+            (piece.side == core::Side::Red ? square == kLastSquare : square == 0)) {
             throw std::invalid_argument("局面超出四子表范围");
         }
         if (piece.side == core::Side::Red) {
             red.append(square, piece.id);
         } else {
             // 蓝方旋转 180 度后，扫描顺序相反，依次把棋子放在编码最前面。
-            blue.squares += (last - square + 1) * square_weight;
+            blue.squares += (kLastSquare - square + 1) * square_weight;
             blue.labels += piece.id * label_weight;
             square_weight *= TeamKey::kSquareBase;
             label_weight *= TeamKey::kLabelBase;

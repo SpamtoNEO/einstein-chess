@@ -239,10 +239,10 @@ void search_cases::check_ntuple_weights() {
     weights.save(kNtuplePath);
     const auto valid_bytes = read_bytes(kNtuplePath);
     // 后面要按偏移改写权重和校验和。文件太短时先报错，避免用无效的下标构造坏样本。
-    constexpr auto minimum_size =
+    constexpr auto kMinimumSize =
         ai::detail::kNtupleWeightCount * sizeof(float) + sizeof(std::uint64_t);
-    expect(valid_bytes.size() >= minimum_size, "n-tuple 权重文件可读");
-    if (valid_bytes.size() < minimum_size) {
+    expect(valid_bytes.size() >= kMinimumSize, "n-tuple 权重文件可读");
+    if (valid_bytes.size() < kMinimumSize) {
         return;
     }
 
