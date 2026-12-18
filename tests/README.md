@@ -11,11 +11,12 @@ ctest --test-dir build -R '^ai_search$' -V           # 查看一个用例的每�
 
 ## 从一条测试读起
 
-打开 [AI 走棋测试](ai/ai_search_test.cpp)，找到“立即获胜”。红方 1 号在 (3,3)，骰点为 1。
+打开 [AI 走棋测试](ai/ai_search_test.cpp)，找到 `check_immediate_win()`。红方 1 号在 (3,3)，骰点为 1。
 测试让 AI 选择一步棋，预期落点是目标角 (4,4)，随后再检查这步棋是否合法。
 这里的预期来自棋规。如果调用同一个 AI 生成预期答案，算法选错了也能通过。
 
-测试搜索细节时先关掉四子表，避免直接查表绕过待测算法。
+同一个 `ai_search` 测试还会运行[竞速评估](ai/race_cases.cpp)、[权重读写](ai/ntuple_cases.cpp)
+和[期望搜索](ai/expectiminimax_cases.cpp)。要单独验证搜索算法时，先关掉四子表，避免直接查表得出答案。
 [残局表测试](ai/endgame_test.cpp)另外用棋规穷举到终局，并检查三种搜索从五子进入四子时的选步。
 
 C++ 测试用 [expect 和 finish](support/test_support.h) 记录断言并返回退出码。
@@ -43,6 +44,8 @@ GUI 用例使用 Qt 的 `offscreen` 平台。关闭 GUI 构建时，CTest 会跳
 
 - 在[测试注册表](CMakeLists.txt)设置分组、名称和超时。写文件时使用独立目录，见
   [C++ 用例](support/test_directory.h)和 [CMake 脚本](support/test_directory.cmake)。
+- 一个程序里有多个场景时，每个场景写成有名字的函数，由 `main()` 准备环境并依次调用。
+  需要提前关闭数据库等资源时，保留局部作用域。
 - 同一行为的不同输入放在一起。用手算局面、固定输入或[独立规则实现](core/reference_rules.cpp)判断结果。
   随机行为固定种子。只有指定走法确实是要求时才固定坐标。可调预算检查约束，避免写死预设数值。
 - 合并测试时逐项核对断言，保留能复现旧问题的最小场景。历史原因写入[缺陷记录](../docs/HISTORY.md)。

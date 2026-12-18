@@ -1,9 +1,7 @@
 /// @file tests/support/test_support.h
 /// @brief 回归测试共用的最小断言工具：expect()、failures、finish()。
 ///
-/// 用例刻意不引入 Catch2/GTest：非 GUI 测试保持零 Qt、零第三方依赖，
-/// 只有编译器的机器也能跑。每个用例都是独立可执行程序，通常只有一个翻译单元；
-/// failures 仍写成 inline 变量，便于把一个用例拆成多个 .cpp。
+/// 同一个测试可以分散在多个 .cpp 文件中。inline 变量让它们共用一个失败计数。
 
 #pragma once
 

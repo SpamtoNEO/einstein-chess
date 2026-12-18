@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 
 #include "ai/ai.h"
@@ -44,14 +45,15 @@ void expect_invalid(const benchmark::MatchConfig& config, std::string_view what)
     expect(threw, what);
 }
 
-}  // namespace
-
-int main() {
+void check_paired_games() {
     const benchmark::MatchConfig config = make_config();
 
-    // 1. 配对结构：同组共用种子与布阵，红蓝互换，结果计数守恒。
+    // 配对结构：同组共用种子与布阵，红蓝互换，结果计数守恒。
     const benchmark::MatchResult first = benchmark::run_match(config);
     expect(first.games.size() == 4, "配对赛记录 4 局");
+    if (first.games.size() != 4) {
+        return;
+    }
     expect(first.a_wins + first.b_wins + first.draws + first.errors == 4, "胜负和异常计数守恒");
     expect(first.errors == 0, "随机对随机不产生异常");
     expect(first.games[0].group == 0 && first.games[1].group == 0, "前两局属于同一配对组");
@@ -68,78 +70,81 @@ int main() {
     expect(first.games[0].ai_seed == config.ai_seed, "第一组使用基准种子");
     expect(first.games[2].ai_seed == config.ai_seed + 1, "第二组种子递增");
 
-    // 2. 同配置重跑必须得到同一批结果。
+    // 同配置重跑必须得到同一批结果。
     const benchmark::MatchResult second = benchmark::run_match(config);
     expect(first.a_wins == second.a_wins && first.b_wins == second.b_wins &&
-               first.draws == second.draws && first.errors == second.errors,
+               first.draws == second.draws && first.errors == second.errors &&
+               first.games.size() == second.games.size(),
            "同配置重跑计数一致");
-    for (std::size_t i = 0; i < first.games.size(); ++i) {
+    for (std::size_t i = 0; i < first.games.size() && i < second.games.size(); ++i) {
         expect(first.games[i].winner == second.games[i].winner, "同配置重跑胜者一致");
         expect(first.games[i].plies == second.games[i].plies, "同配置重跑手数一致");
         expect(first.games[i].aborted == second.games[i].aborted, "同配置重跑中断标记一致");
     }
 
-    // 3. 逐手耗时：每走一手记一条，且都是非负数。
+    // 逐手耗时：每走一手记一条，且都是非负数。
     for (const benchmark::GameRecord& game : first.games) {
         expect(game.move_ms.size() == static_cast<std::size_t>(game.plies), "逐手耗时条数等于手数");
         for (const double ms : game.move_ms) {
             expect(ms >= 0.0, "逐手耗时非负");
         }
     }
+}
 
-    // 4. 布阵按玩家绑定：A、B 使用不同集合时，各自只轮换自己的集合。
+void check_layout_rotation() {
     benchmark::MatchConfig bound = make_config();
-    bound.layouts_a = {core::Board::Layout{1, 2, 3, 4, 5, 6},
-                       core::Board::Layout{6, 5, 4, 3, 2, 1}};
     bound.layouts_b = {core::Board::Layout{2, 1, 4, 3, 6, 5}};
     const benchmark::MatchResult bound_result = benchmark::run_match(bound);
     expect(bound_result.errors == 0, "不同布阵集合不产生异常");
     for (const benchmark::GameRecord& game : bound_result.games) {
         expect(game.layout_b_index == std::size_t{0}, "B 方只有一个布阵，始终用它");
     }
-    expect(bound_result.games[0].layout_a_index == std::size_t{0} &&
+    expect(bound_result.games.size() == 4 &&
+               bound_result.games[0].layout_a_index == std::size_t{0} &&
                bound_result.games[2].layout_a_index == std::size_t{1},
            "A 方布阵按组独立轮换");
+}
 
-    // 5. 非法配置在开赛前拒绝，而不是跑出半批结果。
-    benchmark::MatchConfig bad = config;
+void check_invalid_configs() {
+    benchmark::MatchConfig bad = make_config();
     bad.games = 3;
     expect_invalid(bad, "配对模式拒绝奇数局数");
 
-    bad = config;
+    bad = make_config();
     bad.games = 0;
     expect_invalid(bad, "拒绝零局数");
 
-    bad = config;
+    bad = make_config();
     bad.max_plies = 0;
     expect_invalid(bad, "拒绝零手数上限");
 
-    bad = config;
+    bad = make_config();
     bad.layouts_a.clear();
     expect_invalid(bad, "拒绝空的 A 方布阵");
 
-    bad = config;
+    bad = make_config();
     bad.layouts_b.clear();
     expect_invalid(bad, "拒绝空的 B 方布阵");
 
-    bad = config;
+    bad = make_config();
     bad.layouts_a = {core::Board::Layout{1, 1, 2, 3, 4, 5}};
     expect_invalid(bad, "拒绝重复编号的布阵");
 
-    bad = config;
+    bad = make_config();
     bad.a.search = static_cast<ai::SearchKind>(99);
     expect_invalid(bad, "拒绝非法搜索算法");
 
-    bad = config;
+    bad = make_config();
     bad.a = ai::PlayerConfig{ai::SearchKind::Random, ai::EvalKind::Ntuple};
     expect_invalid(bad, "拒绝随机档配 n-tuple 评估");
+}
 
-    // 6. 起始局面：文本往返、非法行拒绝、从指定局面开局。
+void check_start_position() {
     std::string start_error;
     core::GameState parsed;
-    expect(benchmark::parse_start("red;;;;;;;;4", parsed, start_error) == false,
+    expect(!benchmark::parse_start("red;;;;;;;;4", parsed, start_error),
            "拒绝格子数不对的起始局面");
-    expect(benchmark::parse_start("green;...", parsed, start_error) == false, "拒绝非法行棋方");
+    expect(!benchmark::parse_start("green;...", parsed, start_error), "拒绝非法行棋方");
 
     // 红方 1 号在 (3,3)、蓝方 6 号在 (2,2)、骰出 1：红方一步进角即可获胜。
     core::GameState win_in_one;
@@ -173,7 +178,8 @@ int main() {
     expect(start_result.errors == 0, "从起始局面开局不产生异常");
     expect(start_result.a_wins == 1 && start_result.b_wins == 1,
            "同一起始局面下双方各胜一局（换边）");
-    expect(start_result.games[0].plies == 1 && start_result.games[1].plies == 1,
+    expect(start_result.games.size() == 2 && start_result.games[0].plies == 1 &&
+               start_result.games[1].plies == 1,
            "起始局面离终局只有一手");
     for (const benchmark::GameRecord& game : start_result.games) {
         expect(!game.layout_a_index.has_value() && !game.layout_b_index.has_value(),
@@ -186,6 +192,14 @@ int main() {
     benchmark::MatchConfig bad_start = from_start;
     bad_start.starts = {no_dice};
     expect_invalid(bad_start, "拒绝没有骰点的起始局面");
+}
 
+}  // namespace
+
+int main() {
+    check_paired_games();
+    check_layout_rotation();
+    check_invalid_configs();
+    check_start_position();
     return test_support::finish();
 }
