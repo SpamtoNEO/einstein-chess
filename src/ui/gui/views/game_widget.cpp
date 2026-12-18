@@ -1,9 +1,5 @@
 /// @file src/ui/gui/views/game_widget.cpp
-/// @brief 对局页：布局搭建、输入处理、界面刷新与 AI 回合时序。
-///
-/// 规则判定一律委托 core::Game 与 core::rules，本文件不重复实现方向、吃子与胜负。
-/// 三段过渡延迟只控制显示节奏。
-/// 定时器是成员而非 QTimer::singleShot，开新局或读档时要能取消尚未触发的回调。
+/// @brief 对局页的布局、输入、显示与电脑回合调度。
 
 #include "game_widget.h"
 
@@ -202,14 +198,13 @@ void GameWidget::enter_game(core::Game&& game, ai::PlayerConfig opponent) {
 }
 
 void GameWidget::set_action_delays(int roll_ms, int after_move_ms, int think_ms) {
-    // 只改延迟，不动对局状态；应在 start_new_game / load_game_state 之前调用。
     roll_delay_ms_ = roll_ms;
     after_move_delay_ms_ = after_move_ms;
     think_delay_ms_ = think_ms;
 }
 
 void GameWidget::snapshot_scene() noexcept {
-    // 布阵阶段没有可恢复的对局快照；显式跳过，避免把“预期拒绝”用掉唯一一次告警。
+    // 布阵时还没有可恢复的对局，跳过快照以保留首次写入失败的告警。
     if (game_.get_state().phase == core::Phase::LayOut) {
         return;
     }
@@ -220,7 +215,6 @@ void GameWidget::snapshot_scene() noexcept {
         scene_save_->save_snapshot(std::string(storage::kSceneSlot),
                                    {game_.get_state(), game_.rng_state()}, opponent_);
     } catch (const std::exception& error) {
-        // 快照是排查辅助，写不进去不能打断对局；只提示一次，避免刷屏。
         if (!scene_warned_) {
             scene_warned_ = true;
             qWarning() << "现场快照写入失败:" << error.what();
@@ -370,13 +364,11 @@ std::optional<QString> GameWidget::try_move(core::Move move) {
 }
 
 void GameWidget::trigger_ai_if_needed() {
-    // 中止态下棋盘与按钮都不推进对局。
     if (abort_reason_) {
         return;
     }
     const auto& state = game_.get_state();
 
-    // 已分胜负就不能再掷骰，否则对着 GameOver 掷骰会抛异常。
     if (state.phase == core::Phase::GameOver) {
         return;
     }
@@ -384,7 +376,7 @@ void GameWidget::trigger_ai_if_needed() {
         return;
     }
 
-    // 读档可能已有骰点，保留原本的展示时间，不再掷一次。
+    // 读入已掷骰的电脑回合时，等待展示的同时启动搜索，沿用存档里的骰点。
     ai_timer_.start(after_move_delay_ms_);
     if (state.phase == core::Phase::Thinking) {
         start_ai_search();
@@ -393,8 +385,7 @@ void GameWidget::trigger_ai_if_needed() {
 
 GameWidget::PendingActions GameWidget::pause_action_timers() {
     PendingActions paused;
-    // 先读 remainingTime() 再 stop()，停掉之后计时信息就没了；
-    // 夹到 0 以防“已到期但事件尚未派发”时返回异常值。
+    // stop() 会清除剩余时间。已经到期的动作在恢复后立即执行。
     if (roll_timer_.isActive()) {
         paused.roll_remaining_ms = std::max(0, roll_timer_.remainingTime());
         roll_timer_.stop();

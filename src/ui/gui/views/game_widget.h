@@ -30,7 +30,7 @@ namespace gui {
 class MoveHistory;
 class ResultOverlay;
 
-/// @brief 对局页。人类使用 player1_side，电脑执另一方，双方都可以是先手。
+/// @brief 人类控制 player1_side，电脑控制另一方。先后手由阵营决定。
 class GameWidget : public QWidget {
     Q_OBJECT
 public:
@@ -63,9 +63,9 @@ public:
                          core::RngState rng);
     /// @brief 打开走棋帮助，关闭后从原局面继续。
     void show_help();
-    /// @brief 测试专用：覆盖三段界面延迟，默认值保持产品节奏。
+    /// @brief 测试在开局或读档前设置三段展示延迟，单位为毫秒。
     /// @param roll_ms 点击掷骰到真正掷骰的延迟
-    /// @param after_move_ms 人类走子后到 AI 掷骰的延迟
+    /// @param after_move_ms 进入电脑回合到首次处理动作的延迟，含读档恢复。
     /// @param think_ms AI 掷骰后到落子的最短展示时间
     void set_action_delays(int roll_ms, int after_move_ms, int think_ms);
 
@@ -81,83 +81,54 @@ signals:
     /// @brief 实际落子后通知音效层，区分吃子和玩家获胜。
     void piece_moved(bool captured, bool won);
 
-    /// @brief 用户点了“返回主页”；MainWindow 据此把栈切回菜单页。
+    /// @brief 已取消对局的待执行动作，请求主窗口返回主页。
     void exit_to_menu();
 
 private slots:
-    /// @brief 掷骰按钮：先禁用按钮并改文案，延迟调用 game_.roll_dice()。
     void on_roll_dice_clicked();
-    /// @brief roll_timer_ 的超时回调：真正执行掷骰，失败时恢复界面并提示。
     void on_roll_dice_timeout();
-    /// @brief 棋盘点击的唯一入口，含取消选中、走子、换选、选中四个动作。
-    /// @param pos 被点击的格；Pos.x 是行号，Pos.y 是列号
     void on_cell_clicked(core::Pos pos);
-    /// @brief 接收属于当前任务的走法或错误，忽略排队期间已失效的结果。
+    // 相同局面也可能来自不同的对局，只接受当前任务的结果。
     void on_ai_finished(const std::shared_ptr<AiTask>& task, const AiResult& result);
-    /// @brief 返回主页前取消延迟动作和本手搜索。
-    /// @note 不清空 game_，也不把异常中止态复位；下次开新局/读档统一覆盖。
     void on_exit_clicked();
-    /// @brief 保存按钮：暂停尚未执行的延迟动作，弹保存对话框，确认后写库。
-    /// @note 对话框关闭后按原剩余时间恢复定时器，保证“点击保存时看到的就是存下的局面”。
     void on_save_clicked();
 
 private:
     QHBoxLayout* make_toolbar(const WindowActions& actions);
     QWidget* make_side_panel();
 
-    /// @brief 接管准备好的对局，重置界面并按当前行棋方安排下一步。
     void enter_game(core::Game&& game, ai::PlayerConfig opponent);
 
-    /// @brief 暂停两个延迟定时器时需要记住的剩余时间。
-    /// @note nullopt 表示该定时器当时没有运行；有值表示恢复时应等待的毫秒数。
+    // 空值表示暂停前定时器未运行，恢复时无需启动。
     struct PendingActions {
         std::optional<int> roll_remaining_ms;
         std::optional<int> ai_remaining_ms;
     };
 
-    /// @brief 暂停棋盘，返回的守卫离开作用域时恢复计时并处理暂存的电脑走法。
+    // 对话框关闭时由守卫恢复计时，再处理暂停期间收到的电脑走法。
     [[nodiscard]] auto pause_for_dialog();
-    /// @brief 读取并暂停 roll_timer_ / ai_timer_，返回各自剩余时间。
-    /// @return 可直接传给 resume_action_timers 的快照
     PendingActions pause_action_timers();
-    /// @brief 按暂停时记录的剩余时间重新启动对应定时器。
-    /// @param paused pause_action_timers() 的返回值
     void resume_action_timers(const PendingActions& paused);
 
-    /// @brief 中止当前对局：停表、记录原因、禁用棋盘与掷骰，等待玩家返回主页。
-    /// @param reason 展示给玩家的失败原因
-    /// @note 只改界面状态，不改 core::Game 的局面；异常不能被翻译成一次合法走子。
+    // 仅在界面记录异常并暂停操作，保留出错前的局面。
     void abort_game(const QString& reason);
-    /// @brief 按当前 GameState 统一刷新棋盘高亮、骰子、状态文案与掷骰按钮可用性。
     void update_ui();
-    /// @brief 同步更新回合标记、提示和掷骰按钮，避免提示与可用操作矛盾。
     void update_status(const core::GameState& state, const std::vector<core::Pos>& targets);
-    /// @brief 取消延迟动作、正在运行的搜索和待落子的结果。
-    /// @note 开新局与读档必须先调用它，否则上一局排队的回调会作用到新局上。
     void cancel_pending_actions();
-    /// @brief 展示时间到达后，按阶段掷骰或尝试落子。
     void handle_ai_turn();
-    /// @brief 在展示骰点的同时开始计算。
     void start_ai_search();
-    /// @brief 结果到达、展示结束、对话框关闭三个条件都满足时才处理本手。
+    // 结果已到、展示计时结束且对话框已关闭时才处理本手。
     void finish_ai_turn();
-    /// @brief 走子失败时返回原因，成功时统一记录、刷新并安排下一回合。
+    // 人类和电脑共用落子入口。失败返回原因，成功后刷新并安排下一回合。
     [[nodiscard]] std::optional<QString> try_move(core::Move move);
-    /// @brief 若轮到电脑就安排回合，读入已掷骰的局面时直接开始搜索。
     void trigger_ai_if_needed();
-    /// @brief 把当前局面、对手配置与随机流写进现场快照；失败只告警一次，不打断对局。
-    /// @note 布阵阶段的局面会被 save_game 拒绝，这里当作“暂无可用快照”直接跳过。
+    // 现场快照只记当前局面、骰序和对手配置，布阵阶段跳过。
     void snapshot_scene() noexcept;
 
-    /// @brief 本回合允许移动的己方棋子所在格，供棋盘画可动圈。
-    /// @pre can_player_move() 为真
     [[nodiscard]] std::vector<core::Pos> get_selectable_positions() const;
 
-    /// @brief 人类已掷骰且对局仍在进行，允许点击选子或落子。
     [[nodiscard]] bool can_player_move() const;
-    /// @brief 选中某枚棋子后它能落到的全部格子，供棋盘画可达圈。
-    /// @param from 起点，调用方保证是当前可动棋子之一
-    /// @return 从本回合合法走法中筛选出的落点，含己方棋子所在格
+    // 从本回合的合法走法中筛选，也包含能吃到己方棋子的格子。
     [[nodiscard]] std::vector<core::Pos> get_reachable_positions(core::Pos from) const;
 
     core::Game game_;
@@ -182,12 +153,12 @@ private:
     std::optional<AiResult> ai_result_;  ///< 仅界面线程访问，等展示结束和对话框关闭后消费
     bool paused_{false};                 ///< 对话框的嵌套事件循环仍可收到计算结果
 
-    // 开新局或读档时必须能取消旧回调。
+    // 使用可停止的定时器，以便读档、开新局或退出时取消延迟动作。
     QTimer roll_timer_;
     QTimer ai_timer_;
 
     int roll_delay_ms_{400};        ///< on_roll_dice_clicked 里真正掷骰前的等待
-    int after_move_delay_ms_{500};  ///< 人类走子后到 AI 开始回合的等待
+    int after_move_delay_ms_{500};  ///< 进入电脑回合后首次处理动作前的等待
     int think_delay_ms_{800};       ///< 展示电脑骰点的最短时间，搜索同时进行
 
     std::optional<storage::SaveManager>

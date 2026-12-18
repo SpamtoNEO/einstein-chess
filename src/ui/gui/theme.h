@@ -38,11 +38,7 @@ inline QColor color(QRgb rgb) {
     return QColor::fromRgba(rgb);
 }
 
-/// @brief 给控件设置样式变体，让 QSS 里的 `[variant="..."]` 选择器命中。
-///
-/// 写法示例：`QPushButton[variant="primary"] { ... }`。
-/// @note 动态属性改了之后 Qt 不会自动重新匹配样式表，必须手动 unpolish + polish
-///       一次，否则颜色要到下次重绘才变（甚至不变）。这一步很容易忘，所以封装在这里。
+/// @brief 设置控件的 variant 属性，重新匹配 QSS 并刷新外观。
 inline void set_variant(QWidget* widget, const QString& variant) {
     if (widget == nullptr) {
         return;

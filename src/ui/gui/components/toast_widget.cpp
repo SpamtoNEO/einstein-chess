@@ -1,9 +1,5 @@
 /// @file src/ui/gui/components/toast_widget.cpp
 /// @brief 提示条的定位、淡入淡出与自动隐藏。
-///
-/// 构造时备好阴影、透明度效果、动画与单发定时器并隐藏；show_message() 换文本、
-/// 按新尺寸重新居中、淡入并重新计时，超时后淡出再隐藏。淡入淡出由
-/// QGraphicsOpacityEffect 的 opacity 属性驱动——子控件上 setWindowOpacity 是空操作。
 
 #include "toast_widget.h"
 
@@ -18,7 +14,7 @@ namespace gui {
 
 namespace {
 
-// 阴影模糊半径 12、向下偏移 4，容器四周至少留 16 像素透明边距，阴影才不会被控件边界裁掉。
+// 给阴影的模糊半径和向下偏移留出空间，避免边缘被裁掉。
 constexpr int kShadowMargin = 16;
 constexpr int kFadeInMs = 180;
 constexpr int kFadeOutMs = 200;
@@ -26,45 +22,37 @@ constexpr int kFadeOutMs = 200;
 }  // namespace
 
 ToastWidget::ToastWidget(QWidget* parent) : QWidget(parent) {
-    // 外层容器只负责定位、尺寸与透明度，自身不画任何东西；
-    // 布局边距就是给内层标签的阴影预留的空间。
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(kShadowMargin, kShadowMargin, kShadowMargin, kShadowMargin);
 
-    // 真正的外观（深色圆角背景、白字、内边距）由 style.qss 的 QLabel#toast 提供。
     label_ = new QLabel(this);
     label_->setObjectName(QStringLiteral("toast"));
     label_->setAlignment(Qt::AlignCenter);
     label_->setTextFormat(Qt::PlainText);
     layout->addWidget(label_);
 
-    // 阴影挂在标签上：effect 的父对象是标签，随控件树一起析构。
+    // 一个控件只能安装一个图形效果。标签绘制阴影，外层容器控制整体透明度。
     auto* shadow = new QGraphicsDropShadowEffect(this);
     shadow->setBlurRadius(12);
     shadow->setColor(QColor(0, 0, 0, 100));
     shadow->setOffset(0, 4);
     label_->setGraphicsEffect(shadow);
 
-    // 透明度挂在容器上：一个控件同时只能有一个 QGraphicsEffect，阴影已占用标签的名额，
-    // 所以必须分成两层，否则只能二选一。
     opacity_effect_ = new QGraphicsOpacityEffect(this);
     opacity_effect_->setOpacity(0.0);
     setGraphicsEffect(opacity_effect_);
 
-    // 淡入与淡出共用一个动画：换方向时只改起止值与时长，避免同时有两个动画驱动同一个属性。
     animation_ = new QPropertyAnimation(opacity_effect_, "opacity", this);
     connect(animation_, &QPropertyAnimation::finished, this, [this]() {
-        // 动画结束时只有“淡出”需要真正隐藏；淡入结束要保持可见。
         if (fading_out_) {
             fading_out_ = false;
             hide();
         }
     });
 
-    // 构造即隐藏：子控件默认会随父控件一起显形，不先 hide() 就会在未定位时闪在左上角。
+    // 防止子控件随父窗口首次显示，在定位前闪到左上角。
     hide();
 
-    // 单发定时器：每次 show_message 重新 start，只负责“该开始淡出了”。
     timer_ = new QTimer(this);
     timer_->setSingleShot(true);
     connect(timer_, &QTimer::timeout, this, &ToastWidget::fade_out);
@@ -87,27 +75,24 @@ void ToastWidget::show_message(const QString& msg, int duration) {
     label_->setToolTip(elided ? msg : QString{});
     label_->setAccessibleName(msg);
 
-    // 先设文本再 adjustSize()，容器的尺寸由布局按标签的 sizeHint 重算；
-    // 顺序颠倒会沿用上一条消息的宽度。
+    // 先替换文本，再按新消息的宽度居中。
     label_->setText(shown);
     adjustSize();
 
-    // 定位：横向按父子宽度差居中（阴影边距左右对称，视觉上仍是居中）；
-    // 纵向取父控件高度的 15%，再减掉容器顶部的阴影边距，让“看得见的条”落在 15% 处。
+    // 纵向对齐可见文字条的上沿，扣除阴影边距。
     if (parentWidget()) {
         const int x = (parentWidget()->width() - width()) / 2;
         const int y = parentWidget()->height() * 3 / 20 - kShadowMargin;
         move(x, y);
     }
 
-    // 已隐藏时把透明度归零，保证 show() 的第一帧是全透明，不会闪一下上一次的残留值。
+    // 首次显示从透明开始，淡出中途替换消息则沿用当前透明度。
     if (!isVisible()) {
         opacity_effect_->setOpacity(0.0);
     }
     raise();
     show();
 
-    // 重置计时，让新消息拿到完整的 duration，否则上一条的 timeout 会提前把它收掉。
     timer_->start(duration);
     fade_in();
 }
@@ -121,7 +106,6 @@ void ToastWidget::hide_now() {
 }
 
 void ToastWidget::fade_in() {
-    // 停掉可能正在进行的淡出：连续快速调用时，旧动画不能继续和新动画抢同一个属性。
     animation_->stop();
     fading_out_ = false;
     animation_->setDuration(kFadeInMs);

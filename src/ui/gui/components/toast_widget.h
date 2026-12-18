@@ -12,38 +12,31 @@ class QPropertyAnimation;
 
 namespace gui {
 
-/// @brief 提示条显示时相对父控件定位，淡出后自动隐藏。
-/// @note 透明度挂在容器上、阴影挂在文字标签上：一个控件同时只能有一个 QGraphicsEffect，
-///       拆成两层才能既保留阴影又真正做淡入淡出（QWidget::setWindowOpacity 对子控件无效）。
+/// @brief 相对父控件定位的提示条，同时只显示一条消息。
 class ToastWidget : public QWidget {
     Q_OBJECT
 public:
-    /// @brief 构造提示条并立即隐藏；阴影、透明度动画与单发定时器在这里一次性准备好。
+    /// @brief 创建隐藏的提示条。
     /// @param parent 父控件，同时也是本控件的定位参照系，不能为空
     explicit ToastWidget(QWidget* parent);
 
-    /// @brief 显示一条提示，并重新开始倒计时。
-    /// @param msg 提示文本，过长时在右侧显示省略号
-    /// @param duration 从显示到开始淡出的毫秒数，包含淡入时间
-    /// @note 重复调用会停掉进行中的动画与计时，从当前透明度重新淡入，不会出现两条提示叠加。
+    /// @brief 从当前透明度淡入新消息，替换旧消息并重新计时。
+    /// @param msg 过长时右侧省略，悬停可看全文。
+    /// @param duration 从显示到开始淡出的毫秒数，包含淡入时间。
     void show_message(const QString& msg, int duration = 2500);
 
-    /// @brief 立即隐藏并复位：停掉计时与动画，不做淡出。
-    /// @note 用于局面切换（开局、读档）时收掉上一条提示，避免它跨局面残留在屏幕上。
+    /// @brief 停止计时和动画，立即隐藏，避免换局后残留旧提示。
     void hide_now();
 
 private:
-    /// @brief 从当前透明度渐变到完全不透明；重复调用时从动画当前值接着走，不会先跳回 0。
     void fade_in();
-    /// @brief 从当前透明度渐变到全透明，结束后隐藏；定时器超时时调用。
     void fade_out();
 
-    QLabel* label_ = nullptr;  ///< 文字与背景，样式表 QLabel#toast 的命中对象
-    QGraphicsOpacityEffect* opacity_effect_ =
-        nullptr;                               ///< 挂在容器上的透明度效果，动画驱动它的 opacity
-    QPropertyAnimation* animation_ = nullptr;  ///< 淡入/淡出共用一个动画，换方向时只改起止值
-    QTimer* timer_ = nullptr;                  ///< 单发定时器：超时后开始淡出；父对象是本控件
-    bool fading_out_{false};                   ///< 动画结束时据此区分“淡入完”与“该隐藏了”
+    QLabel* label_ = nullptr;
+    QGraphicsOpacityEffect* opacity_effect_ = nullptr;
+    QPropertyAnimation* animation_ = nullptr;
+    QTimer* timer_ = nullptr;
+    bool fading_out_{false};  ///< 共用动画结束时，只有淡出需要隐藏控件。
 };
 
 }  // namespace gui

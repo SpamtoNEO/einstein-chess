@@ -1,8 +1,5 @@
 /// @file src/ui/gui/main_gui.cpp
-/// @brief GUI 程序入口：建 QApplication、切工作目录、加载 QSS，再显示主窗口。
-///
-/// 与 CLI 的两点差异：工作目录固定到 exe 目录，存档库因此总落在 exe 旁边；
-/// QSS 从 qrc 读取，读失败只打日志、不阻断启动。
+/// @brief 初始化 Qt、工作目录、主题和音频，启动主窗口。
 
 #include <miniaudio.h>
 

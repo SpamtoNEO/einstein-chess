@@ -14,12 +14,8 @@ namespace gui {
 
 class AudioPlayer;
 
-/// @brief 执行开局动作，把异常转交给错误处理函数，避免穿出 Qt 事件循环。
-///
-/// 主窗口的开局流程会创建对局、切换页面；对局构造失败必须留在布阵页。
-/// 这个边界单独抽出来，测试可以直接注入抛异常的动作，不必打开模态对话框。
-/// @param start 开局动作；抛异常时不会继续执行后续页面切换
-/// @param on_error 接收 UTF-8 错误文案；未知异常给通用文案
+/// @brief 捕获开局异常并交给界面提示，避免异常离开 Qt 事件回调。
+/// @param on_error 接收错误消息，无法识别的异常使用通用提示。
 inline void run_guarded_start(const std::function<void()>& start,
                               const std::function<void(const QString&)>& on_error) {
     try {

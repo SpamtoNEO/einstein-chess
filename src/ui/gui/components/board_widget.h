@@ -14,36 +14,26 @@
 
 namespace gui {
 
-/// @brief 对局页提供棋盘快照和高亮位置，控件不判断走法是否合法。
-///
-/// 棋盘内容区以外的金属边框不接收落子。绘制与点击使用相同的网格坐标。
+/// @brief 绘制和点击共用网格坐标，边框及网格外的余数像素不参与走子。
 class BoardWidget : public QWidget {
     Q_OBJECT
 public:
     /// @brief 构造棋盘，等待首次 update_state()。
     explicit BoardWidget(QWidget* parent = nullptr);
 
-    /// @brief 用一整份对局快照加三组高亮信息刷新界面，内部只做保存并触发重绘。
-    /// @param state 当前对局快照，按值复制进成员，调用方之后改动不影响本控件
-    /// @param selected_pos 当前选中的棋子坐标；std::nullopt 表示没有选中任何棋子
-    /// @param selectable_pieces 本回合规则允许挑选的棋子位置，以细金圈提示
-    /// @param reachable_targets
-    /// 选中棋子的可达落点：空格画金点，有子的格子画四段短弧，包含可吃的己方棋子
-    /// @note 由调用方保证高亮坐标与 state 一致。
+    /// @brief 保存局面与高亮位置的副本，并请求重绘。
+    /// @pre 高亮位置与局面一致。可达落点包含能吃掉己方棋子的格子。
     void update_state(const core::GameState& state, std::optional<core::Pos> selected_pos,
                       const std::vector<core::Pos>& selectable_pieces,
                       const std::vector<core::Pos>& reachable_targets);
 
 signals:
-    /// @brief 棋盘被点击时发出，携带已换算好的棋盘坐标。
-    /// @note 只保证坐标落在棋盘内；是否轮到自己、该格有无棋子，全部由接收方判断。
+    /// @brief 左键点中棋格时发出。是否允许选子或落子由对局页判断。
     void cell_clicked(core::Pos pos);
 
 protected:
-    /// @brief 绘制棋盘、棋子和可操作提示。
     void paintEvent(QPaintEvent* event) override;
 
-    /// @brief 把点击位置换算成棋盘坐标并发出 cell_clicked；点在棋盘外则静默忽略。
     void mousePressEvent(QMouseEvent* event) override;
 
 private:
