@@ -70,9 +70,9 @@ QWidget* play_guide() {
     add_entry(*rules, QStringLiteral("选子"),
               QString::fromUtf8(ui::guide::kSelection) + QString::fromUtf8(ui::guide::kExample));
     add_entry(*rules, QStringLiteral("方向"), QString::fromUtf8(ui::guide::kDirections));
-    add_entry(
-        *rules, QStringLiteral("落子"),
-        QStringLiteral("点“掷骰子”，选带金圈的棋子。点金点走到空格，点金弧吃子。再点起点可取消。"));
+    add_entry(*rules, QStringLiteral("落子"),
+              QStringLiteral("点“掷骰子”，选带金圈的棋子。点金点走到空格，点虚线圈内的棋子会吃掉它"
+                             "。再点起点可取消。"));
     add_entry(
         *rules, QStringLiteral("吃子"),
         QString::fromUtf8(ui::guide::kCapture) + QStringLiteral("图中红 4 能吃蓝 3，也能吃红 5。"));

@@ -569,7 +569,7 @@ void GameWidget::update_status(const core::GameState& state,
                 targets.begin(), targets.end(),
                 [&](core::Pos pos) { return state.board.at(pos).side == state.current_side; });
             status_label_->setText(can_capture_own
-                                       ? QStringLiteral("点高亮的己子会吃掉它")
+                                       ? QStringLiteral("点虚线圈内的己子会吃掉它")
                                        : QStringLiteral("你掷出了 %1 点 · 请走棋").arg(dice_text));
             roll_btn_->setEnabled(false);
         }
