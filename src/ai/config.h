@@ -1,12 +1,8 @@
 /// @file src/ai/config.h
 /// @brief AI 的搜索、评估与组合配置。
 ///
-/// 搜索算法与评估函数是两个正交维度：
-/// - `SearchKind` 决定走子搜索形态；
-/// - `EvalKind` 决定静态评估方法。
-///
-/// `PlayerConfig` 把两者与各自的参数放在一起，作为 `decide_move()` 的唯一配置入口。
-/// 档位预设（`LevelPreset`）只是 `PlayerConfig` 的具名组合，不参与算法分发。
+/// PlayerConfig 指定走子策略、可用的静态评估和参数。
+/// 预设为配置提供名称，decide_move 只读取配置。
 
 #pragma once
 
@@ -17,9 +13,7 @@
 
 namespace ai {
 
-/// @brief 决策者种类：搜索算法与启发式策略放在同一维度，因为它们都由 `decide_move()` 分发。
-///
-/// 自定义对手和配对赛都可直接选择算法。玩家菜单的预设另见 `kLevelPresets`。
+/// @brief 走子策略。自定义对手和配对赛都可直接选用，玩家预设见 kLevelPresets。
 enum class SearchKind : std::uint8_t {
     Random,          ///< 均匀随机，作为基线。
     Expectiminimax,  ///< 固定深度或迭代加深的期望搜索。

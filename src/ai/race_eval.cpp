@@ -171,8 +171,8 @@ RaceCodes RaceCodes::after(const core::Board& board, const core::Move& move) con
     return next;
 }
 
-// 双方都按竞速表独立推进时的胜率：P(我方 T <= 对方 T)。
-// 当前行棋方先手，所以 t 相同时算我方赢。
+// 先算当前行棋方先到达的概率，再换算为 root 的视角。
+// 双方所需手数相同时，当前行棋方先走，按它获胜计算。
 double RaceCodes::win_rate(const core::GameState& state, core::Side root) const {
     if (state.winner != core::Side::None) {
         return state.winner == root ? 1.0 : 0.0;

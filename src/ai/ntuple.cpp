@@ -99,8 +99,7 @@ float read_float(const std::vector<std::uint8_t>& bytes, std::size_t& offset) {
     return value;
 }
 
-// 权重文件的合法长度由格式常量唯一决定：头部 + tuple 表 + 权重 + 校验和。
-// 读取时按这个长度精确分配，不信任文件自己报告的大小（伪造长度会触发巨额分配）。
+// 先按固定布局计算文件长度，确认匹配后再分配读入缓冲区。
 constexpr std::size_t kWeightFileSize = kMagic.size() + 5U * sizeof(std::uint32_t) +
                                         kNtupleTupleCount * kNtupleTupleSize +
                                         kNtupleWeightCount * sizeof(float) + sizeof(std::uint64_t);
@@ -208,8 +207,7 @@ NtupleWeights NtupleWeights::load(const std::string& path) {
             }
         }
     }
-    // 文件里的 tuple 布局必须与编译期常量一致：拿别的布局训练出来的权重算出的
-    // 索引完全不同，静默加载会把棋力变成噪声。
+    // tuple 内的格子顺序决定权重下标。即使总长度相同，布局不同的文件也不能混用。
     for (std::size_t i = 0; i < result.tuples_.size(); ++i) {
         if (result.tuples_[i].cells != kTuples[i].cells) {
             throw std::runtime_error("n-tuple 权重文件的 tuple 布局与本程序不符: " + path);

@@ -31,7 +31,7 @@ namespace ai::detail {
 
 namespace {
 
-// 终局值略高于/低于任何 [0,1] 的胜率，并让"更早获胜/更晚失败"更优。
+// 同一轮搜索中，越早达到终局，剩余深度越大。微小的加减分偏向早胜和晚败。
 constexpr double kTerminalDepthBonus = 1.0e-6;
 
 // 取消请求和时钟共用检查间隔，避免在每个节点读取。
@@ -112,7 +112,6 @@ double terminal_value(core::Side winner, core::Side root, int depth) {
     if (winner == core::Side::None) {
         return 0.0;
     }
-    // 加/减 depth 让"更早获胜"优于"更晚获胜"，"更晚失败"优于"更早失败"。
     if (winner == root) {
         return 1.0 + kTerminalDepthBonus * static_cast<double>(depth);
     }
@@ -153,7 +152,7 @@ double move_node_impl(const core::GameState& state, int depth, core::Side root,
 
     const auto moves = core::rules::collect_legal_moves(state.rules_view());
     if (moves.empty()) {
-        // 正常对局不会出现；搜索到异常局面时退化为静态评估，而不是抛异常中断整次搜索。
+        // 非终局却没有合法走法时，返回当前局面的静态分数。
         return eval.value(state, root);
     }
 
@@ -330,7 +329,7 @@ SearchOutcome choose_expectiminimax(const core::GameState& state,
         }
     }
     if (moves.size() == 1) {
-        // 唯一着法无需搜索：不消耗预算，也不改变对外语义。
+        // 唯一走法无需消耗搜索预算，完成深度保持为零。
         return outcome;
     }
 

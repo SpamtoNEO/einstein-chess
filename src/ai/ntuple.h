@@ -93,11 +93,9 @@ private:
 /// @return 找到的路径；都不存在时返回首个候选路径，交给加载器报错
 [[nodiscard]] std::string default_ntuple_weights_path();
 
-/// @brief 每个线程按绝对路径和修改时间缓存最近使用的两份权重。
-/// @param path 权重文件路径
-/// @return 当前线程的缓存引用，对应文件重新加载、被淘汰或线程退出前有效
-/// @throws std::runtime_error 文件不存在、读取失败或格式不符
-/// @note 文件被替换时按修改时间判定并重新加载，因此训练完新权重不必重启进程。
+/// @brief 每个线程缓存最近使用的两份权重。按绝对路径匹配，修改时间变化时重新加载。
+/// @return 对缓存的借用。只在当前线程使用，重新加载、条目被替换或线程退出后不再保留。
+/// @throws std::runtime_error 无法解析路径、读取文件或校验权重。
 [[nodiscard]] const NtupleWeights& cached_ntuple_weights(const std::string& path);
 
 }  // namespace ai::detail

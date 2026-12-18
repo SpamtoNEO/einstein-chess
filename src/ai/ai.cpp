@@ -142,8 +142,6 @@ bool token_equals(std::string_view lhs, std::string_view rhs) {
     return true;
 }
 
-// 所有档位共用的前置检查：走子只在“某一方思考中”的阶段有语义，放在分发之前，
-// 保证切换档位不改变调用方看到的错误行为。
 void require_thinking_phase(const core::GameState& state) {
     if (state.phase != core::Phase::Thinking) {
         throw std::invalid_argument("现在还不能移动");
@@ -277,7 +275,6 @@ const PlayerConfig& level_preset(Level level) {
 }
 
 double estimate_win_rate(const core::GameState& state) {
-    // 对外接口固定按"当前行棋方"解释；search 内部则显式传根方。
     if (state.current_side == core::Side::None) {
         return 0.0;
     }
@@ -309,8 +306,7 @@ core::Move decide_move(const core::GameState& state, const PlayerConfig& config,
                        const std::atomic_bool* cancelled) {
     detail::check_cancelled(cancelled);
     require_thinking_phase(state);
-    // 入口校验局面：搜索内部对"棋子位置与骰面是否自洽"是暗含假设的，外部传进来的
-    // 坏局面会让搜索给出穿越棋盘的着法，而不是在调用边界报错。
+    // 搜索会复用已枚举的走法，只在进入算法前做一次完整局面校验。
     core::require_valid_state(state);
     if (!is_valid_player_config(config)) {
         throw std::invalid_argument("不支持的 AI 搜索/评估组合");

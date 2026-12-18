@@ -1,9 +1,6 @@
 /// @file src/ai/ai.h
 /// @brief 布阵、电脑预设与走子决策接口。
-///
-/// 各预设共用同一套布阵，走子策略由对局的 `PlayerConfig` 决定。
-/// 决策只读传入的局面，合法着法与胜负判定复用 core。
-/// 决策线程各自维护随机种子和 n-tuple 权重缓存。
+/// @note 决策只读局面。每个决策线程独立维护随机种子和 n-tuple 权重缓存。
 
 #pragma once
 
@@ -87,9 +84,7 @@ inline const auto kBotzoneConfig = [] {
 }();
 
 /// @brief 电脑各档位共用的固定布阵，按己方初始格的顺序排列棋子编号。
-/// @note `{1,2,5,6,3,4}` 与 `{6,5,2,1,4,3}` 在规则下完全等价：把棋子号码映射为 7-k、
-///       同时把骰面映射为 7-d，"骰到几走几、死了找左右邻居"的选子规则逐条对应，
-///       因此两者是同一个布阵的两种写法。
+/// @note 棋子编号与骰点同时按 7 − n 反转，选子规则仍一一对应，较小和较大的方向互换。
 inline constexpr core::Board::Layout kDefaultLayout{1, 2, 5, 6, 3, 4};
 
 /// @brief 命令行、图形界面和配对赛的默认预设。
@@ -130,26 +125,20 @@ inline constexpr Level kDefaultLevel = Level::Search;
 /// @throws std::invalid_argument 没有对应的预设。
 [[nodiscard]] const PlayerConfig& level_preset(Level level = kDefaultLevel);
 
-/// 返回该方的布阵方案，即 `kDefaultLayout`。
-/// 返回值语义与 core::Board::setup_custom 的 layout 参数一致：
-/// 下标 i 对应己方第 i 个初始格（红方自左上、蓝方自右下按固定顺序排列）。
-/// @note 各档位共用同一套布阵，因此本接口不接受 `Level`；档位差异只体现在走子决策上。
-/// @note 红蓝两侧使用同一个数组即可：棋盘与初始区在 180° 旋转下互换，
-///       所以"红方用 L"与"蓝方用 L"是同一局面的旋转像。
-/// @note 布阵与种子无关；种子只影响走子决策。
+/// @brief 所有电脑对手均返回 kDefaultLayout，布阵与随机种子无关。
+/// @note 两方初始格互为 180° 旋转，红蓝使用同一排列即可。
 [[nodiscard]] core::Board::Layout decide_layout();
 
 /// @brief 提前加载并校验四子表，后续搜索共用这份只读数据。
 /// @throws std::runtime_error 无法读取文件或校验失败。
 void preload_endgame_table();
 
-/// @brief 显式设置随机种子，便于测试/复现。
-/// 在执行决策的线程调用。走子时用种子和局面构造随机引擎，限时搜索仍受负载影响。
+/// @brief 设置当前线程的 AI 随机种子。相同局面使用相同的抽签序列。
+/// @note 在执行决策的线程调用。限时和跨手缓存可能改变实际完成的搜索。
 void set_random_seed(std::uint32_t seed);
 
-/// @brief 估算当前行棋方的胜率，范围 [0, 1]。
-/// 通过单方竞速分布表合成，不设"材料价值"项；终局直接返回 0/1。
-/// @note 仅用于诊断和测试，始终返回竞速评估，不随玩家的评估配置变化。
+/// @brief 用竞速表估算当前行棋方的胜率，仅供诊断与测试。
+/// @return 结果在 [0, 1] 内。未指定行棋方时返回 0，否则终局按该方胜负返回 1 或 0。
 [[nodiscard]] double estimate_win_rate(const core::GameState& state);
 
 /// @brief 同一局内连续决策共用的搜索缓存。新开一局或重放完整历史前调用 clear()。
@@ -171,7 +160,7 @@ private:
 /// @brief 按搜索/评估组合选择一步走法。
 /// @param state 当前对局状态，只读
 /// @param config 通过 is_valid_player_config() 校验的算法与评估配置。
-/// @param cache 可选的对局缓存。留空时每次决策独立，重放固定节点预算时应留空。
+/// @param cache 可选的对局缓存，搜索可能写入或清空它。独立复跑固定节点预算时应留空。
 /// @param cancelled 本次请求的取消标志，可留空。调用方须保持它有效至决策结束。
 /// @return 一步合法走法
 /// @throws SearchCancelled 检测到调用方取消
