@@ -529,10 +529,11 @@ void GameWidget::update_ui() {
     board_widget_->update_state(state, selected_pos_, selectable_pos, reachable_pos);
     dice_widget_->set_dice(state.current_dice);
 
-    update_status(state);
+    update_status(state, reachable_pos);
 }
 
-void GameWidget::update_status(const core::GameState& state) {
+void GameWidget::update_status(const core::GameState& state,
+                               const std::vector<core::Pos>& targets) {
     // 中止优先于一切：不显示回合文案，也不允许掷骰。
     if (abort_reason_) {
         turn_pill_->setText(QStringLiteral("异常"));
@@ -564,8 +565,12 @@ void GameWidget::update_status(const core::GameState& state) {
             status_label_->setText(QStringLiteral("轮到你了 · 请掷骰子"));
             roll_btn_->setEnabled(true);
         } else {
-            status_label_->setText(QStringLiteral("你掷出了 ") + dice_text +
-                                   QStringLiteral(" 点 · 请走棋"));
+            const bool can_capture_own = std::any_of(
+                targets.begin(), targets.end(),
+                [&](core::Pos pos) { return state.board.at(pos).side == state.current_side; });
+            status_label_->setText(can_capture_own
+                                       ? QStringLiteral("点高亮的己子会吃掉它")
+                                       : QStringLiteral("你掷出了 %1 点 · 请走棋").arg(dice_text));
             roll_btn_->setEnabled(false);
         }
     } else {

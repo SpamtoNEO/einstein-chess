@@ -132,7 +132,7 @@ private:
     /// @brief 按当前 GameState 统一刷新棋盘高亮、骰子、状态文案与掷骰按钮可用性。
     void update_ui();
     /// @brief 同步更新回合标记、提示和掷骰按钮，避免提示与可用操作矛盾。
-    void update_status(const core::GameState& state);
+    void update_status(const core::GameState& state, const std::vector<core::Pos>& targets);
     /// @brief 取消延迟动作、正在运行的搜索和待落子的结果。
     /// @note 开新局与读档必须先调用它，否则上一局排队的回调会作用到新局上。
     void cancel_pending_actions();

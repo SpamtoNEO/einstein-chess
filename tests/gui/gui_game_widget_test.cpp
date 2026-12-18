@@ -181,6 +181,11 @@ void check_capture_or_reselect(GamePage& page) {
                                           3);
     page.start(two_choices);
     click_cell(page.board, {1, 1});
+    const auto warning = QStringLiteral("吃掉");
+    expect(test_support::has_label(page.widget, warning), "选中的棋子可以自吃时提醒玩家");
+    click_cell(page.board, {1, 1});
+    expect(!test_support::has_label(page.widget, warning), "取消选择后恢复掷骰提示");
+    click_cell(page.board, {1, 1});
     click_cell(page.board, {1, 2});
     expect(page.history->count() == 1 &&
                page.history->item(0)->text().contains(QStringLiteral("吃 R4")),
@@ -189,6 +194,7 @@ void check_capture_or_reselect(GamePage& page) {
 
     page.widget.load_game_state(two_choices, ai::PlayerConfig{ai::SearchKind::Random}, {});
     click_cell(page.board, {1, 2});
+    expect(!test_support::has_label(page.widget, warning), "只能改选时不提示自吃");
     click_cell(page.board, {1, 1});
     expect(page.history->count() == 0, "反向点击只能改选，不落子");
     click_cell(page.board, {2, 1});
