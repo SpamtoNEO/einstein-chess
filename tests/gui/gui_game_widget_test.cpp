@@ -221,6 +221,11 @@ void check_capture_and_review(GamePage& page) {
                test_support::has_label(*page.result, "最后一枚"),
            "吃光对手后说明获胜原因");
     expect(page.events.captures == 1 && page.events.victories == 1, "最后一次吃子也有胜利提示");
+    // 在第一帧就最小化。恢复后仍应走完淡入，不能留下一层透明遮罩。
+    page.widget.showMinimized();
+    QApplication::processEvents();
+    page.widget.showNormal();
+    QApplication::processEvents();
     auto* save = test_support::find_button(page.widget, QStringLiteral("保存"));
     expect(test_support::wait_until(
                [&] {
@@ -229,6 +234,20 @@ void check_capture_and_review(GamePage& page) {
                },
                3000, "结算层淡入"),
            "淡入后鼠标可以点到查看棋盘按钮");
+    auto* exit = test_support::find_button(*page.result, QStringLiteral("返回主页"));
+    if (exit) {
+        page.review->setFocus();
+        QKeyEvent tab(QEvent::KeyPress, Qt::Key_Tab, Qt::NoModifier);
+        QApplication::sendEvent(page.review, &tab);
+        expect(exit->hasFocus(), "从查看棋盘按 Tab 切到结算卡片的返回主页");
+        QApplication::sendEvent(exit, &tab);
+        expect(page.review->hasFocus(), "再次按 Tab 留在结算卡片");
+        QKeyEvent backtab(QEvent::KeyPress, Qt::Key_Backtab, Qt::ShiftModifier);
+        QApplication::sendEvent(page.review, &backtab);
+        expect(exit->hasFocus(), "反向切换焦点也不会选中棋盘后的操作");
+    } else {
+        expect(false, "结算卡片提供返回主页");
+    }
     page.review->click();
     expect(!page.result->isVisible() && save != nullptr && save->isEnabled() &&
                page.history->count() == before_capture + 1,
