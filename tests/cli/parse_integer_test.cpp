@@ -34,7 +34,7 @@ void test_uint32() {
     expect(!parse::uint32("abc").has_value(), "uint32 拒绝非数字");
     expect(!parse::uint32("0x10").has_value(), "uint32 拒绝十六进制前缀，种子只有十进制一种写法");
 
-    const std::string too_large = std::to_string(
+    const auto too_large = std::to_string(
         static_cast<unsigned long long>(std::numeric_limits<std::uint32_t>::max()) + 1ULL);
     expect(!parse::uint32(too_large).has_value(), "uint32 拒绝超过 std::uint32_t 最大值的输入");
 }

@@ -42,8 +42,8 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     gui::DiceWidget widget;
     widget.resize(widget.height(), widget.height());
-    const QImage empty = render_dice(widget, std::nullopt);
-    const QImage invalid = render_dice(widget, 0);
+    const auto empty = render_dice(widget, std::nullopt);
+    const auto invalid = render_dice(widget, 0);
     expect(invalid != empty, "非法点数与未掷骰可以区分");
     expect(render_dice(widget, core::kDiceFaceCount + 1) == invalid, "越界点数显示相同的错误标记");
 

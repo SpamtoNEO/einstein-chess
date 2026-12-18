@@ -154,7 +154,7 @@ constexpr std::array<parse::OptionSpec, 6> kOptionSpecs{{
     parse::Args args(argc, argv, kOptionSpecs);
     parse::Args::Option option;
     while (true) {
-        const parse::Args::Status status = args.next(option);
+        const auto status = args.next(option);
         if (status == parse::Args::Status::Done) {
             break;
         }
@@ -247,7 +247,7 @@ void measure_latency(const core::GameState& state, std::string_view name,
     samples.reserve(static_cast<std::size_t>(repeats));
     for (int i = 0; i < repeats; ++i) {
         const auto start = std::chrono::steady_clock::now();
-        [[maybe_unused]] const auto move = ai::decide_move(state, config);
+        [[maybe_unused]] const auto ignored = ai::decide_move(state, config);
         const auto end = std::chrono::steady_clock::now();
         const std::chrono::duration<double, std::milli> elapsed = end - start;
         samples.push_back(elapsed.count());

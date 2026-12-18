@@ -136,7 +136,7 @@ void check_names() {
         }
         expect(rejected, "拒绝全空白、控制字符和无效 UTF-8");
     }
-    const std::string full_name = std::string(60, 'x') + "🎲";
+    const auto full_name = std::string(60, 'x') + "🎲";
     expect(manager.try_create_save(full_name, game, ai::level_preset()),
            "四字节字符可以正好用完名称长度");
     expect(!manager.try_create_save(full_name, make_game(2), ai::level_preset()),

@@ -141,7 +141,7 @@ core::GameState settle(const core::GameState& state, const core::Move& move) {
 
     const bool red_gone = next.board.count_pieces(core::Side::Red) == 0;
     const bool blue_gone = next.board.count_pieces(core::Side::Blue) == 0;
-    core::Side winner = core::Side::None;
+    auto winner = core::Side::None;
     if (red_gone) {
         winner = core::Side::Blue;
     } else if (blue_gone) {

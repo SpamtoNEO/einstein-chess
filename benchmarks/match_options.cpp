@@ -451,7 +451,7 @@ void print_usage(std::ostream& out) {
     parse::Args args(argc, argv, kOptionSpecs);
     parse::Args::Option option;
     while (true) {
-        const parse::Args::Status status = args.next(option);
+        const auto status = args.next(option);
         if (status == parse::Args::Status::Done) {
             break;
         }

@@ -93,7 +93,7 @@ void check_invalid_schema(const std::string& columns) {
     expect(load_throws(manager, "missing"), "存档表损坏时读档报错");
     bool list_rejected = false;
     try {
-        [[maybe_unused]] const auto names = manager.list_saves();
+        [[maybe_unused]] const auto ignored = manager.list_saves();
     } catch (const std::runtime_error&) {
         list_rejected = true;
     }

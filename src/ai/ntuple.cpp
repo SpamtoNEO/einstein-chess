@@ -267,7 +267,7 @@ void NtupleWeights::save(const std::string& path) const {
     // 用专属临时目录隔离并发写入。写完后用硬链接创建目标，已有同名文件时链接会失败。
     const auto target = std::filesystem::u8path(path);
     const auto staging_dir = std::filesystem::u8path(path + ".tmp");
-    const std::filesystem::path staging_file = staging_dir / "ntuple.bin";
+    const auto staging_file = staging_dir / "ntuple.bin";
 
     std::error_code error;
     if (!std::filesystem::create_directory(staging_dir, error)) {

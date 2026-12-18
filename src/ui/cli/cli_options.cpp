@@ -44,7 +44,7 @@ std::optional<Options> parse_options(int argc, char* argv[]) {
     parse::Args args(argc, argv, kOptionSpecs);
     parse::Args::Option option;
     while (true) {
-        const parse::Args::Status status = args.next(option);
+        const auto status = args.next(option);
         if (status == parse::Args::Status::Done) {
             break;
         }

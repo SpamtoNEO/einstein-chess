@@ -88,7 +88,7 @@ void prepare_opponent(const PlayerConfig& config) {
     if (config.eval == EvalKind::Ntuple) {
         const auto path = config.weights_path.empty() ? detail::default_ntuple_weights_path()
                                                       : config.weights_path;
-        [[maybe_unused]] const auto& weights = detail::cached_ntuple_weights(path);
+        [[maybe_unused]] const auto& ignored = detail::cached_ntuple_weights(path);
     }
     if (config.endgame_enabled()) {
         preload_endgame_table();

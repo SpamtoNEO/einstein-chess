@@ -70,7 +70,7 @@ int Board::count_pieces(Side side) const {
     if (side == Side::None) {
         return 0;
     }
-    const std::pair<int, int> counts = count_both_pieces();
+    const auto counts = count_both_pieces();
     return side == Side::Red ? counts.first : counts.second;
 }
 

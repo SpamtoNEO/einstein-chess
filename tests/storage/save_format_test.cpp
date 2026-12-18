@@ -44,7 +44,7 @@ public:
                          const std::string& opponent = kOpponent) {
         write(data, opponent);
         try {
-            [[maybe_unused]] const auto result = load();
+            [[maybe_unused]] const auto ignored = load();
             expect(false, reason);
         } catch (const std::runtime_error&) {
             expect(true, reason);
