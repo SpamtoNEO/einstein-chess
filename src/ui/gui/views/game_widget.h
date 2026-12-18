@@ -24,6 +24,8 @@
 
 namespace gui {
 
+class ResultOverlay;
+
 /// @brief 对局主界面：左侧棋盘，右侧骰子与历史记录，顶部状态文案与三个操作按钮。
 ///
 /// 人类固定占用 GameState::player1_side，另一方由 ai::decide_move 接管。
@@ -115,6 +117,8 @@ private:
     void start_ai_search();
     /// @brief 结果到达、展示结束、保存关闭三个条件都满足时才处理本手。
     void finish_ai_turn();
+    /// @brief 落子后刷新棋盘、保存现场，再展示胜负或安排下一回合。
+    void after_move();
     /// @brief 用悬浮 Toast 提示一句，到期自动消失。
     /// @param msg 提示正文
     void show_message(const QString& msg);
@@ -148,6 +152,7 @@ private:
     QLabel* status_label_ = nullptr;         ///< 顶部状态文案
     QLabel* turn_pill_ = nullptr;            ///< 回合徽标，常驻显示“你 / 电脑”，颜色随状态变
     ToastWidget* toast_ = nullptr;           ///< 悬浮提示，构造末尾创建并先隐藏
+    ResultOverlay* result_ = nullptr;        ///< 本局最后一手落定后才显示
     QPushButton* roll_btn_ = nullptr;        ///< 掷骰子，可用性完全由 update_ui() 决定
     QPushButton* exit_btn_ = nullptr;        ///< 返回主页，任何时候都可用
     QPushButton* save_btn_ = nullptr;        ///< 保存；未开局/中止时禁用，其余时刻可点

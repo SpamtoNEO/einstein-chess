@@ -37,6 +37,10 @@ inline constexpr QRgb kAccent = 0xFFE0A84E;
 inline constexpr QRgb kAccentHover = 0xFFEFBB69;
 inline constexpr QRgb kAccentPress = 0xFFC08F3D;
 
+// ---- 结算插画 ----
+inline constexpr QRgb kTrophyLight = 0xFFFFF2BD;  ///< 奖杯高光
+inline constexpr QRgb kTrophyGlow = 0xFF453624;   ///< 奖杯背后的暖光
+
 // ---- 阵营：只用于棋盘与阵营徽标 ----
 inline constexpr QRgb kRed = 0xFFE05A4E;
 inline constexpr QRgb kRedLight = 0xFFEA6A5D;

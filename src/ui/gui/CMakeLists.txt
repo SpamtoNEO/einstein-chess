@@ -11,6 +11,7 @@ add_library(einstein_gui_lib STATIC
 
     components/board_widget.cpp
     components/dice_widget.cpp
+    components/result_overlay.cpp
     components/toast_widget.cpp
 
     dialogs/setup_dialog.cpp

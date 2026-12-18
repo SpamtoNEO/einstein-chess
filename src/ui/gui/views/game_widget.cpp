@@ -9,6 +9,7 @@
 
 #include <QDebug>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QMessageBox>
 #include <QScopeGuard>
@@ -25,6 +26,7 @@
 #include <vector>
 
 #include "ai/ai.h"
+#include "components/result_overlay.h"
 #include "core/rules.h"
 #include "dialogs/save_load_dialog.h"
 #include "storage/save_manager.h"
@@ -68,7 +70,11 @@ GameWidget::GameWidget(QWidget* parent) : QWidget(parent), roll_timer_(this), ai
     // 页面底色由 style.qss 的 #gamePage 提供。
     setObjectName("gamePage");
 
-    auto* main_layout = new QVBoxLayout(this);
+    // 对局和结算层共用同一格，窗口缩放时由布局同步两者的范围。
+    auto* layers = new QGridLayout(this);
+    layers->setContentsMargins(0, 0, 0, 0);
+    auto* main_layout = new QVBoxLayout();
+    layers->addLayout(main_layout, 0, 0);
     main_layout->setContentsMargins(20, 16, 20, 20);
     main_layout->setSpacing(16);
 
@@ -149,8 +155,11 @@ GameWidget::GameWidget(QWidget* parent) : QWidget(parent), roll_timer_(this), ai
     roll_btn_->setEnabled(false);
     save_btn_->setEnabled(false);
 
-    // 浮层不参与布局，只在 show_message 时出现。
+    // 临时提示只占自身大小，结算层覆盖整个对局页。
     toast_ = new ToastWidget(this);
+    result_ = new ResultOverlay(this);
+    layers->addWidget(result_, 0, 0);
+    connect(result_, &ResultOverlay::exit_requested, this, &GameWidget::on_exit_clicked);
 
     // 工作对象在它所属的线程销毁。两边通过队列提交任务和交付结果。
     auto* worker = new AiWorker;
@@ -366,8 +375,19 @@ void GameWidget::on_cell_clicked(core::Pos pos) {
 
     selected_pos_.reset();
     add_history_log(format_move(QStringLiteral("你"), state, from, pos), true);
+    after_move();
+}
+
+void GameWidget::after_move() {
     update_ui();
     snapshot_scene();
+    // 只在实际落子时触发。读入终局存档或刷新界面时，保留棋盘供查看。
+    const auto& state = game_.get_state();
+    if (state.phase == core::Phase::GameOver) {
+        toast_->hide_now();
+        result_->show_result(state);
+        return;
+    }
     trigger_ai_if_needed();
 }
 
@@ -419,6 +439,7 @@ void GameWidget::resume_action_timers(const PendingActions& paused) {
 }
 
 void GameWidget::cancel_pending_actions() {
+    result_->hide();
     roll_timer_.stop();
     ai_timer_.stop();
     if (ai_task_) {
@@ -507,15 +528,11 @@ void GameWidget::finish_ai_turn() {
 
         game_.make_move(move.from, move.to);
         add_history_log(log, false);
-        update_ui();
-        snapshot_scene();
+        after_move();
     } catch (const std::exception& e) {
         qDebug() << "AI 异常:" << e.what();
         abort_game(QStringLiteral("电脑走子失败: %1").arg(QString::fromUtf8(e.what())));
-        return;
     }
-
-    trigger_ai_if_needed();
 }
 
 void GameWidget::update_ui() {

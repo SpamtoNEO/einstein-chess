@@ -3,10 +3,11 @@
 ///
 /// 检查选子、改选、吃子和终局时的界面反馈。
 /// 用真实鼠标事件驱动，不直接调用槽函数，这样坐标换算与信号连接也在检查范围内。
-/// 载入的局面固定为“轮到红方、骰点 3”，避免依赖随机骰子。
+/// 载入的局面固定骰点，避免依赖随机骰子。
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QKeyEvent>
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QPointF>
@@ -18,10 +19,13 @@
 
 #include "ai/ai.h"
 #include "components/board_widget.h"
+#include "components/result_overlay.h"
 #include "core/board.h"
+#include "core/game.h"
 #include "core/game_state.h"
 #include "core/types.h"
 #include "gui_fixture.h"
+#include "qt_wait.h"
 #include "test_directory.h"
 #include "test_support.h"
 #include "views/game_widget.h"
@@ -85,9 +89,11 @@ int main(int argc, char** argv) {
 
     auto* board = widget.findChild<gui::BoardWidget*>();
     auto* history = widget.findChild<QListWidget*>("historyList");
+    auto* result = widget.findChild<gui::ResultOverlay*>();
     test_support::expect(board != nullptr, "对局页有棋盘控件");
     test_support::expect(history != nullptr, "对局页有历史列表");
-    if (board == nullptr || history == nullptr) {
+    test_support::expect(result != nullptr, "对局页有结算层");
+    if (board == nullptr || history == nullptr || result == nullptr) {
         return test_support::finish();
     }
 
@@ -99,6 +105,7 @@ int main(int argc, char** argv) {
     click_cell(board, {1, 2});
 
     test_support::expect(history->count() == before + 1, "点击走子后历史多出一条");
+    test_support::expect(!result->isVisible(), "普通走子不展示结算层");
     if (history->count() > before) {
         const QString log = history->item(before)->text();
         test_support::expect(log.contains(QStringLiteral("(0,2)→(1,2)")), "历史记录写明起点与终点");
@@ -148,6 +155,26 @@ int main(int argc, char** argv) {
             history->item(before_capture)->text().contains(QStringLiteral("吃 B1")),
             "历史记录写明被吃的棋子");
     }
+    test_support::expect(result->isVisible() && test_support::has_label(*result, "你赢了") &&
+                             test_support::has_label(*result, "最后一枚"),
+                         "吃光对手后说明获胜原因");
+    auto* review = test_support::find_button(*result, QStringLiteral("查看棋盘"));
+    auto* save = test_support::find_button(widget, QStringLiteral("保存"));
+    if (review == nullptr) {
+        test_support::expect(false, "结算层提供查看棋盘按钮");
+        return test_support::finish();
+    }
+    test_support::expect(
+        test_support::wait_until(
+            [&] {
+                return widget.childAt(review->mapTo(&widget, review->rect().center())) == review;
+            },
+            3000, "结算层淡入"),
+        "淡入后鼠标可以点到查看棋盘按钮");
+    review->click();
+    test_support::expect(!result->isVisible() && save != nullptr && save->isEnabled() &&
+                             history->count() == before_capture + 1,
+                         "关闭结算层后保留历史，仍可保存终局");
 
     // 终局：红 3 走到 (4,4) 直接获胜，状态栏显示获胜文案，掷骰按钮不可再按。
     widget.load_game_state(winning_state(), ai::Level::Random, core::RngState{});
@@ -157,6 +184,46 @@ int main(int argc, char** argv) {
                          "终局状态栏显示获胜方");
     auto* roll = test_support::find_button(widget, QString::fromUtf8("掷骰子"));
     test_support::expect(roll != nullptr && !roll->isEnabled(), "终局后掷骰按钮不可用");
+    test_support::expect(
+        result->isVisible() && test_support::has_label(*result, "红方率先抵达目标角"),
+        "进角获胜与吃光获胜显示不同原因");
+
+    // 读回同一终局时，即使上一场动画尚未结束，也应该直接展示棋盘。
+    const auto finished = core::apply_move_and_settle(winning_state(), {3, 4}, {4, 4});
+    widget.load_game_state(finished, ai::Level::Random, {});
+    app.processEvents();
+    test_support::expect(!result->isVisible() && test_support::has_label(widget, "红方 获胜"),
+                         "终局读档保留胜者，不重播结算");
+
+    auto blue = test_support::make_thinking_state(core::Side::Blue, 3);
+    blue.player1_side = core::Side::Blue;
+    test_support::put_piece(blue, {0, 1}, core::Side::Blue, 3);
+    test_support::put_piece(blue, {4, 0}, core::Side::Red, 1);
+    widget.load_game_state(blue, ai::Level::Random, {});
+    click_cell(board, {0, 1});
+    click_cell(board, {0, 0});
+    test_support::expect(result->isVisible() && test_support::has_label(*result, "你赢了") &&
+                             test_support::has_label(*result, "蓝方"),
+                         "玩家执蓝进角也显示胜利");
+    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QCoreApplication::sendEvent(review, &escape);
+    test_support::expect(!result->isVisible(), "Esc 回到终局棋盘");
+
+    // 玩家仍执蓝。红方电脑位于最后一列，只能向下进角。
+    auto ai_win = winning_state();
+    ai_win.player1_side = core::Side::Blue;
+    widget.set_action_delays(1, 1, 1);
+    widget.load_game_state(ai_win, ai::Level::Random, {});
+    test_support::expect(
+        test_support::wait_until([&] { return result->isVisible(); }, 3000, "电脑走完最后一手") &&
+            test_support::has_label(*result, "你输了") && history->count() == 1,
+        "电脑进角后保留最后一手，按玩家视角显示落败");
+    bool left = false;
+    QObject::connect(&widget, &gui::GameWidget::exit_to_menu, [&] { left = true; });
+    if (auto* exit = test_support::find_button(*result, QStringLiteral("返回主页"))) {
+        exit->click();
+    }
+    test_support::expect(left && !result->isVisible(), "从结算层直接返回主页");
 
     return test_support::finish();
 }

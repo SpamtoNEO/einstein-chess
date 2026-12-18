@@ -63,6 +63,16 @@ QLabel#statusLabel {
     font-weight: 600;
 }
 
+QLabel#resultTitle {
+    font-size: 30px;
+    font-weight: 700;
+}
+
+QLabel#resultReason {
+    color: #93A1B6;
+    font-size: 15px;
+}
+
 /* 阵营徽标：常驻显示“现在轮到谁”，比只在状态文字里说一句更醒目 */
 QLabel#turnPill {
     color: #93A1B6;
@@ -148,6 +158,11 @@ QPushButton:hover {
 
 QPushButton:pressed {
     background-color: #171D27;
+}
+
+#resultCard QPushButton:focus {
+    outline: none;
+    border: 1px solid #E7EDF5;
 }
 
 QPushButton:disabled {
