@@ -1,7 +1,7 @@
-/// @file src/ui/gui/dialogs/opponent_dialog.cpp
-/// @brief 根据算法切换表单，确认时只读取参与本局决策的参数。
+/// @file src/ui/gui/components/opponent_editor.cpp
+/// @brief 根据算法切换表单，只校验参与本局决策的参数。
 
-#include "opponent_dialog.h"
+#include "opponent_editor.h"
 
 #include <QFileDialog>
 #include <QFileInfo>
@@ -14,6 +14,8 @@
 #include <type_traits>
 #include <utility>
 
+#include "dialogs/panel_dialog.h"
+
 namespace gui {
 
 namespace {
@@ -23,8 +25,8 @@ void add_row(QVBoxLayout& column, QWidget* label, QWidget* field, QWidget* tail 
     auto* row = new QWidget;
     auto* layout = new QHBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(10);
-    label->setFixedWidth(102);
+    layout->setSpacing(8);
+    label->setFixedWidth(88);
     layout->addWidget(label);
     layout->addWidget(field, 1);
     if (tail) {
@@ -35,7 +37,7 @@ void add_row(QVBoxLayout& column, QWidget* label, QWidget* field, QWidget* tail 
 
 QLabel* unit(const QString& text) {
     auto* label = new QLabel(text);
-    label->setFixedWidth(74);
+    label->setFixedWidth(46);
     label->setObjectName(QStringLiteral("parameterUnit"));
     return label;
 }
@@ -54,10 +56,12 @@ void show_row(QWidget* field, bool visible) {
 
 }  // namespace
 
-OpponentDialog::OpponentDialog(const ai::Opponent& original, QWidget* parent)
-    : PanelDialog(QStringLiteral("自定义对手"), 444, parent), opponent_(original) {
-    setObjectName("opponentDialog");
-    const auto& config = original.config();
+OpponentEditor::OpponentEditor(const ai::PlayerConfig& config, QWidget* parent) : QWidget(parent) {
+    setObjectName("opponentEditor");
+    auto* column = new QVBoxLayout(this);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(6);
+    column->setSizeConstraint(QLayout::SetMinAndMaxSize);
     algorithm_ = new QComboBox;
     algorithm_->setObjectName(QStringLiteral("algorithm"));
     for (const auto kind : ai::kSearchKinds) {
@@ -65,30 +69,30 @@ OpponentDialog::OpponentDialog(const ai::Opponent& original, QWidget* parent)
                             static_cast<int>(kind));
     }
     algorithm_->setCurrentIndex(algorithm_->findData(static_cast<int>(config.search)));
-    add_row(*column_, new QLabel(QStringLiteral("搜索算法")), algorithm_);
+    add_row(*column, new QLabel(QStringLiteral("搜索算法")), algorithm_);
 
     evaluation_ = new QComboBox;
     evaluation_->setObjectName(QStringLiteral("evaluation"));
     evaluation_->addItem(QStringLiteral("竞速表"), static_cast<int>(ai::EvalKind::Race));
     evaluation_->addItem(QStringLiteral("n-tuple"), static_cast<int>(ai::EvalKind::Ntuple));
     evaluation_->setCurrentIndex(evaluation_->findData(static_cast<int>(config.eval)));
-    add_row(*column_, new QLabel(QStringLiteral("评估方法")), evaluation_);
+    add_row(*column, new QLabel(QStringLiteral("评估方法")), evaluation_);
 
     path_ = new QLineEdit(QString::fromStdString(config.weights_path));
     path_->setObjectName(QStringLiteral("weightsPath"));
-    path_->setPlaceholderText(QStringLiteral("留空使用默认权重"));
+    path_->setPlaceholderText(QStringLiteral("留空用默认权重"));
     auto* browse = new QPushButton(QStringLiteral("浏览…"));
-    browse->setAutoDefault(false);
-    add_row(*column_, new QLabel(QStringLiteral("权重文件")), path_, browse);
+    browse->setObjectName("browseWeights");
+    add_row(*column, new QLabel(QStringLiteral("权重文件")), path_, browse);
     endgame_ = new QCheckBox(QStringLiteral("使用四子残局表"));
     endgame_->setChecked(config.use_endgame_table);
     endgame_->setObjectName(QStringLiteral("useEndgame"));
-    add_row(*column_, new QLabel(QStringLiteral("残局")), endgame_);
+    add_row(*column, new QLabel(QStringLiteral("残局")), endgame_);
 
     const auto& search = config.expectiminimax;
-    depth_ = number_row(*column_, QStringLiteral("最大深度"), QStringLiteral("maxDepth"),
+    depth_ = number_row(*column, QStringLiteral("最大深度"), QStringLiteral("maxDepth"),
                         QString::number(search.max_depth), QStringLiteral("层"));
-    nodes_ = number_row(*column_, QStringLiteral("节点预算"), QStringLiteral("nodeBudget"),
+    nodes_ = number_row(*column, QStringLiteral("节点预算"), QStringLiteral("nodeBudget"),
                         QString::number(search.node_budget), QStringLiteral("个节点"));
     timed_ = new QCheckBox(QStringLiteral("每步限时"));
     timed_->setObjectName(QStringLiteral("timed"));
@@ -97,38 +101,33 @@ OpponentDialog::OpponentDialog(const ai::Opponent& original, QWidget* parent)
                                         : ai::kBotzoneConfig.expectiminimax.time_budget_ms;
     milliseconds_ = new QLineEdit(QString::number(ms));
     milliseconds_->setObjectName(QStringLiteral("timeBudget"));
-    add_row(*column_, timed_, milliseconds_, unit(QStringLiteral("毫秒")));
-    minimum_ = number_row(*column_, QStringLiteral("起始深度"), QStringLiteral("minDepth"),
+    add_row(*column, timed_, milliseconds_, unit(QStringLiteral("毫秒")));
+    minimum_ = number_row(*column, QStringLiteral("起始深度"), QStringLiteral("minDepth"),
                           QString::number(search.min_depth), QStringLiteral("层"));
 
     const auto mcts = config.search == ai::SearchKind::Mcts
                           ? config.mcts
                           : ai::custom_defaults(ai::SearchKind::Mcts).mcts;
-    playouts_ = number_row(*column_, QStringLiteral("模拟次数"), QStringLiteral("playouts"),
+    playouts_ = number_row(*column, QStringLiteral("模拟次数"), QStringLiteral("playouts"),
                            QString::number(mcts.playouts), QStringLiteral("次"));
     exploration_ =
-        number_row(*column_, QStringLiteral("探索系数"), QStringLiteral("exploration"),
+        number_row(*column, QStringLiteral("探索系数"), QStringLiteral("exploration"),
                    QString::number(mcts.exploration, 'g', QLocale::FloatingPointShortest),
                    QStringLiteral("大于 0"));
-    leaf_depth_ = number_row(*column_, QStringLiteral("叶节点补搜"), QStringLiteral("leafDepth"),
+    leaf_depth_ = number_row(*column, QStringLiteral("叶节点补搜"), QStringLiteral("leafDepth"),
                              QString::number(mcts.leaf_search_depth), QStringLiteral("层"));
     const auto graph = config.search == ai::SearchKind::Graph
                            ? config.graph
                            : ai::custom_defaults(ai::SearchKind::Graph).graph;
-    graph_nodes_ = number_row(*column_, QStringLiteral("节点上限"), QStringLiteral("graphNodes"),
+    graph_nodes_ = number_row(*column, QStringLiteral("节点上限"), QStringLiteral("graphNodes"),
                               QString::number(graph.max_nodes), QStringLiteral("个节点"));
 
     hint_ = new QLabel;
     hint_->setObjectName(QStringLiteral("opponentHint"));
-    error_ = new QLabel;
-    error_->setObjectName(QStringLiteral("opponentError"));
-    for (auto* label : {hint_, error_}) {
-        label->setTextFormat(Qt::PlainText);
-        label->setWordWrap(true);
-        column_->addWidget(label);
-    }
-
-    auto* apply_button = add_actions(QStringLiteral("应用"));
+    hint_->setTextFormat(Qt::PlainText);
+    hint_->setWordWrap(true);
+    column->addWidget(hint_);
+    column->addStretch();
 
     connect(browse, &QPushButton::clicked, this, [this]() {
         const auto file =
@@ -138,29 +137,34 @@ OpponentDialog::OpponentDialog(const ai::Opponent& original, QWidget* parent)
             path_->setText(file);
         }
     });
-    connect(algorithm_, &QComboBox::currentIndexChanged, this, &OpponentDialog::refresh_fields);
-    connect(evaluation_, &QComboBox::currentIndexChanged, this, &OpponentDialog::refresh_fields);
-    connect(nodes_, &QLineEdit::textChanged, this, &OpponentDialog::refresh_fields);
-    connect(timed_, &QCheckBox::clicked, this, &OpponentDialog::confirm_time_limit);
-    connect(apply_button, &QPushButton::clicked, this, &OpponentDialog::apply);
+    connect(algorithm_, &QComboBox::currentIndexChanged, this, &OpponentEditor::refresh_fields);
+    connect(evaluation_, &QComboBox::currentIndexChanged, this, &OpponentEditor::refresh_fields);
+    for (auto* input : findChildren<QLineEdit*>()) {
+        connect(input, &QLineEdit::textChanged, this, &OpponentEditor::refresh_fields);
+    }
+    connect(endgame_, &QCheckBox::toggled, this, &OpponentEditor::refresh_fields);
+    connect(timed_, &QCheckBox::clicked, this, &OpponentEditor::confirm_time_limit);
     refresh_fields();
 }
 
-const ai::Opponent& OpponentDialog::opponent() const {
+const std::optional<ai::Opponent>& OpponentEditor::opponent() const {
     return opponent_;
 }
 
-ai::SearchKind OpponentDialog::algorithm() const {
+const QString& OpponentEditor::error_message() const {
+    return error_;
+}
+
+ai::SearchKind OpponentEditor::algorithm() const {
     return static_cast<ai::SearchKind>(algorithm_->currentData().toInt());
 }
 
-bool OpponentDialog::uses_ntuple() const {
+bool OpponentEditor::uses_ntuple() const {
     return ai::supports_endgame(algorithm()) &&
            evaluation_->currentData().toInt() == static_cast<int>(ai::EvalKind::Ntuple);
 }
 
-void OpponentDialog::refresh_fields() {
-    error_->hide();
+void OpponentEditor::refresh_fields() {
     const auto kind = algorithm();
     const bool search = ai::supports_endgame(kind);
     const bool expect = kind == ai::SearchKind::Expectiminimax;
@@ -208,10 +212,13 @@ void OpponentDialog::refresh_fields() {
                 QStringLiteral("优先获胜，然后尽量避免对手进角或吃掉己方离目标最近的棋子。"));
             break;
     }
-    adjustSize();
+    error_.clear();
+    opponent_ = read_opponent();
+    hint_->setVisible(opponent_.has_value());
+    emit changed();
 }
 
-void OpponentDialog::confirm_time_limit() {
+void OpponentEditor::confirm_time_limit() {
     if (timed_->isChecked()) {
         timed_->setChecked(PanelDialog::confirm(
             this, QStringLiteral("启用限时搜索？"),
@@ -227,26 +234,13 @@ void OpponentDialog::confirm_time_limit() {
     }
 }
 
-void OpponentDialog::show_error(QLineEdit* input, const QString& message) {
-    // 文件路径可能很长，保留开头的原因，悬停可看完整消息。
-    error_->setText(error_->fontMetrics().elidedText(message, Qt::ElideRight, hint_->width()));
-    error_->setToolTip(message);
-    error_->show();
-    adjustSize();
-    if (input) {
-        input->setFocus();
-        input->selectAll();
-    }
-}
-
-void OpponentDialog::apply() {
+std::optional<ai::Opponent> OpponentEditor::read_opponent() {
     const auto read_integer = [this](QLineEdit* input, auto& value, const QString& name,
                                      long long low, long long high) {
         bool ok = false;
         const auto number = input->text().trimmed().toLongLong(&ok);
         if (!ok || number < low || number > high) {
-            show_error(input,
-                       QStringLiteral("%1应为 %2 到 %3 之间的整数。").arg(name).arg(low).arg(high));
+            error_ = QStringLiteral("%1应为 %2 到 %3 之间的整数。").arg(name).arg(low).arg(high);
             return false;
         }
         using Value = std::remove_reference_t<decltype(value)>;
@@ -271,50 +265,48 @@ void OpponentDialog::apply() {
                           ai::kMaxSearchDepth) ||
             !read_integer(nodes_, search.node_budget, QStringLiteral("节点预算"), 0,
                           ai::kMaxNodeBudget)) {
-            return;
+            return std::nullopt;
         }
         if (timed_->isChecked() &&
             !read_integer(milliseconds_, search.time_budget_ms, QStringLiteral("每步限时"), 1,
                           ai::kMaxTimeBudgetMs)) {
-            return;
+            return std::nullopt;
         }
         if (search.has_budget()) {
             const int limit = search.max_depth == 0 ? ai::kMaxSearchDepth : search.max_depth;
             if (!read_integer(minimum_, search.min_depth, QStringLiteral("起始深度"), 1, limit)) {
-                return;
+                return std::nullopt;
             }
         } else if (search.max_depth == 0) {
-            show_error(depth_, QStringLiteral("最大深度为 0 时，请设置节点预算或勾选每步限时。"));
-            return;
+            error_ = QStringLiteral("最大深度为 0 时，请设置节点预算或勾选每步限时。");
+            return std::nullopt;
         }
     } else if (config.search == ai::SearchKind::Mcts) {
         if (!read_integer(playouts_, config.mcts.playouts, QStringLiteral("模拟次数"), 1,
                           ai::kMaxMctsPlayouts)) {
-            return;
+            return std::nullopt;
         }
         bool ok = false;
         config.mcts.exploration = exploration_->text().trimmed().toDouble(&ok);
         if (!ok || !std::isfinite(config.mcts.exploration) || config.mcts.exploration <= 0) {
-            show_error(exploration_, QStringLiteral("探索系数须为大于 0 的有限数。"));
-            return;
+            error_ = QStringLiteral("探索系数须为大于 0 的有限数。");
+            return std::nullopt;
         }
         if (!read_integer(leaf_depth_, config.mcts.leaf_search_depth, QStringLiteral("补搜深度"), 0,
                           ai::kMaxLeafSearchDepth)) {
-            return;
+            return std::nullopt;
         }
     } else if (config.search == ai::SearchKind::Graph &&
                !read_integer(graph_nodes_, config.graph.max_nodes, QStringLiteral("节点上限"), 1,
                              ai::kMaxGraphNodes)) {
-        return;
+        return std::nullopt;
     }
 
     try {
-        ai::Opponent choice(std::move(config));
-        choice.prepare();
-        opponent_ = std::move(choice);
-        accept();
+        return ai::Opponent(std::move(config));
     } catch (const std::exception& error) {
-        show_error(uses_ntuple() ? path_ : nullptr, QString::fromUtf8(error.what()));
+        error_ = QString::fromUtf8(error.what());
+        return std::nullopt;
     }
 }
 

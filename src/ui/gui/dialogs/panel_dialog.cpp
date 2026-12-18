@@ -7,7 +7,6 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
-#include <QScreen>
 #include <QStringList>
 #include <QTextLayout>
 #include <QTextOption>
@@ -103,18 +102,6 @@ bool PanelDialog::confirm(QWidget* parent, const QString& title, const QString& 
     auto* apply = dialog.add_actions(action, DefaultButton::Cancel);
     connect(apply, &QPushButton::clicked, &dialog, &QDialog::accept);
     return dialog.exec() == QDialog::Accepted;
-}
-
-void PanelDialog::resizeEvent(QResizeEvent* event) {
-    QDialog::resizeEvent(event);
-    if (!isVisible() || !parentWidget()) {
-        return;
-    }
-    // 切换算法会增减表单行数。让卡片上下展开，避免底部按钮滑出屏幕。
-    const auto* owner = parentWidget()->window();
-    const auto area = owner->screen()->availableGeometry();
-    const int top = owner->mapToGlobal(owner->rect().center()).y() - height() / 2;
-    move(x(), qBound(area.top(), top, qMax(area.top(), area.bottom() + 1 - height())));
 }
 
 int PanelDialog::exec() {

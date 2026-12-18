@@ -22,7 +22,6 @@ public:
 
 protected:
     PanelDialog(const QString& title, int width, QWidget* parent);
-    void resizeEvent(QResizeEvent* event) override;
 
     enum class DefaultButton { Action, Cancel };
     /// @brief 接好取消按钮，操作按钮由调用方连接到相应的校验或确认逻辑。

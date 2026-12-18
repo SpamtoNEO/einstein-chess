@@ -167,7 +167,7 @@ QPushButton#windowMode {
     border-radius: 0;
 }
 
-QPushButton[variant="link"]:hover, QPushButton#editOpponent {
+QPushButton[variant="link"]:hover, QPushButton#completeLayout {
     color: #FFCC79;
 }
 
@@ -206,6 +206,68 @@ QPushButton[variant="primary"]:disabled {
     color: #D1C6B8;
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #57534F, stop:1 #363330);
     border: 1px solid #7B7369;
+}
+
+/* 布阵侧栏。只有中间的预设列表或参数表单会滚动。 */
+QScrollArea#opponentScroll, QScrollArea#opponentScroll > QWidget > QWidget {
+    background: transparent;
+    border: none;
+}
+
+QPushButton[variant="opponentMode"] {
+    padding: 5px 12px;
+    font-size: 13px;
+    color: #D1CFCA;
+    background-color: #141519;
+    border-color: #514F4E;
+}
+
+QPushButton[variant="opponentMode"]:checked {
+    color: #FFCF80;
+    background-color: #433525;
+    border-color: #BD9050;
+}
+
+QPushButton[variant="preset"] {
+    padding: 0;
+    background-color: transparent;
+    border-color: transparent;
+}
+
+QPushButton[variant="preset"]:hover, QPushButton[variant="opponentMode"]:hover {
+    background-color: #343539;
+}
+
+QPushButton[variant="preset"]:checked {
+    background-color: #3D3324;
+    border-color: #FFBF57;
+}
+
+QLabel#presetTitle {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+QLabel#presetHint {
+    font-size: 13px;
+    color: #D0CECB;
+}
+
+QLabel#presetRecommended {
+    font-size: 12px;
+    color: #FFCC79;
+    padding-bottom: 1px;
+}
+
+QLabel#presetMark {
+    border: 1px solid #99999C;
+    border-radius: 7px;
+}
+
+QLabel#presetMark[variant="selected"] {
+    border-color: #FFBF57;
+    background: qradialgradient(cx:0.5,cy:0.5,radius:0.5,fx:0.5,fy:0.5,
+                              stop:0 #FFBF57,stop:0.64 #FFBF57,stop:0.75 transparent);
 }
 
 QPushButton:focus {
@@ -255,7 +317,7 @@ QCheckBox {
     spacing: 7px;
 }
 
-/* 深色对话框上显式绘制边框、底色与勾号，避免系统主题把空框画成黑色。 */
+/* 深色背景上显式绘制边框、底色与勾号，避免系统主题把空框画成黑色。 */
 QCheckBox::indicator {
     width: 14px;
     height: 14px;
@@ -275,7 +337,21 @@ QCheckBox::indicator:focus {
     border-color: #FFBE57;
 }
 
-QDialog#opponentDialog QLineEdit:disabled {
+#opponentEditor QLineEdit, #opponentEditor QComboBox {
+    padding: 5px 8px;
+    min-width: 0;
+}
+
+#opponentEditor QComboBox {
+    padding-right: 28px;
+}
+
+QPushButton#browseWeights {
+    padding: 5px 7px;
+    font-size: 13px;
+}
+
+#opponentEditor QLineEdit:disabled {
     color: #A8A7A4;
     background-color: #171D27;
 }

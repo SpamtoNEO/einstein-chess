@@ -19,9 +19,10 @@ public:
     /// @brief 切换起始三角区，保留已摆棋子的相对位置。
     void set_side(core::Side side);
 
-    /// @brief 清空棋盘或依次摆好 1 到 6 号。
+    /// @brief 把所有棋子收回棋托。
     void clear();
-    void fill_default();
+    /// @brief 按编号递增的顺序填入空位。空盘时得到默认布阵。
+    void fill_remaining();
 
     /// @brief 数组下标对应 start_positions，未摆的格子记为 0。
     [[nodiscard]] const core::Board::Layout& pieces() const;

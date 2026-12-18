@@ -7,7 +7,6 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <algorithm>
-#include <numeric>
 
 #include "theme.h"
 
@@ -87,8 +86,14 @@ void SetupBoard::clear() {
     refresh();
 }
 
-void SetupBoard::fill_default() {
-    std::iota(pieces_.begin(), pieces_.end(), 1);
+void SetupBoard::fill_remaining() {
+    // 补齐时按棋托顺序取子，忽略当前手动选中的棋子。
+    selected_ = 0;
+    for (auto& slot : pieces_) {
+        if (slot == 0) {
+            slot = current_piece();
+        }
+    }
     refresh();
 }
 

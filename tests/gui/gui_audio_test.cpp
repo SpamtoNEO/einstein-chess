@@ -4,8 +4,8 @@
 #include <miniaudio.h>
 
 #include <QApplication>
-#include <QComboBox>
 #include <QKeyEvent>
+#include <QPushButton>
 #include <QScopeGuard>
 #include <algorithm>
 #include <array>
@@ -52,14 +52,14 @@ void check_buttons(ma_engine& engine, gui::AudioPlayer& audio) {
     auto* start = find_button(window, QStringLiteral("开始新游戏"));
     auto* setup = window.findChild<gui::SetupWidget*>();
     auto* game = window.findChild<gui::GameWidget*>();
-    auto* levels = setup ? setup->findChild<QComboBox*>("opponentPreset") : nullptr;
-    if (!start || !game || !levels) {
+    auto* random = setup ? setup->findChild<QPushButton*>("random") : nullptr;
+    if (!start || !game || !random) {
         expect(false, "可以从主页通过布阵进入对局");
         return;
     }
     start->click();
     expect(peak(engine, 100) > 0.01f, "点击主页按钮有声音");
-    levels->setCurrentIndex(levels->findData(static_cast<int>(ai::Level::Random)));
+    random->click();
     auto* play = find_button(*setup, QStringLiteral("按默认布阵开局"));
     auto* roll = find_button(*game, QStringLiteral("掷骰子"));
     if (!play || !roll) {

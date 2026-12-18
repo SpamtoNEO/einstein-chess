@@ -10,12 +10,15 @@
 #include "components/setup_board.h"
 #include "components/window_actions.h"
 
-class QComboBox;
+class QButtonGroup;
+class QStackedWidget;
 class QLabel;
 class QPushButton;
 class QVBoxLayout;
 
 namespace gui {
+
+class OpponentEditor;
 
 /// @brief 布阵页保留最近一次的阵营和对手选择，每次进入时收回棋子。
 class SetupWidget : public QWidget {
@@ -25,8 +28,8 @@ public:
 
     /// @brief 从主页进入新一局时清空棋盘。
     void begin_setup();
-    /// @brief 取得当前预设或自定义对手。
-    [[nodiscard]] ai::Opponent get_opponent() const;
+    /// @brief 自定义参数尚未填好时返回空值。
+    [[nodiscard]] std::optional<ai::Opponent> get_opponent() const;
 
 signals:
     /// @brief 玩家返回主页，不启动对局。
@@ -40,20 +43,20 @@ protected:
 
 private:
     void add_opponent_controls(QVBoxLayout& column);
-    void update_opponent_hint();
-    void edit_opponent();
+    QWidget* make_presets();
+    void switch_opponent(bool custom);
     void update_actions();
     void confirm();
 
     SetupBoard* board_;
     QLabel* progress_;
+    QLabel* error_;
     QPushButton* fill_button_;
     QPushButton* start_button_;
-    QComboBox* level_combo_;
-    QLabel* opponent_hint_;
-    QPushButton* edit_button_;
-    ai::Level last_preset_ = ai::kDefaultLevel;
-    std::optional<ai::Opponent> custom_;
+    QPushButton* complete_button_;
+    QButtonGroup* presets_;
+    QStackedWidget* options_;
+    OpponentEditor* editor_ = nullptr;
 };
 
 }  // namespace gui

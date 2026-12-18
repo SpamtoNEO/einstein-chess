@@ -15,13 +15,13 @@ add_library(einstein_gui_lib STATIC
     components/board_art.cpp
     components/board_widget.cpp
     components/setup_board.cpp
+    components/opponent_editor.cpp
     components/dice_widget.cpp
     components/move_history.cpp
     components/result_overlay.cpp
     components/toast_widget.cpp
 
     dialogs/panel_dialog.cpp
-    dialogs/opponent_dialog.cpp
     dialogs/save_load_dialog.cpp
 )
 

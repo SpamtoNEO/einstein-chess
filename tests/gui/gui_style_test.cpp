@@ -14,6 +14,7 @@
 #include <QtGlobal>
 #include <iostream>
 
+#include "gui_fixture.h"
 #include "qt_wait.h"
 #include "test_support.h"
 #include "views/setup_widget.h"
@@ -57,24 +58,30 @@ void check_resources(QApplication& app) {
     }
 }
 
-void check_preset_popup() {
+void check_algorithm_popup() {
     gui::SetupWidget setup;
     setup.show();
     QApplication::processEvents();
 
-    auto* combo = setup.findChild<QComboBox*>("opponentPreset");
-    expect(combo != nullptr, "布阵页里有对手下拉框");
+    auto* custom = test_support::find_button(setup, "自定义");
+    if (!custom) {
+        expect(false, "布阵页提供自定义对手");
+        return;
+    }
+    custom->click();
+    auto* combo = setup.findChild<QComboBox*>("algorithm");
+    expect(combo != nullptr, "布阵页里有算法下拉框");
     if (combo != nullptr) {
         const QFont combo_font = combo->font();
         std::cout << "下拉框字体: pointSize=" << combo_font.pointSize()
                   << " pixelSize=" << combo_font.pixelSize() << '\n';
-        expect(combo_font.pointSize() > 0, "对手下拉框的字体带点字号");
-        expect(combo_font.pixelSize() <= 0, "对手下拉框的字体不带像素字号");
+        expect(combo_font.pointSize() > 0, "算法下拉框的字体带点字号");
+        expect(combo_font.pixelSize() <= 0, "算法下拉框的字体不带像素字号");
 
         combo->showPopup();
         expect(test_support::wait_until([&] { return combo->view()->isVisible(); }, 1000,
                                         "下拉列表可见"),
-               "对手候选列表展开");
+               "算法候选列表展开");
         combo->hidePopup();
         QApplication::processEvents();
     }
@@ -87,7 +94,7 @@ int main(int argc, char* argv[]) {
 
     check_resources(app);
     const QtMessageHandler previous_handler = qInstallMessageHandler(capture_message);
-    check_preset_popup();
+    check_algorithm_popup();
     qInstallMessageHandler(previous_handler);
 
     bool font_warning_seen = false;
@@ -97,7 +104,7 @@ int main(int argc, char* argv[]) {
             std::cout << "捕获到字体警告: " << message.toStdString() << '\n';
         }
     }
-    expect(!font_warning_seen, "展开对手下拉框不触发 QFont 字号警告");
+    expect(!font_warning_seen, "展开算法下拉框不触发 QFont 字号警告");
 
     return test_support::finish();
 }

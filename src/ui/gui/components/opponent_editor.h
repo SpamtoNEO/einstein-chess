@@ -1,5 +1,5 @@
-/// @file src/ui/gui/dialogs/opponent_dialog.h
-/// @brief 编辑本局自定义对手。取消时保持布阵页原来的选择。
+/// @file src/ui/gui/components/opponent_editor.h
+/// @brief 布阵侧栏中的自定义对手表单。
 
 #pragma once
 
@@ -7,31 +7,36 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QString>
+#include <QWidget>
+#include <optional>
 
 #include "ai/opponent.h"
-#include "panel_dialog.h"
 
 namespace gui {
 
 /// @brief 只显示和校验当前算法会用到的参数。
-class OpponentDialog : public PanelDialog {
+class OpponentEditor : public QWidget {
     Q_OBJECT
 public:
-    /// @brief 从已有对手开始编辑，应用前不修改原配置。
-    explicit OpponentDialog(const ai::Opponent& original, QWidget* parent = nullptr);
+    /// @brief 第一次展开时沿用玩家选中的预设。
+    explicit OpponentEditor(const ai::PlayerConfig& config, QWidget* parent = nullptr);
 
-    /// @brief 在对话框确认后取得通过校验的自定义对手。
-    [[nodiscard]] const ai::Opponent& opponent() const;
+    /// @brief 输入无效时不提供对手，保留表单内容供玩家修正。
+    [[nodiscard]] const std::optional<ai::Opponent>& opponent() const;
+    [[nodiscard]] const QString& error_message() const;
+
+signals:
+    void changed();
 
 private:
     [[nodiscard]] ai::SearchKind algorithm() const;
     [[nodiscard]] bool uses_ntuple() const;
     void refresh_fields();
     void confirm_time_limit();
-    void apply();
-    void show_error(QLineEdit* input, const QString& message);
+    [[nodiscard]] std::optional<ai::Opponent> read_opponent();
 
-    ai::Opponent opponent_;
+    std::optional<ai::Opponent> opponent_;
     QComboBox* algorithm_ = nullptr;
     QComboBox* evaluation_ = nullptr;
     QLineEdit* path_ = nullptr;
@@ -46,7 +51,7 @@ private:
     QLineEdit* leaf_depth_ = nullptr;
     QLineEdit* graph_nodes_ = nullptr;
     QLabel* hint_ = nullptr;
-    QLabel* error_ = nullptr;
+    QString error_;
 };
 
 }  // namespace gui

@@ -4,16 +4,18 @@
 #include "setup_widget.h"
 
 #include <QButtonGroup>
-#include <QComboBox>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QStackedWidget>
 #include <QVBoxLayout>
 
 #include "components/board_row.h"
-#include "dialogs/opponent_dialog.h"
+#include "components/opponent_editor.h"
 #include "dialogs/panel_dialog.h"
 #include "theme.h"
 
@@ -25,6 +27,18 @@ QLabel* section(const QString& text) {
     auto* label = new QLabel(text);
     label->setObjectName("sectionLabel");
     return label;
+}
+
+// 矮窗口只滚动对手选项，阵营和开局按钮始终可见。
+QScrollArea* scrollable(QWidget* contents) {
+    auto* area = new QScrollArea;
+    area->setObjectName("opponentScroll");
+    area->setFrameShape(QFrame::NoFrame);
+    area->setWidgetResizable(true);
+    area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    area->setWidget(contents);
+    contents->setAutoFillBackground(false);
+    return area;
 }
 
 }  // namespace
@@ -52,11 +66,10 @@ SetupWidget::SetupWidget(QWidget* parent, const WindowActions& actions) : QWidge
     board_ = new SetupBoard(this);
     auto* panel = new QFrame;
     panel->setObjectName("sidePanel");
-    panel->setMinimumWidth(284);
-    panel->setMaximumWidth(360);
+    panel->setFixedWidth(360);
     auto* column = new QVBoxLayout(panel);
-    column->setContentsMargins(20, 20, 20, 20);
-    column->setSpacing(12);
+    column->setContentsMargins(18, 16, 18, 18);
+    column->setSpacing(10);
     page->addLayout(new BoardRow(board_, panel, 24), 1);
 
     column->addWidget(section(QStringLiteral("你的阵营")));
@@ -71,7 +84,7 @@ SetupWidget::SetupWidget(QWidget* parent, const WindowActions& actions) : QWidge
         button->setIcon(QIcon(pieces.copy(red ? 0 : half, 0, half, pieces.height())
                                   .scaledToWidth(56, Qt::SmoothTransformation)));
         button->setIconSize(QSize(20, 20));
-        button->setMinimumHeight(64);
+        button->setMinimumHeight(56);
         button->setCheckable(true);
         button->setChecked(red);
         theme::set_variant(button, QStringLiteral("side"));
@@ -80,10 +93,9 @@ SetupWidget::SetupWidget(QWidget* parent, const WindowActions& actions) : QWidge
         connect(button, &QPushButton::clicked, this, [this, side]() { board_->set_side(side); });
     }
     column->addLayout(sides);
-    column->addSpacing(6);
+    column->addSpacing(4);
     add_opponent_controls(*column);
 
-    column->addStretch();
     auto* divider = new QFrame;
     divider->setObjectName("setupDivider");
     divider->setFixedHeight(1);
@@ -93,19 +105,25 @@ SetupWidget::SetupWidget(QWidget* parent, const WindowActions& actions) : QWidge
     progress_->setObjectName("setupProgress");
     fill_button_ = new QPushButton;
     theme::set_variant(fill_button_, QStringLiteral("link"));
+    complete_button_ = new QPushButton(QStringLiteral("补齐剩余"));
+    complete_button_->setObjectName("completeLayout");
+    theme::set_variant(complete_button_, QStringLiteral("link"));
     footer->addWidget(progress_, 1);
+    footer->addWidget(complete_button_);
     footer->addWidget(fill_button_);
     column->addLayout(footer);
     start_button_ = new QPushButton;
+    start_button_->setObjectName("startGame");
     start_button_->setMinimumHeight(46);
     theme::set_variant(start_button_, QStringLiteral("primary"));
     column->addWidget(start_button_);
     connect(board_, &SetupBoard::changed, this, &SetupWidget::update_actions);
+    connect(complete_button_, &QPushButton::clicked, board_, &SetupBoard::fill_remaining);
     connect(fill_button_, &QPushButton::clicked, this, [this]() {
         if (board_->placed_count()) {
             board_->clear();
         } else {
-            board_->fill_default();
+            board_->fill_remaining();
         }
     });
     connect(start_button_, &QPushButton::clicked, this, &SetupWidget::confirm);
@@ -115,42 +133,90 @@ SetupWidget::SetupWidget(QWidget* parent, const WindowActions& actions) : QWidge
 void SetupWidget::add_opponent_controls(QVBoxLayout& column) {
     auto* row = new QHBoxLayout;
     row->addWidget(section(QStringLiteral("电脑对手")), 1);
-    edit_button_ = new QPushButton(QStringLiteral("编辑"));
-    edit_button_->setObjectName("editOpponent");
-    theme::set_variant(edit_button_, QStringLiteral("link"));
-    row->addWidget(edit_button_);
+    auto* mode = new QButtonGroup(this);
+    auto* preset = new QPushButton(QStringLiteral("预设"));
+    auto* custom = new QPushButton(QStringLiteral("自定义"));
+    for (auto* button : {preset, custom}) {
+        button->setCheckable(true);
+        theme::set_variant(button, QStringLiteral("opponentMode"));
+        mode->addButton(button);
+        row->addWidget(button);
+    }
+    preset->setChecked(true);
     column.addLayout(row);
 
-    level_combo_ = new QComboBox(this);
-    level_combo_->setObjectName(QStringLiteral("opponentPreset"));
+    options_ = new QStackedWidget;
+    options_->addWidget(scrollable(make_presets()));
+    column.addWidget(options_, 1);
+    // 参数表单可能需要滚动，错误原因始终留在开局按钮附近。
+    error_ = new QLabel;
+    error_->setObjectName("opponentError");
+    error_->setTextFormat(Qt::PlainText);
+    error_->setWordWrap(true);
+    column.addWidget(error_);
+    connect(custom, &QPushButton::toggled, this, &SetupWidget::switch_opponent);
+}
+
+QWidget* SetupWidget::make_presets() {
+    auto* list = new QWidget;
+    auto* column = new QVBoxLayout(list);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(4);
+    presets_ = new QButtonGroup(this);
     for (const auto& preset : ai::kLevelPresets) {
-        QString title = QString::fromUtf8(preset.name);
+        auto* button = new QPushButton;
+        button->setObjectName(QString::fromUtf8(preset.token));
+        button->setCheckable(true);
+        button->setMinimumHeight(54);
+        button->setMaximumHeight(92);
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        theme::set_variant(button, QStringLiteral("preset"));
+        presets_->addButton(button, static_cast<int>(preset.level));
+        column->addWidget(button, 1);
+
+        const QString name = QString::fromUtf8(preset.name);
+        const QString hint = QString::fromUtf8(preset.hint);
+        button->setAccessibleName(name);
+        button->setAccessibleDescription(hint);
+        button->setToolTip(QString::fromStdString(preset.description()));
+        auto* grid = new QGridLayout(button);
+        grid->setContentsMargins(12, 4, 10, 4);
+        grid->setHorizontalSpacing(10);
+        grid->setVerticalSpacing(1);
+        auto* mark = new QLabel;
+        mark->setObjectName("presetMark");
+        mark->setFixedSize(14, 14);
+        grid->addWidget(mark, 0, 0, 2, 1);
+        auto* title = new QLabel(name);
+        title->setObjectName("presetTitle");
+        grid->addWidget(title, 0, 1, Qt::AlignBottom);
         if (preset.level == ai::kDefaultLevel) {
-            title += QStringLiteral("（推荐）");
+            auto* recommended = new QLabel(QStringLiteral("推荐"));
+            recommended->setObjectName("presetRecommended");
+            grid->addWidget(recommended, 0, 2, Qt::AlignLeft | Qt::AlignBottom);
         }
-        level_combo_->addItem(title, static_cast<int>(preset.level));
+        grid->setColumnStretch(2, 1);
+        auto* description = new QLabel(hint);
+        description->setObjectName("presetHint");
+        grid->addWidget(description, 1, 1, 1, 2, Qt::AlignTop);
+        connect(button, &QPushButton::toggled, mark, [mark](bool selected) {
+            theme::set_variant(mark, selected ? QStringLiteral("selected") : QString{});
+        });
+        button->setChecked(preset.level == ai::kDefaultLevel);
     }
-    level_combo_->addItem(QStringLiteral("自定义…"));
-    level_combo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    level_combo_->setCurrentIndex(level_combo_->findData(static_cast<int>(ai::kDefaultLevel)));
-    column.addWidget(level_combo_);
-    opponent_hint_ = new QLabel;
-    opponent_hint_->setObjectName("opponentHint");
-    opponent_hint_->setTextFormat(Qt::PlainText);
-    opponent_hint_->setWordWrap(true);
-    column.addWidget(opponent_hint_);
-    update_opponent_hint();
-    connect(edit_button_, &QPushButton::clicked, this, &SetupWidget::edit_opponent);
-    connect(level_combo_, &QComboBox::currentIndexChanged, this, [this]() {
-        const auto preset = level_combo_->currentData();
-        if (preset.isValid()) {
-            last_preset_ = static_cast<ai::Level>(preset.toInt());
-        } else if (!custom_) {
-            edit_opponent();
-            return;
-        }
-        update_opponent_hint();
-    });
+    return list;
+}
+
+void SetupWidget::switch_opponent(bool custom) {
+    // 首次沿用当前预设，之后直接切页，保留尚未填完的参数。
+    if (custom && !editor_) {
+        const ai::Opponent initial(static_cast<ai::Level>(presets_->checkedId()));
+        editor_ = new OpponentEditor(initial.config());
+        options_->addWidget(scrollable(editor_));
+        connect(editor_, &OpponentEditor::changed, this, &SetupWidget::update_actions);
+    }
+    options_->setCurrentIndex(custom ? 1 : 0);
+    update_actions();
 }
 
 void SetupWidget::begin_setup() {
@@ -179,7 +245,11 @@ void SetupWidget::update_actions() {
     }
     progress_->setText(text);
     fill_button_->setText(count ? QStringLiteral("收回全部") : QStringLiteral("摆上默认"));
-    start_button_->setEnabled(!count || !remaining);
+    complete_button_->setVisible(count && remaining);
+    const bool valid = options_->currentIndex() == 0 || editor_->opponent().has_value();
+    error_->setText(valid ? QString{} : editor_->error_message());
+    error_->setVisible(!valid);
+    start_button_->setEnabled(valid && (!count || !remaining));
     if (!count) {
         start_button_->setText(QStringLiteral("按默认布阵开局"));
     } else if (remaining) {
@@ -190,42 +260,25 @@ void SetupWidget::update_actions() {
 }
 
 void SetupWidget::confirm() {
+    const auto opponent = get_opponent();
+    if (!opponent) {
+        return;
+    }
     if (!board_->placed_count()) {
-        board_->fill_default();
+        board_->fill_remaining();
     }
     if (!core::Board::is_valid_layout(board_->pieces())) {
         PanelDialog::alert(this, QStringLiteral("布阵错误"), QStringLiteral("请摆好每一枚棋子。"));
         return;
     }
-    emit game_requested(board_->side(), board_->pieces(), get_opponent());
+    emit game_requested(board_->side(), board_->pieces(), *opponent);
 }
 
-ai::Opponent SetupWidget::get_opponent() const {
-    return level_combo_->currentData().isValid() || !custom_ ? ai::Opponent(last_preset_)
-                                                             : *custom_;
-}
-
-void SetupWidget::update_opponent_hint() {
-    const bool custom = !level_combo_->currentData().isValid() && custom_.has_value();
-    edit_button_->setVisible(custom);
-    if (custom) {
-        opponent_hint_->setText(QString::fromStdString(custom_->name()));
-    } else {
-        const auto index = static_cast<std::size_t>(level_combo_->currentIndex());
-        opponent_hint_->setText(QString::fromStdString(ai::kLevelPresets.at(index).description()));
+std::optional<ai::Opponent> SetupWidget::get_opponent() const {
+    if (options_->currentIndex() == 0) {
+        return ai::Opponent(static_cast<ai::Level>(presets_->checkedId()));
     }
-}
-
-void SetupWidget::edit_opponent() {
-    OpponentDialog dialog(get_opponent(), this);
-    if (dialog.exec() != QDialog::Accepted) {
-        if (!custom_) {
-            level_combo_->setCurrentIndex(level_combo_->findData(static_cast<int>(last_preset_)));
-        }
-        return;
-    }
-    custom_ = dialog.opponent();
-    update_opponent_hint();
+    return editor_->opponent();
 }
 
 }  // namespace gui

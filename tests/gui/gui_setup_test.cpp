@@ -2,10 +2,10 @@
 /// @brief 用实际鼠标事件检查布阵，再从主页进入布阵并启动对局。
 
 #include <QApplication>
-#include <QComboBox>
 #include <QFile>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QPushButton>
 #include <QStackedWidget>
 
 #include "gui_fixture.h"
@@ -84,6 +84,11 @@ void check_placement() {
     QApplication::sendEvent(&board, &lost);
     mouse(board, QEvent::MouseButtonRelease, {290, 373});
     expect(board.pieces() == Layout{1, 0, 5}, "失去窗口焦点取消拖放");
+
+    click(board, seat(6));
+    board.fill_remaining();
+    expect(board.pieces() == Layout{1, 2, 5, 3, 4, 6} && board.current_piece() == 0,
+           "补齐只填空位，按编号取棋且结束手动选择");
 }
 
 void press_button(QWidget& page, const QString& name) {
@@ -136,8 +141,8 @@ void check_pages() {
     auto* setup = window.findChild<gui::SetupWidget*>();
     auto* game = window.findChild<gui::GameWidget*>();
     auto* board = window.findChild<gui::SetupBoard*>();
-    auto* levels = setup ? setup->findChild<QComboBox*>("opponentPreset") : nullptr;
-    if (!pages || !menu || !setup || !game || !board || !levels) {
+    auto* random = setup ? setup->findChild<QPushButton*>("random") : nullptr;
+    if (!pages || !menu || !setup || !game || !board || !random) {
         expect(false, "主窗口有完整的三页与布阵棋盘");
         return;
     }
@@ -145,7 +150,20 @@ void check_pages() {
     press_button(*menu, "开始新游戏");
     expect(pages->currentWidget() == setup && board->side() == core::Side::Red,
            "从主页进入红方布阵");
-    levels->setCurrentIndex(levels->findData(static_cast<int>(ai::Level::Random)));
+    // 说明文字也在整行按钮的点击区域内。
+    auto* hint = random->findChild<QLabel*>("presetHint");
+    if (!hint) {
+        expect(false, "预设按钮展示说明");
+        return;
+    }
+    const QPoint center = hint->rect().center();
+    for (auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+        const auto buttons = type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton;
+        QMouseEvent event(type, center, hint->mapToGlobal(center), Qt::LeftButton, buttons,
+                          Qt::NoModifier);
+        QApplication::sendEvent(hint, &event);
+    }
+    expect(random->isChecked(), "点击说明文字也选中对应的预设");
     press_button(*setup, "摆上默认");
     expect(board->pieces() == Layout{1, 2, 3, 4, 5, 6}, "默认顺序与原版相同");
     press_button(*setup, "收回全部");
@@ -162,6 +180,11 @@ void check_pages() {
     expect(partial && !partial->isEnabled(), "未摆完时不能开始");
     press_button(*setup, "蓝方\n后手 · 右下");
     expect(board->side() == core::Side::Blue && board->pieces() == Layout{1}, "阵营按钮保留布阵");
+    press_button(*setup, "补齐剩余");
+    auto* complete = find_button(*setup, "补齐剩余");
+    expect(board->pieces() == Layout{1, 2, 3, 4, 5, 6} && complete && complete->isHidden() &&
+               find_button(*setup, "开始对局"),
+           "部分布阵可以一键补齐，摆满后隐藏补齐按钮");
     press_button(*setup, "红方\n先手 · 左上");
     QApplication::sendEvent(board, &escape);
     expect(pages->currentWidget() == menu, "没有选中棋子时 Esc 返回主页");

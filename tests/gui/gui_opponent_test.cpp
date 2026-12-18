@@ -1,5 +1,5 @@
 /// @file tests/gui/gui_opponent_test.cpp
-/// @brief 从布阵页选对手，检查预算联动、切换算法、权重校验与取消编辑。
+/// @brief 从布阵页选对手，检查预算联动、切换算法、权重校验和草稿保留。
 
 #include <QApplication>
 #include <QCheckBox>
@@ -9,14 +9,18 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QTimer>
 #include <stdexcept>
 
 #include "ai/ntuple.h"
-#include "dialogs/opponent_dialog.h"
 #include "gui_fixture.h"
+#include "main_window.h"
 #include "test_directory.h"
 #include "test_support.h"
+#include "views/game_widget.h"
 #include "views/setup_widget.h"
 
 using test_support::expect;
@@ -24,8 +28,8 @@ using test_support::expect;
 namespace {
 
 template <typename T>
-T* field(QWidget& dialog, const QString& name = {}) {
-    auto* input = dialog.findChild<T*>(name);
+T* field(QWidget& page, const QString& name = {}) {
+    auto* input = page.findChild<T*>(name);
     if (!input) {
         throw std::runtime_error("未找到控件 " + name.toStdString());
     }
@@ -66,25 +70,34 @@ void set_time_limit(QCheckBox& check, TimeLimitReply reply) {
            "限时使用游戏内卡片说明读档和等待时间，默认取消");
 }
 
-void check_budget() {
-    gui::OpponentDialog dialog(ai::kDefaultLevel);
-    dialog.show();
-    auto* minimum = field<QLineEdit>(dialog, "minDepth");
-    auto* depth = field<QLineEdit>(dialog, "maxDepth");
-    auto* nodes = field<QLineEdit>(dialog, "nodeBudget");
-    auto* timed = field<QCheckBox>(dialog, "timed");
-    auto* ms = field<QLineEdit>(dialog, "timeBudget");
-    auto* apply = test_support::find_button(dialog, "应用");
-    expect(apply && !minimum->isVisible() && !ms->isEnabled(), "固定深度隐藏起始深度并禁用时限");
-    if (!apply) {
-        return;
+void select_mode(gui::SetupWidget& setup, const QString& text) {
+    auto* button = test_support::find_button(setup, text);
+    if (!button) {
+        throw std::runtime_error("未找到对手选项 " + text.toStdString());
     }
+    button->click();
+    QApplication::processEvents();
+}
+
+void check_budget() {
+    gui::SetupWidget setup;
+    setup.resize(1000, 720);
+    setup.show();
+    select_mode(setup, "自定义");
+    auto* minimum = field<QLineEdit>(setup, "minDepth");
+    auto* depth = field<QLineEdit>(setup, "maxDepth");
+    auto* nodes = field<QLineEdit>(setup, "nodeBudget");
+    auto* timed = field<QCheckBox>(setup, "timed");
+    auto* ms = field<QLineEdit>(setup, "timeBudget");
+    auto* start = field<QPushButton>(setup, "startGame");
+    expect(start->isEnabled() && !minimum->isVisible() && !ms->isEnabled(),
+           "固定深度隐藏起始深度并禁用时限");
     depth->setText("0");
-    apply->click();
-    expect(dialog.isVisible() && test_support::has_label(dialog, "节点预算"),
+    auto* error = field<QLabel>(setup, "opponentError");
+    expect(!start->isEnabled() && error->isVisible() && error->text().contains("节点预算"),
            "拒绝没有终止条件的配置");
     nodes->setText("1000");
-    expect(minimum->isVisible(), "只设置节点预算也会逐层加深");
+    expect(minimum->isVisible() && start->isEnabled(), "只设置节点预算也会逐层加深");
     nodes->setText("0");
     set_time_limit(*timed, TimeLimitReply::Cancel);
     set_time_limit(*timed, TimeLimitReply::Escape);
@@ -97,118 +110,166 @@ void check_budget() {
     ms->setText("420");
     minimum->setText("4");
     depth->setText("3");
-    apply->click();
-    expect(dialog.isVisible(), "拒绝高于最大深度的起始深度");
+    expect(!start->isEnabled() && !setup.get_opponent(), "拒绝高于最大深度的起始深度");
     depth->setText("0");
     nodes->setText("7500");
-    apply->click();
-    const auto& search = dialog.opponent().config().expectiminimax;
-    expect(dialog.result() == QDialog::Accepted && search.min_depth == 4 && search.max_depth == 0 &&
+    const auto choice = setup.get_opponent();
+    if (!choice) {
+        expect(false, "合法预算能生成自定义对手");
+        return;
+    }
+    const auto& search = choice->config().expectiminimax;
+    expect(start->isEnabled() && search.min_depth == 4 && search.max_depth == 0 &&
                search.node_budget == 7500 && search.time_budget_ms == 420,
            "同时保留两项预算和起始深度");
 }
 
 void check_fields() {
-    gui::OpponentDialog dialog(ai::Level::Search);
-    dialog.show();
-    auto* algorithm = field<QComboBox>(dialog, "algorithm");
-    auto* evaluation = field<QComboBox>(dialog, "evaluation");
-    auto* path = field<QLineEdit>(dialog, "weightsPath");
-    auto* exploration = field<QLineEdit>(dialog, "exploration");
-    auto* apply = test_support::find_button(dialog, "应用");
-    expect(apply != nullptr, "自定义对话框有应用按钮");
-    if (!apply) {
-        return;
-    }
-    field<QLineEdit>(dialog, "nodeBudget")->setText("3500");
+    gui::SetupWidget setup;
+    setup.resize(1000, 720);
+    setup.show();
+    select_mode(setup, "自定义");
+    auto* algorithm = field<QComboBox>(setup, "algorithm");
+    auto* evaluation = field<QComboBox>(setup, "evaluation");
+    auto* path = field<QLineEdit>(setup, "weightsPath");
+    auto* exploration = field<QLineEdit>(setup, "exploration");
+    auto* start = field<QPushButton>(setup, "startGame");
+    field<QLineEdit>(setup, "nodeBudget")->setText("3500");
     algorithm->setCurrentIndex(algorithm->findData(static_cast<int>(ai::SearchKind::Mcts)));
-    expect(exploration->isVisible() && !field<QLineEdit>(dialog, "minDepth")->isVisible(),
+    expect(exploration->isVisible() && !field<QLineEdit>(setup, "minDepth")->isVisible(),
            "MCTS 隐藏期望搜索的预算");
     exploration->setText("0");
-    apply->click();
-    expect(dialog.isVisible(), "拒绝非正探索系数");
+    expect(!start->isEnabled(), "拒绝非正探索系数");
     exploration->setText("0.75");
     evaluation->setCurrentIndex(evaluation->findData(static_cast<int>(ai::EvalKind::Ntuple)));
     path->setText(QStringLiteral("自定义 权重.bin"));
-    apply->click();
-    expect(dialog.isVisible() && test_support::has_label(dialog, "无法打开"),
+    field<QCheckBox>(setup, "useEndgame")->setChecked(false);
+    const auto opponent = setup.get_opponent();
+    expect(opponent && opponent->config().search == ai::SearchKind::Mcts &&
+               opponent->config().mcts.exploration == 0.75 &&
+               !opponent->config().expectiminimax.has_budget() &&
+               opponent->config().weights_path ==
+                   QFileInfo(path->text()).absoluteFilePath().toStdString() &&
+               !opponent->config().endgame_enabled(),
+           "MCTS 保留权重和探索系数，隐藏的预算不会带入 MCTS");
+
+    algorithm->setCurrentIndex(algorithm->findData(static_cast<int>(ai::SearchKind::Defense)));
+    expect(!evaluation->isVisible() && !path->isVisible() &&
+               !field<QCheckBox>(setup, "useEndgame")->isVisible(),
+           "防守档不显示搜索和评估参数");
+    const auto defense = setup.get_opponent();
+    expect(defense && defense->config().search == ai::SearchKind::Defense &&
+               defense->config().weights_path.empty() &&
+               defense->config().eval == ai::EvalKind::Race,
+           "切换到基线算法会丢弃隐藏的权重");
+}
+
+void check_missing_weights() {
+    gui::MainWindow window;
+    window.show();
+    auto* new_game = test_support::find_button(window, "开始新游戏");
+    if (!new_game) {
+        expect(false, "主页能开始新对局");
+        return;
+    }
+    new_game->click();
+    auto* setup = field<gui::SetupWidget>(window);
+    select_mode(*setup, "自定义");
+    auto* evaluation = field<QComboBox>(*setup, "evaluation");
+    evaluation->setCurrentIndex(evaluation->findData(static_cast<int>(ai::EvalKind::Ntuple)));
+    field<QCheckBox>(*setup, "useEndgame")->setChecked(false);
+    auto* path = field<QLineEdit>(*setup, "weightsPath");
+    path->setText(QStringLiteral("自定义 权重.bin"));
+    auto* start = field<QPushButton>(*setup, "startGame");
+    bool warned = false;
+    QTimer::singleShot(0, &window, [&] {
+        if (auto* alert = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+            warned = test_support::has_label(*alert, "无法打开");
+            alert->accept();
+        }
+    });
+    start->click();
+    expect(warned && setup->isVisible() && path->isVisible() && path->text() == "自定义 权重.bin",
            "权重缺失时可留在原处修正");
     ai::detail::NtupleWeights{}.save(path->text().toStdString());
-    field<QCheckBox>(dialog, "useEndgame")->setChecked(false);
-    apply->click();
-    const auto& config = dialog.opponent().config();
-    expect(dialog.result() == QDialog::Accepted && config.search == ai::SearchKind::Mcts &&
-               config.mcts.exploration == 0.75 && !config.expectiminimax.has_budget() &&
-               config.weights_path == QFileInfo(path->text()).absoluteFilePath().toStdString() &&
-               !config.endgame_enabled(),
-           "恢复有效路径后应用，隐藏的预算不会带入 MCTS");
+    start->click();
+    expect(field<gui::GameWidget>(window)->isVisible(), "补齐权重后直接按原参数开局");
+}
 
-    gui::OpponentDialog again(dialog.opponent());
-    again.show();
-    algorithm = field<QComboBox>(again, "algorithm");
-    algorithm->setCurrentIndex(algorithm->findData(static_cast<int>(ai::SearchKind::Defense)));
-    expect(!field<QComboBox>(again, "evaluation")->isVisible() &&
-               !field<QLineEdit>(again, "weightsPath")->isVisible() &&
-               !field<QCheckBox>(again, "useEndgame")->isVisible(),
-           "防守档不显示搜索和评估参数");
-    test_support::find_button(again, "应用")->click();
-    const auto& defense = again.opponent().config();
-    expect(defense.search == ai::SearchKind::Defense && defense.weights_path.empty() &&
-               defense.eval == ai::EvalKind::Race,
-           "切换到基线算法会丢弃隐藏的权重");
+void check_small_window() {
+    gui::SetupWidget setup;
+    setup.resize(800, 550);
+    setup.show();
+    select_mode(setup, "自定义");
+    auto* evaluation = field<QComboBox>(setup, "evaluation");
+    evaluation->setCurrentIndex(evaluation->findData(static_cast<int>(ai::EvalKind::Ntuple)));
+    field<QLineEdit>(setup, "nodeBudget")->setText("5000");
+    field<QLineEdit>(setup, "minDepth")->setText("0");
+    QApplication::processEvents();
+    auto* error = field<QLabel>(setup, "opponentError");
+    auto* start = field<QPushButton>(setup, "startGame");
+    const auto location = start->mapTo(&setup, QPoint{});
+    bool scrolled = false;
+    for (auto* area : setup.findChildren<QScrollArea*>()) {
+        if (area->isVisible()) {
+            auto* bar = area->verticalScrollBar();
+            bar->setValue(bar->maximum());
+            scrolled = bar->value() > 0;
+            expect(area->horizontalScrollBar()->maximum() == 0, "小窗口的表单不需要横向滚动");
+        }
+    }
+    expect(scrolled && start->mapTo(&setup, QPoint{}) == location && !start->isEnabled() &&
+               !start->visibleRegion().isEmpty() && !error->visibleRegion().isEmpty(),
+           "滚动表单时开局按钮和错误原因都留在原处");
 }
 
 void check_setup() {
     gui::SetupWidget setup;
+    setup.resize(1000, 720);
     setup.show();
-    auto* menu = field<QComboBox>(setup, "opponentPreset");
-    auto* edit = field<QPushButton>(setup, "editOpponent");
-    auto* hint = field<QLabel>(setup, "opponentHint");
     auto* board = field<gui::SetupBoard>(setup);
-    board->fill_default();
+    auto* start = field<QPushButton>(setup, "startGame");
+    board->fill_remaining();
     const auto layout = board->pieces();
-    expect(setup.get_opponent().level() == ai::kDefaultLevel, "开局选中默认对手");
+    const auto initial = setup.get_opponent();
+    expect(initial && initial->level() == ai::kDefaultLevel, "开局选中默认对手");
     for (const auto& preset : ai::kLevelPresets) {
-        menu->setCurrentIndex(menu->findData(static_cast<int>(preset.level)));
-        expect(menu->currentText().contains(QString::fromUtf8(preset.name)) &&
-                   hint->text() == QString::fromStdString(preset.description()) &&
-                   setup.get_opponent().level() == preset.level,
+        auto* button = field<QPushButton>(setup, QString::fromUtf8(preset.token));
+        button->click();
+        const auto selected = setup.get_opponent();
+        expect(button->isVisible() && button->isChecked() &&
+                   test_support::has_label(*button, QString::fromUtf8(preset.name)) &&
+                   test_support::has_label(*button, QString::fromUtf8(preset.hint)) && selected &&
+                   selected->level() == preset.level,
                "切换预设时对手名称、说明和实际算法一致");
     }
-    const int graph = menu->findData(static_cast<int>(ai::Level::Graph));
-    const int custom = menu->count() - 1;
-    menu->setCurrentIndex(graph);
-    const auto cancel = []() {
-        qobject_cast<QDialog*>(QApplication::activeModalWidget())->reject();
-    };
-    QTimer::singleShot(0, &setup, cancel);
-    menu->setCurrentIndex(custom);
-    expect(menu->currentIndex() == graph && !edit->isVisible(), "首次取消恢复先前的预设");
-
-    QTimer::singleShot(0, &setup, []() {
-        auto* dialog = qobject_cast<gui::OpponentDialog*>(QApplication::activeModalWidget());
-        auto* nodes = field<QLineEdit>(*dialog, "graphNodes");
-        expect(nodes->isVisible(), "从图搜索预设进入自定义时沿用原算法");
-        nodes->setText("2000001");
-        auto* apply = test_support::find_button(*dialog, "应用");
-        apply->click();
-        expect(dialog->isVisible(), "图预算超限不能应用");
-        nodes->setText("321");
-        apply->click();
-    });
-    menu->setCurrentIndex(custom);
-    expect(edit->isVisible() && !setup.get_opponent().level() && hint->text().contains("321"),
-           "应用自定义后布阵页展示当前参数并允许再次编辑");
-    QTimer::singleShot(0, &setup, cancel);
-    edit->click();
-    menu->setCurrentIndex(graph);
-    expect(setup.get_opponent().level() == ai::Level::Graph && !edit->isVisible() &&
-               !hint->text().contains("321"),
-           "切回预设后移除自定义参数");
-    menu->setCurrentIndex(custom);
+    field<QPushButton>(setup, "graph")->click();
+    QApplication::processEvents();
+    const auto board_rect = board->geometry();
+    const auto play_rect = start->geometry();
+    select_mode(setup, "自定义");
+    auto* nodes = field<QLineEdit>(setup, "graphNodes");
+    expect(nodes->isVisible() && !QApplication::activeModalWidget(),
+           "从图搜索预设直接展开自定义参数");
+    expect(board->geometry() == board_rect && start->geometry() == play_rect,
+           "切换模式时棋盘和开局按钮不移动");
+    nodes->setText(QString::number(ai::kMaxGraphNodes + 1));
+    expect(!setup.get_opponent() && !start->isEnabled(), "图预算超限不能开局");
+    select_mode(setup, "预设");
+    const auto preset = setup.get_opponent();
+    expect(start->isEnabled() && preset && preset->level() == ai::Level::Graph,
+           "隐藏的错误不影响原预设");
+    select_mode(setup, "自定义");
+    expect(!start->isEnabled() && nodes->text().toInt() > ai::kMaxGraphNodes,
+           "切回来保留未完成的编辑和校验提示");
+    nodes->setText("321");
+    select_mode(setup, "预设");
+    field<QPushButton>(setup, "random")->click();
+    select_mode(setup, "自定义");
     const auto choice = setup.get_opponent();
-    expect(choice.config().graph.max_nodes == 321 && layout == board->pieces(),
-           "取消编辑或短暂切换预设后仍保留自定义和原布阵");
+    expect(choice && !choice->level() && choice->config().graph.max_nodes == 321 &&
+               choice->config().search == ai::SearchKind::Graph && layout == board->pieces(),
+           "短暂切换预设后仍保留自定义和原布阵");
 }
 
 }  // namespace
@@ -218,6 +279,8 @@ int main(int argc, char** argv) {
     const test_support::TestDirectory sandbox;
     check_budget();
     check_fields();
+    check_missing_weights();
+    check_small_window();
     check_setup();
     return test_support::finish();
 }
