@@ -31,7 +31,9 @@
 namespace benchmark {
 namespace {
 
-// 95% 双侧正态分位数，用于 Wilson 区间。
+constexpr std::string_view kSpecPrefix = "# spec: ";
+
+// 双侧 95% Wilson 区间使用的标准正态分位数。
 constexpr double kZ95 = 1.96;
 
 [[nodiscard]] std::string layout_text(const core::Board::Layout& layout) {
@@ -153,8 +155,9 @@ void tally_pair(Summary& summary, const Row& red, const Row& blue) {
     std::mt19937 rng(2026U);
     std::uniform_int_distribution<std::size_t> pick(0, rates.size() - 1);
     std::vector<double> means;
-    means.reserve(10000);
-    for (int i = 0; i < 10000; ++i) {
+    constexpr int kResamples = 10'000;
+    means.reserve(kResamples);
+    for (int i = 0; i < kResamples; ++i) {
         double sum = 0.0;
         for (std::size_t k = 0; k < rates.size(); ++k) {
             sum += rates[pick(rng)];
@@ -179,7 +182,7 @@ void tally_pair(Summary& summary, const Row& red, const Row& blue) {
 }
 
 void print_summary(const std::string& players, const std::string& setups, Summary& summary) {
-    std::cout << "# spec: " << players << " " << setups << "\n";
+    std::cout << kSpecPrefix << players << " " << setups << "\n";
     std::cout << "对局=" << summary.games << ", 异常=" << summary.errors
               << ", A 胜=" << summary.a_wins << ", B 胜=" << summary.b_wins
               << ", 和=" << summary.draws << "\n";
@@ -246,7 +249,7 @@ void write_csv(const std::string& path, const std::string& spec, const std::vect
     if (!out) {
         throw std::runtime_error("无法写入 CSV 文件: " + path);
     }
-    out << "# spec: " << spec << "\n";
+    out << kSpecPrefix << spec << "\n";
     out << kCsvHeader << "\n";
     out << std::fixed << std::setprecision(3);
     // 指定起始局面时，两方的布阵下标和实际排列共四列留空。
@@ -298,7 +301,6 @@ struct CsvSpec {
 
 // 按固定顺序读取本工具写出的配置行，文件路径允许包含空格。
 CsvSpec parse_spec(const std::string& line) {
-    constexpr std::string_view kSpecPrefix = "# spec: ";
     if (line.rfind(kSpecPrefix, 0) != 0) {
         throw std::runtime_error("缺少 # spec 配置行");
     }
