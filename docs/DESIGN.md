@@ -119,8 +119,11 @@ GUI 在展示骰点的同时[后台选步](ARCHITECTURE.md#一手棋怎样走完
 菜单页脚展示[项目版本](../CMakeLists.txt)。读写数据时只检查相应的格式。
 [存档库](SAVE_FORMAT.md)用 SQLite 的 `user_version` 标记结构版本，训练权重有独立的文件头版本。
 
-## 界面有哪些限制
+## 界面与图片
 
 棋盘依赖鼠标先选棋子再选落点，暂时不能只用键盘走完整局。纯键盘操作可用 CLI。
+[对局素材](../src/ui/gui/art)随 Qt 资源编入程序。棋子和骰面用图片，编号与落点由 Qt 绘制。
+[棋盘控件](../src/ui/gui/components/board_widget.cpp)用同一套坐标绘制网格和换算点击，缩放产生的余边和金属边框都不算格子。
+
 Windows 下 Qt 窗口图标来自 `resources.qrc` 中的 `app_icon.png`，文件图标由 `app.rc` 引入 `app.ico`。
 更换图标时需要同时更新这两份资源。
