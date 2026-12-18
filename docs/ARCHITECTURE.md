@@ -12,6 +12,10 @@
 Botzone 在同一进程中保留四子表和本局的[搜索缓存](DESIGN.md#上一手搜过的局面还能用吗)。
 每手都从平台发来的棋盘重建局面，交给 AI 选一步。
 
+主窗口用 `QStackedWidget` 切换主页、布阵和对局，三个页面共享[声音与全屏操作](../src/ui/gui/components/window_actions.h)。
+布阵页在侧栏用同样的方式切换预设和[自定义表单](../src/ui/gui/components/opponent_editor.cpp)。
+切换时保留表单和棋盘，只在开局时准备所选对手需要的文件。
+
 ## 一手棋怎样走完
 
 以玩家在 GUI 上掷骰、选子和落子为例。
