@@ -5,7 +5,7 @@
 | 想了解的流程 | 程序入口 | 接着看 |
 | --- | --- | --- |
 | 图形界面，日常游玩与课程演示 | [main_gui.cpp](../src/ui/gui/main_gui.cpp) | [主窗口](../src/ui/gui/main_window.cpp) → [布阵页](../src/ui/gui/views/setup_widget.cpp) → [对局页](../src/ui/gui/views/game_widget.cpp) |
-| 命令行，终端对局与现场复现 | [main_cli.cpp](../src/ui/cli/main_cli.cpp) | 同文件的 `game_loop()` 负责整局交互，[启动选项](../src/ui/cli/cli_options.cpp)处理种子和路径 |
+| 命令行，终端对局与现场复现 | [main_cli.cpp](../src/ui/cli/main_cli.cpp) | [启动选项](../src/ui/cli/cli_options.cpp)处理种子和路径，[存档菜单](../src/ui/cli/save_menu.cpp)负责存档管理，`game_loop()` 负责对局交互 |
 | Botzone，平台对战 | [main_botzone.cpp](../src/ui/botzone/main_botzone.cpp) | [协议转换](../src/ui/botzone/botzone_protocol.cpp) → [AI 决策](../src/ai/ai.cpp) |
 
 三个入口各自处理输入输出。GUI 和 CLI 都用 `core::Game` 保持一整局游戏。
@@ -83,8 +83,9 @@ CLI 和 GUI 在选定对手时就得到一份 [PlayerConfig](../src/ai/config.h)
 - `Game::replay()` 从双方布阵完成时恢复骰序，逐手核对点数并调用 `make_move()`。电脑走法已经记下，无需重新搜索。
 - 再掷一次并核对是否为 3，停在等待红方走子的阶段。若从中途快照起步，起点自带的骰点直接沿用。
 - GUI 在 `enter_game()` 中恢复记录并安排接下来的动作。CLI 打印一次历史后进入 `game_loop()`。
-- 同平台、同构建、同配置和同输入下，可以用 CLI [继续 GUI 的现场快照](USAGE.md#现场快照)。
-  启用限时搜索时，机器负载会影响选步，见[设计取舍](DESIGN.md)。
+
+同平台、同构建、同配置和同输入下，可以用 CLI [继续 GUI 的现场快照](USAGE.md#现场快照)。
+启用限时搜索时，机器负载会影响选步，见[设计取舍](DESIGN.md)。
 
 ## 修改功能时看哪里
 
