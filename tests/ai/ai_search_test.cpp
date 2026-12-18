@@ -93,6 +93,15 @@ void check_score_tolerance() {
     expect(ai::detail::pick_best_move(state, {low, middle, high}) == middle.move &&
                ai::detail::pick_best_move(state, {middle, high, low}) == middle.move,
            "最高分和中间分并列，低分斜走不能入选，调整枚举顺序不改变优先级");
+
+    bool rejected = false;
+    try {
+        [[maybe_unused]] const auto ignored =
+            ai::detail::pick_best_move(state, {{low.move, std::nan("")}});
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    expect(rejected, "评分为 NaN 时拒绝选步");
 }
 
 void check_progress_on_tie() {
@@ -148,6 +157,19 @@ void check_repeatable_move() {
     ai::set_random_seed(2026);
     const core::Move second = choose(state, 3);
     expect(first == second, "固定种子与深度复现同一着法");
+}
+
+void check_mcts_leaf_value() {
+    // 红方一步进角。期望搜索给早胜加分，同一局面从蓝方看则略低于零。
+    auto state = make_thinking_state(core::Side::Red, 1);
+    put_piece(state, {3, 3}, core::Side::Red, 1);
+    put_piece(state, {0, 1}, core::Side::Blue, 1);
+    expect(ai::detail::search_move_node(state, 1, core::Side::Red) > 1.0 &&
+               ai::detail::search_move_node(state, 1, core::Side::Blue) < 0.0,
+           "期望搜索保留早胜晚败的偏好");
+    expect(ai::detail::mcts_leaf_value(state, 1, core::Side::Red) == 1.0 &&
+               ai::detail::mcts_leaf_value(state, 1, core::Side::Blue) == 0.0,
+           "MCTS 回传胜负时不累计越界的深度奖励");
 }
 
 void check_mcts_corner_threat() {
@@ -421,8 +443,8 @@ void check_cancellation() {
            }),
            "MCTS 在模拟之间检查取消请求");
     expect(cancelled([&] {
-               [[maybe_unused]] const auto ignored = ai::detail::search_move_node(
-                   state, 4, state.current_side, nullptr, nullptr, {}, &stop);
+               [[maybe_unused]] const auto ignored =
+                   ai::detail::mcts_leaf_value(state, 4, state.current_side, nullptr, {}, &stop);
            }),
            "MCTS 的叶节点补搜也能取消");
     expect(cancelled([&] {
@@ -457,6 +479,7 @@ int main() {
     check_nearest_pieces();
     check_side_to_move();
     check_repeatable_move();
+    check_mcts_leaf_value();
     check_mcts_corner_threat();
     check_mcts_race_trap();
     check_mcts_avoids_capture();

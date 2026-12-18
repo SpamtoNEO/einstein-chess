@@ -26,6 +26,16 @@
 
 namespace ai::detail {
 
+double mcts_leaf_value(const core::GameState& state, int depth, core::Side root,
+                       const NtupleWeights* ntuple, endgame::Probe probe,
+                       const std::atomic_bool* cancelled) {
+    // 期望搜索会给早胜加分、早败扣分。MCTS 累计的单次收益不能超过胜负两端。
+    const double score =
+        depth > 0 ? search_move_node(state, depth, root, ntuple, nullptr, probe, cancelled)
+                  : (ntuple != nullptr ? ntuple->value(state, root) : evaluate(state, root));
+    return std::clamp(score, 0.0, 1.0);
+}
+
 namespace {
 
 // 一手包括选步和为下一方掷骰。通常先分出胜负，达到上限才补做估值。
@@ -97,10 +107,6 @@ struct Search {
           rng(make_engine(state)) {
     }
 
-    double position_value(const core::GameState& state) const {
-        return ntuple != nullptr ? ntuple->value(state, root) : evaluate(state, root);
-    }
-
     DecisionNode& expand(const core::GameState& state, const core::rules::LegalMoveList& moves);
     DecisionNode& roll_dice(MoveBranch& branch, core::GameState& state);
     double simulate(DecisionNode& node, const core::GameState& state, int remaining,
@@ -116,7 +122,7 @@ DecisionNode& Search::expand(const core::GameState& state,
         if (node.win_index < 0 && next.winner == state.current_side) {
             node.win_index = static_cast<int>(node.moves.size());
         }
-        const double score = std::clamp(position_value(next), 0.0, 1.0);
+        const double score = mcts_leaf_value(next, 0, root, ntuple);
         node.moves.emplace_back(move, state.current_side == root ? score : 1.0 - score);
     }
     return node;
@@ -208,9 +214,7 @@ MoveBranch& select_move(DecisionNode& node, bool our_turn, double exploration, s
 double Search::simulate(DecisionNode& node, const core::GameState& state, int remaining,
                         endgame::Probe probe) {
     if (remaining == 0) {
-        const int depth = config.leaf_search_depth;
-        return depth <= 0 ? position_value(state)
-                          : search_move_node(state, depth, root, ntuple, nullptr, probe, cancelled);
+        return mcts_leaf_value(state, config.leaf_search_depth, root, ntuple, probe, cancelled);
     }
     // 双方能直接获胜时都走胜着，累计收益仍从根方看。
     if (node.win_index >= 0) {

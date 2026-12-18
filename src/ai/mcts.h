@@ -17,6 +17,14 @@ namespace ai::detail {
 
 class NtupleWeights;
 
+/// @brief 模拟截断时从根方视角估计胜率。深度为零时直接估分，也用于排列待试走法。
+/// @return 用于累计的收益，范围为 [0, 1]。
+/// @throws SearchCancelled 补搜期间检测到取消请求
+[[nodiscard]] double mcts_leaf_value(const core::GameState& state, int depth, core::Side root,
+                                     const NtupleWeights* ntuple = nullptr,
+                                     endgame::Probe probe = {},
+                                     const std::atomic_bool* cancelled = nullptr);
+
 /// @brief 用蒙特卡洛树搜索为当前回合方选择一步走法。
 /// @param state 当前对局状态
 /// @param config 模拟次数、截断时的补搜深度与探索系数

@@ -62,6 +62,7 @@ struct ScoredMove {
 };
 
 /// @brief 期望搜索和图搜索从已算完的根着法中选最高分，并列时依次看距离、斜向和固定种子抽签。
+/// @throws std::invalid_argument 候选为空或评分包含非有限数
 [[nodiscard]] core::Move pick_best_move(const core::GameState& state,
                                         const std::vector<ScoredMove>& moves);
 

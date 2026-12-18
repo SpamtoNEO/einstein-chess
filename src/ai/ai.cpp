@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -95,6 +96,9 @@ core::Move pick_best_move(const core::GameState& state, const std::vector<Scored
     }
     double best = moves.front().score;
     for (const auto& candidate : moves) {
+        if (!std::isfinite(candidate.score)) {
+            throw std::invalid_argument("候选着法的评分必须是有限数");
+        }
         best = std::max(best, candidate.score);
     }
 
