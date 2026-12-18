@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QPixmap>
 #include <QVariantAnimation>
 #include <QWidget>
 
@@ -39,6 +40,7 @@ private:
     QPushButton* review_;
     QPushButton* exit_;
     QVariantAnimation animation_;
+    QPixmap badge_;
     bool won_{false};
 };
 

@@ -30,7 +30,7 @@ bool click(gui::BoardWidget& widget, int x, int y, core::Pos& out,
             out = pos;
         });
 
-    const QPointF local(static_cast<double>(x), static_cast<double>(y));
+    const QPointF local = widget.contentsRect().topLeft() + QPoint(x, y);
     QMouseEvent event(QEvent::MouseButtonPress, local, local, button, button, Qt::NoModifier);
     QApplication::sendEvent(&widget, &event);
 
@@ -44,13 +44,19 @@ int main(int argc, char** argv) {
     QApplication app(argc, argv);
 
     gui::BoardWidget widget;
-    // 402x402：board_size=402 -> cell_size=80 -> 网格 400，右侧/下侧各留 1 像素余量。
-    widget.resize(402, 402);
+    // 测试坐标相对边框内的内容区，402 像素除以 5 后网格只占 400 像素。
+    const auto resize_content = [&](int w, int h) {
+        widget.resize(QRect(0, 0, w, h).marginsAdded(widget.contentsMargins()).size());
+    };
+    resize_content(402, 402);
     widget.show();
     app.processEvents();
 
     core::Pos pos{99, 99};
 
+    expect(widget.contentsMargins().left() > 0 && !click(widget, -1, 200, pos), "左边框不响应点击");
+    expect(!click(widget, 402, 402, pos), "右下角边框不响应点击");
+    expect(click(widget, 400, 400, pos) && pos == core::Pos{4, 4}, "右下角最后一格仍可点击");
     expect(!click(widget, 401, 200, pos), "右边缘余数像素被忽略");
     expect(!click(widget, 200, 401, pos), "下边缘余数像素被忽略");
     expect(!click(widget, 0, 200, pos), "左侧留白被忽略");
@@ -64,14 +70,14 @@ int main(int argc, char** argv) {
     expect(click(widget, 200, 200, pos) && pos.x == 2 && pos.y == 2, "左键仍映射到预期格子");
 
     // 非正方形窗口：留白在左右，判定与网格必须仍然一致。
-    widget.resize(500, 402);
+    resize_content(500, 402);
     app.processEvents();
     expect(!click(widget, 451, 200, pos), "宽窗口下超出右边缘的像素被忽略");
     expect(click(widget, 449, 200, pos) && pos.x == 2 && pos.y == 4,
            "宽窗口下棋盘内最后一列仍映射到 4");
     expect(!click(widget, 49, 200, pos), "宽窗口下左侧留白被忽略");
 
-    widget.resize(402, 500);
+    resize_content(402, 500);
     app.processEvents();
     expect(!click(widget, 200, 451, pos), "高窗口下超出下边缘的像素被忽略");
     expect(click(widget, 200, 449, pos) && pos.x == 4 && pos.y == 2,

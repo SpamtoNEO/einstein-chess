@@ -42,11 +42,13 @@ core::GameState human_turn_state() {
 
 /// @brief 向棋盘控件发送一次左键按下，坐标是格子中心。
 ///
-/// 棋盘在测试里固定为 500x500，按棋盘控件的几何约定每格 100 像素、无偏移；
+/// 测试的正方形棋盘从边框内沿开始算格子。
 /// 屏幕坐标的横轴对应列 y，纵轴对应行 x。
 void click_cell(gui::BoardWidget* board, const core::Pos& pos) {
-    constexpr int kCell = 100;
-    const QPointF local(pos.y * kCell + kCell / 2.0, pos.x * kCell + kCell / 2.0);
+    const QRect grid = board->contentsRect();
+    const int cell = grid.width() / static_cast<int>(core::Board::kSize);
+    const QPointF local = grid.topLeft() + QPoint(static_cast<int>(pos.y) * cell + cell / 2,
+                                                  static_cast<int>(pos.x) * cell + cell / 2);
     QMouseEvent press(QEvent::MouseButtonPress, local, board->mapToGlobal(local.toPoint()),
                       Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
     QCoreApplication::sendEvent(board, &press);
@@ -100,11 +102,15 @@ int main(int argc, char** argv) {
     board->setFixedSize(500, 500);
 
     // sendEvent 同步完成点击和历史更新，两次点击之间无需等待定时器。
+    auto* empty = history->findChild<QLabel*>("emptyHistory");
+    test_support::expect(empty && !empty->isHidden() && history->count() == 0,
+                         "空提示不占用记录行");
     const int before = history->count();
     click_cell(board, {0, 2});
     click_cell(board, {1, 2});
 
     test_support::expect(history->count() == before + 1, "点击走子后历史多出一条");
+    test_support::expect(empty && empty->isHidden(), "第一手后收起空提示");
     test_support::expect(!result->isVisible(), "普通走子不展示结算层");
     if (history->count() > before) {
         const QString log = history->item(before)->text();
@@ -118,6 +124,7 @@ int main(int argc, char** argv) {
 
     // 骰点是 3 时只有 3 号可选：点 1 号棋子既不进入选中，也不会把随后的点击当成走子。
     widget.load_game_state(human_turn_state(), ai::Level::Random, core::RngState{});
+    test_support::expect(empty && !empty->isHidden(), "读档清空列表后恢复提示");
     const int before_ignored = history->count();
     click_cell(board, {0, 0});
     click_cell(board, {1, 0});

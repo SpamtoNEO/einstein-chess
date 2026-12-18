@@ -156,6 +156,7 @@ private:
     QPushButton* roll_btn_ = nullptr;        ///< 掷骰子，可用性完全由 update_ui() 决定
     QPushButton* exit_btn_ = nullptr;        ///< 返回主页，任何时候都可用
     QPushButton* save_btn_ = nullptr;        ///< 保存；未开局/中止时禁用，其余时刻可点
+    QLabel* empty_history_ = nullptr;        ///< 尚无走子记录时显示
     QListWidget* history_list_ = nullptr;    ///< 走子历史，按发生顺序追加
     std::optional<core::Pos> selected_pos_;  ///< 人类已选起点；nullopt 表示未选
 

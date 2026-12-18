@@ -69,6 +69,7 @@ QString format_move(const QString& actor, const core::GameState& before, core::P
 GameWidget::GameWidget(QWidget* parent) : QWidget(parent), roll_timer_(this), ai_timer_(this) {
     // 页面底色由 style.qss 的 #gamePage 提供。
     setObjectName("gamePage");
+    setAttribute(Qt::WA_StyledBackground);
 
     // 对局和结算层共用同一格，窗口缩放时由布局同步两者的范围。
     auto* layers = new QGridLayout(this);
@@ -94,9 +95,8 @@ GameWidget::GameWidget(QWidget* parent) : QWidget(parent), roll_timer_(this), ai
     exit_btn_ = new QPushButton(QStringLiteral("返回主页"), this);
     save_btn_->setMinimumHeight(36);
     exit_btn_->setMinimumHeight(36);
-    // 保存比返回主页重要一档：前者是次要按钮，后者只留描边。
-    theme::set_variant(save_btn_, QStringLiteral("ghost"));
-    theme::set_variant(exit_btn_, QStringLiteral("ghost"));
+    theme::set_variant(save_btn_, QStringLiteral("gameSecondary"));
+    theme::set_variant(exit_btn_, QStringLiteral("gameSecondary"));
     save_btn_->setMinimumWidth(76);
     exit_btn_->setMinimumWidth(92);
 
@@ -115,6 +115,11 @@ GameWidget::GameWidget(QWidget* parent) : QWidget(parent), roll_timer_(this), ai
     dice_widget_ = new DiceWidget(this);
     history_list_ = new QListWidget(this);
     history_list_->setObjectName("historyList");
+    // 空提示放在视口上，不占用行号，也不参与记录计数。
+    auto* empty_layout = new QVBoxLayout(history_list_->viewport());
+    empty_history_ = new QLabel(QStringLiteral("暂无记录"), history_list_->viewport());
+    empty_history_->setObjectName("emptyHistory");
+    empty_layout->addWidget(empty_history_, 0, Qt::AlignCenter);
 
     // 面板用 QFrame 而不是裸 QWidget：QFrame 能可靠地吃到 QSS 的背景与描边。
     auto* side_panel = new QFrame(this);
@@ -130,10 +135,11 @@ GameWidget::GameWidget(QWidget* parent) : QWidget(parent), roll_timer_(this), ai
     // 掷骰子是全局唯一主操作，放在骰子正下方，和它看的点数在一起。
     roll_btn_ = new QPushButton(QStringLiteral("掷骰子"), side_panel);
     roll_btn_->setMinimumHeight(44);
-    theme::set_variant(roll_btn_, QStringLiteral("primary"));
+    theme::set_variant(roll_btn_, QStringLiteral("gamePrimary"));
 
-    side_layout->addWidget(dice_widget_, 0, Qt::AlignHCenter);
+    side_layout->addWidget(dice_widget_);
     side_layout->addWidget(roll_btn_);
+    side_layout->addSpacing(6);
     side_layout->addWidget(history_title);
     side_layout->addWidget(history_list_, 1);
 
@@ -208,6 +214,7 @@ void GameWidget::enter_game(core::Game&& game, ai::Opponent opponent) {
     abort_reason_.clear();
     selected_pos_.reset();
     history_list_->clear();
+    empty_history_->show();
     toast_->hide_now();
     update_ui();
     snapshot_scene();
@@ -315,6 +322,7 @@ void GameWidget::add_history_log(const QString& text, bool is_player) {
     // 序号由列表长度推出：双方交替落子，序号自然连续，不需要额外计数器。
     const QString line =
         QStringLiteral("%1  %2").arg(history_list_->count() + 1, 2, 10, QLatin1Char('0')).arg(text);
+    empty_history_->hide();
     auto* item = new QListWidgetItem(line, history_list_);
     // 人类一手亮、电脑一手暗：不必逐行读“你/电脑”也能分清回合归属。
     item->setForeground(theme::color(is_player ? theme::kTextHi : theme::kTextMid));

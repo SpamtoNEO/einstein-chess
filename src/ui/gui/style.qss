@@ -1,22 +1,6 @@
-/* ==========================================================================
-   爱因斯坦棋 · 界面样式
-   --------------------------------------------------------------------------
-   配色总表（与 theme.h 保持一致，改色时两处同步）：
-
-     背景   #0F1319 窗口   #151B24 面板   #1D2531 浮起   #27303F 悬停
-     分隔   #2B3547
-     文字   #E7EDF5 主     #93A1B6 次     #7C8AA3 弱
-     强调   #E0A84E 琥珀   #EFBB69 悬停   #C08F3D 按下
-     阵营   #E05A4E 红     #4E93DC 蓝
-     棋盘   #333C4C 浅格   #232B38 深格
-     骰子   #E9EEF6 骰身
-
-   三条约定：
-   1. 红/蓝只表示阵营，按钮、边框、高亮一律不用这两个色相。
-   2. 琥珀 = “现在可以操作”，主按钮与棋盘上的可动/可选标记共用。
-   3. 控件变体靠 variant 动态属性区分，写法 QPushButton[variant="primary"]；
-      在 C++ 里用 gui::theme::set_variant() 设置（它会处理 unpolish/polish）。
-   ========================================================================== */
+/* 爱因斯坦棋 · 界面样式
+   红蓝标识阵营，琥珀色提示主要操作。自绘棋盘与结算用色见 theme.h。
+   variant 选择器配合 gui::theme::set_variant() 使用。 */
 
 /* ==========================================================================
    窗口与页面底色
@@ -24,13 +8,12 @@
      下拉弹窗一并刷成深色，以后每加一个控件都要还债。）
    ========================================================================== */
 
-#appRoot,
-#gamePage {
+#appRoot, QDialog {
     background-color: #0F1319;
 }
 
-QDialog {
-    background-color: #0F1319;
+#gamePage {
+    background: #121519 url(:/art/cloth.png) repeat;
 }
 
 /* 菜单页：以标题上方为圆心的暗色径向渐变，比纯色多一层纵深 */
@@ -40,11 +23,18 @@ QDialog {
                                 stop:0 #19212D, stop:1 #0C0F14);
 }
 
-/* 右侧信息面板：比页面底色亮一层，带描边和圆角，读作一块独立的板 */
 QFrame#sidePanel {
-    background-color: #151B24;
-    border: 1px solid #232B38;
-    border-radius: 12px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #313135, stop:0.4 #1E2024, stop:1 #18191C);
+    border: 1px solid #77746F;
+    border-radius: 16px;
+}
+
+#diceTray {
+    background: qradialgradient(cx:0.5, cy:0.55, radius:0.67, fx:0.5, fy:0.55,
+                                stop:0 #2B2C31, stop:0.73 #17191E, stop:1 #090A0C);
+    border: 1px solid #08090B;
+    border-bottom: 2px solid #565457;
+    border-radius: 18px;
 }
 
 /* ==========================================================================
@@ -58,44 +48,37 @@ QLabel {
 
 /* 对局页顶部的状态文案：页面里最大的一行字 */
 QLabel#statusLabel {
-    color: #E7EDF5;
-    font-size: 16px;
+    color: #FFF5E4;
+    font-size: 19px;
     font-weight: 600;
 }
 
 QLabel#resultTitle {
-    font-size: 30px;
+    color: #FFFAF1;
+    font-size: 34px;
     font-weight: 700;
 }
 
 QLabel#resultReason {
-    color: #93A1B6;
-    font-size: 15px;
+    color: #D1CAC0;
+    font-size: 16px;
 }
 
-/* 阵营徽标：常驻显示“现在轮到谁”，比只在状态文字里说一句更醒目 */
 QLabel#turnPill {
-    color: #93A1B6;
-    background-color: #27303F;
-    border-radius: 11px;
-    padding: 3px 12px;
-    /* 固定最小宽度并居中：徽标文字在「你」与「电脑」之间切换时不会跟着抖动 */
+    color: #F0EDE9;
+    background-color: #33363C;
+    border: 1px solid #666B74;
+    border-radius: 15px;
+    padding: 4px 12px;
     min-width: 44px;
-    qproperty-alignment: AlignCenter;
-    font-size: 12px;
+    font-size: 16px;
     font-weight: 600;
 }
 
 QLabel#turnPill[variant="human"] {
-    color: #1A1206;
-    background-color: #E0A84E;
-}
-
-/* 电脑回合与终局沿用中性灰：与基础样式同色，单独列出是为了三个变体齐全，
-   将来想给电脑回合换色时不必再回到代码里找它属于哪个变体。 */
-QLabel#turnPill[variant="ai"] {
-    color: #93A1B6;
-    background-color: #27303F;
+    color: #241708;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #FFCA66, stop:1 #E79A30);
+    border-color: #FFE0A1;
 }
 
 QLabel#turnPill[variant="error"] {
@@ -103,12 +86,16 @@ QLabel#turnPill[variant="error"] {
     background-color: #8E3229;
 }
 
-/* 面板里的小节标题 */
 QLabel#sectionLabel {
-    color: #7C8AA3;
-    font-size: 12px;
+    color: #FFF5E4;
+    font-size: 16px;
     font-weight: 600;
     padding-left: 2px;
+}
+
+QLabel#emptyHistory {
+    color: #96989D;
+    font-size: 15px;
 }
 
 /* 菜单页标题与副标题 */
@@ -158,11 +145,6 @@ QPushButton:hover {
 
 QPushButton:pressed {
     background-color: #171D27;
-}
-
-#resultCard QPushButton:focus {
-    outline: none;
-    border: 1px solid #E7EDF5;
 }
 
 QPushButton:disabled {
@@ -215,6 +197,56 @@ QPushButton[variant="ghost"]:pressed {
 QPushButton[variant="ghost"]:disabled {
     color: #4E5868;
     border-color: #242D3B;
+}
+
+/* 对局页的导航和结算按钮 */
+QPushButton[variant="gameSecondary"] {
+    color: #FFF5E4;
+    background: #222327;
+    border: 1px solid #92887A;
+    font-size: 15px;
+}
+
+QPushButton[variant="gameSecondary"]:hover {
+    background: #353435;
+    border-color: #E6D1AC;
+}
+
+QPushButton[variant="gameSecondary"]:pressed {
+    background: #131417;
+}
+
+QPushButton[variant="gamePrimary"] {
+    padding: 11px 20px;
+    color: #2D1D08;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #FFD16F, stop:1 #E99B2A);
+    border: 1px solid #FFE0A1;
+    font-size: 16px;
+}
+
+QPushButton[variant="gamePrimary"]:hover {
+    background: #FFD179;
+}
+
+QPushButton[variant="gamePrimary"]:pressed {
+    background: #DA8F27;
+}
+
+QPushButton[variant="gameSecondary"]:disabled {
+    color: #A29F9B;
+    background: #292A2F;
+    border-color: #555457;
+}
+
+QPushButton[variant="gamePrimary"]:disabled {
+    color: #D1C6B8;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #57534F, stop:1 #363330);
+    border: 1px solid #7B7369;
+}
+
+#resultCard QPushButton:focus {
+    outline: none;
+    border: 2px solid #FFFAF1;
 }
 
 /* 布阵对话框的棋盘格：红/蓝活动区，以及退到背景里的非活动格 */
@@ -432,15 +464,16 @@ QListWidget::item:selected {
 
 /* 走子记录：更紧凑的行距，行与行之间用一条极淡的分隔线 */
 QListWidget#historyList {
-    background-color: #11161E;
-    border: 1px solid #232B38;
+    background-color: #111317;
+    border: 1px solid #565455;
+    border-radius: 12px;
     padding: 2px;
     font-size: 13px;
 }
 
 QListWidget#historyList::item {
-    padding: 7px 8px;
-    border-bottom: 1px solid #1A2029;
+    padding: 7px 4px;
+    border-bottom: 1px solid #25272C;
     border-radius: 0px;
 }
 
