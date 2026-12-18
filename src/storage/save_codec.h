@@ -10,13 +10,19 @@
 
 namespace storage::detail {
 
-/// @brief 记录起点的局面字段和棋盘，骰子随机流另存为整数列。
+/// @brief 编码已校验的起始局面，骰子随机流另存为整数列。
 [[nodiscard]] std::string encode_start(const core::GameState& state);
-/// @brief 核对字段格式和取值，局面合法性由 Game 重演前检查。
+
+/// @brief 解码起始局面，字段之间的一致性由 Game 重演前检查。
+/// @throws std::runtime_error 字段格式或取值不合法。
 [[nodiscard]] core::GameState decode_start(const std::string& data);
-/// @brief 仅记录本局生效的算法参数。
+
+/// @brief 校验配置，仅记录本局生效的算法参数。
+/// @throws std::invalid_argument 对手配置无效。
 [[nodiscard]] std::string encode_opponent(const ai::PlayerConfig& config);
-/// @brief 读取并检查对手参数，不提前加载外部文件。
+
+/// @brief 读取并校验对手配置，不加载外部文件。
+/// @throws std::runtime_error 字段格式或对手配置无效。
 [[nodiscard]] ai::PlayerConfig decode_opponent(const std::string& data);
 
 }  // namespace storage::detail
