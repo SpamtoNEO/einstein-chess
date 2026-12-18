@@ -142,7 +142,7 @@ jobs:
           path: build/Testing/Temporary/LastTest.log
           if-no-files-found: ignore
 
-  # Linux 两项任务用于观察移植问题，暂不阻断合并。
+  # 普通 Linux 构建用于观察移植问题，即使失败也在运行摘要中说明。
   linux-gcc:
     name: Linux GCC (no GUI)
     runs-on: ubuntu-latest
@@ -161,12 +161,23 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 2
 
-  # ASan 和 UBSan 补充检查越界与未定义行为。
+      - name: Report Linux failure
+        if: failure()
+        run: echo 'Linux GCC 无界面检查失败，详见任务日志。此项不影响 CI 总结果。' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload CTest log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctest-log-linux
+          path: build/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore
+
+  # ASan 和 UBSan 检查越界与未定义行为，失败时整次 CI 失败。
   sanitizer:
     name: Linux GCC (ASan + UBSan, no GUI)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -175,7 +186,7 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
             -DEINSTEIN_BUILD_TESTS=ON -DEINSTEIN_BUILD_GUI=OFF \
-            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+            -DCMAKE_CXX_FLAGS="-Og -fsanitize=address,undefined -fno-omit-frame-pointer" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
 
       - name: Build
@@ -186,3 +197,11 @@ jobs:
           ASAN_OPTIONS: detect_leaks=0
           UBSAN_OPTIONS: halt_on_error=1
         run: ctest --test-dir build --output-on-failure --parallel 2
+
+      - name: Upload CTest log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctest-log-sanitizer
+          path: build/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore

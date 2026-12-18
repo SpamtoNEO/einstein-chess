@@ -92,5 +92,6 @@ git diff --check
 `--dry-run --Werror`。这些维护工具不用随游戏分发。
 
 [持续集成配置](../.github/workflows/ci.yml) 定义了构建与检查任务。Windows 在 Release 下测试
-带界面和无界面两种构建，Debug 下测试无界面构建。Linux 的 GCC 和 ASan/UBSan 任务允许失败，
-用于发现移植问题。日常构建不需要复现整套 CI 环境。
+带界面和无界面两种构建，Debug 下测试无界面构建。Linux 的两项任务都关闭 GUI。
+ASan/UBSan 检查失败会使 CI 失败，普通 GCC Release 构建仍用于观察移植问题，失败会写入运行摘要。
+测试失败后可从对应任务的产物下载 CTest 日志。
