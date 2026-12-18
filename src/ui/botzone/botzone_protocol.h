@@ -33,7 +33,7 @@ public:
                                             ai::SearchCache* cache = nullptr);
 
 /// @brief 检查单行 JSON 的长度和嵌套深度，解析后交给 handle_request()。
-/// @throws ProtocolError 输入超限或 JSON 语法错误。
+/// @throws ProtocolError 输入超限、JSON 语法错误，或请求字段与局面不合法。
 [[nodiscard]] nlohmann::json handle_line(std::string_view line,
                                          const ai::PlayerConfig& config = ai::kBotzoneConfig,
                                          ai::SearchCache* cache = nullptr);

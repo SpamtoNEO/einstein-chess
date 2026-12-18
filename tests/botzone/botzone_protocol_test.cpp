@@ -276,6 +276,14 @@ void check_frame_limits() {
            }),
            "超长输入行被拒绝");
     {
+        const json request = {
+            {"phase", "layout"}, {"color", 1}, {"note", std::string("\"") + std::string(200, '[')}};
+        expect(!throws_exception([&] {
+            [[maybe_unused]] const auto ignored = botzone::handle_line(request.dump());
+        }),
+               "字符串中的转义引号和括号不增加嵌套层数");
+    }
+    {
         // 200 层嵌套：括号合法但超过解析深度上限，必须在交给解析器之前拒绝。
         std::string deep;
         for (int i = 0; i < 200; ++i) {

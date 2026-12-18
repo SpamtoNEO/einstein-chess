@@ -22,6 +22,10 @@ bool read_line(std::string& line) {
         if (ch == '\n') {
             return true;
         }
+        // 只跳过 CRLF 中的 CR，正文里的单独回车仍占用一个字节。
+        if (ch == '\r' && std::cin.peek() == '\n') {
+            continue;
+        }
         if (line.size() >= botzone::kMaxFrameBytes) {
             throw botzone::ProtocolError("输入超过 " + std::to_string(botzone::kMaxFrameBytes) +
                                          " 字节");

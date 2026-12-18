@@ -61,8 +61,18 @@ if(NOT correct)
 endif()
 
 expect_error("${EXE}" "{\n" "JSON")
-string(REPEAT " " 1048576 padding)
-expect_error("${EXE}" "{}${padding}\n" "输入超过")
+
+# 上限只计算 JSON 正文。末帧还可能直接遇到 EOF。
+string(LENGTH "${layout}" layout_size)
+math(EXPR room "1048576 - ${layout_size}")
+string(REPEAT " " ${room} padding)
+foreach(ending IN ITEMS "\n" "\r\n" "")
+    run_bot("${EXE}" "${layout}${padding}${ending}")
+    if(NOT stdout MATCHES "^[^\r\n]+\n${keep}\n$" OR NOT stderr STREQUAL "")
+        message(FATAL_ERROR "恰好达到上限的布阵帧应正常响应\n${stdout}\n${stderr}")
+    endif()
+    expect_error("${EXE}" "${layout}${padding} ${ending}" "输入超过")
+endforeach()
 
 # 用程序副本检查缺表和坏表，保留其他测试共用的生成文件。
 file(COPY "${EXE}" DESTINATION "${work}")
