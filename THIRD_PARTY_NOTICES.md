@@ -66,7 +66,8 @@ SOFTWARE.
 
 ### 音乐与音效
 
-项目作者用 Lyria 生成两首配乐，选定版本后调整段落音量和循环接点。音效剪辑、处理和合成有 AI 辅助。
+项目作者使用 Google DeepMind 的音乐生成模型 [Lyria 4](https://deepmind.google/models/model-cards/lyria-4/) 生成两首配乐，
+选定版本后调整段落音量和循环接点。音效剪辑、处理和合成有 AI 辅助。
 [音频文件](src/ui/gui/resources/audio)随程序内置。
 
 | 用途 | 文件 | 来源与处理 |
