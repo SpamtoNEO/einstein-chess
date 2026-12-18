@@ -372,15 +372,17 @@ void check_single_turn() {
 }
 
 void check_cross_turn_cache() {
-    // 红蓝各斜走一步，下一手红方可以直接吃光。先搜五层，后面三层的结果应能复用。
+    // 先搜五层，再沿其中一个分支走两手，下一轮可以复用余下三层。
     auto state = make_red_state(1);
     state.board.at({0, 0}) = {};
+    state.board.at({4, 4}) = {};
     state.board.at({1, 1}) = {core::Side::Red, 1};
+    state.board.at({1, 3}) = {core::Side::Blue, 1};
     const json first = make_move_request(state, 1, 0);
     state.board.at({1, 1}) = {};
-    state.board.at({4, 4}) = {};
+    state.board.at({1, 3}) = {};
     state.board.at({2, 2}) = {core::Side::Red, 1};
-    state.board.at({3, 3}) = {core::Side::Blue, 1};
+    state.board.at({1, 2}) = {core::Side::Blue, 1};
     const json history = make_move_request(state, 1, 0);
     const json turn = history.at("requests").back();
 
@@ -393,10 +395,12 @@ void check_cross_turn_cache() {
     };
     auto limited = config;
     limited.expectiminimax.min_depth = limited.expectiminimax.max_depth = 3;
-    // 只够查两次掷骰节点。冷启动时连第一步都算不完，只能用默认走法。
-    limited.expectiminimax.node_budget = 3;
+    // 双方都差两步进角，红方必须先斜走。无缓存时第一步都算不完，有缓存时三步都能查到。
+    const json best = botzone::handle_request(turn, limited);
+    const auto reply = read_move_reply(best);
+    expect(reply.complete && reply.x1 == 3 && reply.y1 == 3, "完整搜索选中两手进角的斜走");
+    limited.expectiminimax.node_budget = 4;
     const json cold = botzone::handle_request(turn, limited);
-    const json best = botzone::handle_request(turn, config);
     expect(cold != best, "测试局面能区分预算耗尽和完整搜索");
     prepare();
     expect(botzone::handle_line(turn.dump(), limited, &cache) == best,
