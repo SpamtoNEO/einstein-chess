@@ -4,14 +4,18 @@
 /// 这里只验证执行器契约，不评价两方棋力；棋力比较由 einstein_match 输出。
 
 #include <cstddef>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 
 #include "ai/ai.h"
 #include "core/types.h"
+#include "match_options.h"
+#include "match_report.h"
 #include "match_runner.h"
 #include "start_position.h"
+#include "test_directory.h"
 #include "test_support.h"
 
 using test_support::expect;
@@ -88,6 +92,37 @@ void check_paired_games() {
         for (const double ms : game.move_ms) {
             expect(ms >= 0.0, "逐手耗时非负");
         }
+    }
+}
+
+void check_ply_storage() {
+    auto config = make_config();
+    config.max_plies = static_cast<int>(core::kMaxMoves);
+    const auto normal = benchmark::run_match(config);
+    config.max_plies = benchmark::kMaxPlies;
+    const auto large = benchmark::run_match(config);
+    expect(large.games.size() == normal.games.size(), "调高手数上限不改变对局数");
+    for (std::size_t i = 0; i < large.games.size() && i < normal.games.size(); ++i) {
+        const auto& game = large.games[i];
+        const auto& reference = normal.games[i];
+        expect(game.winner == reference.winner && game.plies == reference.plies &&
+                   game.move_ms.size() == reference.move_ms.size(),
+               "超过棋规上界的手数限制不影响结果和样本数");
+        expect(game.move_ms.capacity() == reference.move_ms.capacity(),
+               "逐手耗时的预留空间不随过大的手数上限增长");
+    }
+}
+
+void check_seed_report() {
+    const test_support::TestDirectory sandbox;
+    const auto config = make_config();
+    benchmark::Options options;
+    options.csv_path = "seeds.csv";
+    benchmark::report_match(options, config, benchmark::run_match(config));
+    try {
+        expect(benchmark::report_csv({options.csv_path}), "AI 和骰子独立播种的报告可以读回");
+    } catch (const std::runtime_error& error) {
+        expect(false, error.what());
     }
 }
 
@@ -192,14 +227,40 @@ void check_start_position() {
     benchmark::MatchConfig bad_start = from_start;
     bad_start.starts = {no_dice};
     expect_invalid(bad_start, "拒绝没有骰点的起始局面");
+
+    // 只打一个配对组，第二个起点不会被抽中，也应在开赛前校验。
+    auto unready = win_in_one;
+    unready.player2_ready = false;
+    bad_start.starts = {win_in_one, unready};
+    expect_invalid(bad_start, "开赛前检查所有指定起点的完整局面");
+
+    const test_support::TestDirectory sandbox;
+    benchmark::Options options;
+    options.start_from = "start.txt";
+    std::ofstream(options.start_from) << start_text << '\n';
+    benchmark::MatchConfig reused;
+    expect(benchmark::configure_match(options, reused, start_error) &&
+               benchmark::configure_match(options, reused, start_error) &&
+               reused.starts.size() == 1,
+           "重新载入起点时不向上次结果追加");
+    options.start_from = "missing.txt";
+    options.games += 2;
+    expect(!benchmark::configure_match(options, reused, start_error) &&
+               reused.games != options.games && reused.starts.size() == 1,
+           "起点加载失败时保留上一次完整配置");
+    options.start_from.clear();
+    expect(benchmark::configure_match(options, reused, start_error) && reused.starts.empty(),
+           "改用布阵开局时不保留旧起点");
 }
 
 }  // namespace
 
 int main() {
     check_paired_games();
+    check_ply_storage();
     check_layout_rotation();
     check_invalid_configs();
     check_start_position();
+    check_seed_report();
     return test_support::finish();
 }

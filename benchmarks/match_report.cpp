@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <random>
@@ -296,7 +297,8 @@ std::string player_spec(const ai::PlayerConfig& config) {
 struct CsvSpec {
     std::string players;
     int games = 0;
-    std::uint32_t seed = 0;
+    std::uint32_t ai_seed = 0;
+    std::uint32_t dice_seed = 0;
     int max_plies = 0;
     std::string starts;
 };
@@ -326,16 +328,20 @@ CsvSpec parse_spec(const std::string& line) {
     }
     spec.players = "A=" + a + " B=" + b;
     const auto games = parse::uint32(field("games"));
-    const auto seed = parse::uint32(field("seed"));
+    const auto ai_seed = parse::uint32(field("seed"));
+    // 命令行共用一个种子。只有分别播种的比赛才在 layouts_a 前多写一个 dice_seed。
+    const auto dice_seed =
+        (input >> std::ws).peek() == 'd' ? parse::uint32(field("dice_seed")) : ai_seed;
     field("layouts_a");
     field("layouts_b");
     const auto limit = parse::uint32(field("max_plies"));
-    if (!games || *games == 0 || *games > kMaxGames || *games % 2 != 0 || !seed || !limit ||
-        *limit == 0 || *limit > kMaxPlies || field("paired") != "on") {
+    if (!games || *games == 0 || *games > kMaxGames || *games % 2 != 0 || !ai_seed || !dice_seed ||
+        !limit || *limit == 0 || *limit > kMaxPlies || field("paired") != "on") {
         throw std::runtime_error("局数、种子、手数上限或配对方式无效");
     }
     spec.games = static_cast<int>(*games);
-    spec.seed = *seed;
+    spec.ai_seed = *ai_seed;
+    spec.dice_seed = *dice_seed;
     spec.max_plies = static_cast<int>(*limit);
     if (input >> std::ws && !input.eof()) {
         spec.starts = field("starts");
@@ -364,8 +370,8 @@ Row parse_row(const std::string& line, const CsvSpec& spec, int index) {
 
     Row row;
     row.group = index / 2;
-    row.ai_seed = spec.seed + static_cast<std::uint32_t>(row.group);
-    row.dice_seed = row.ai_seed;
+    row.ai_seed = spec.ai_seed + static_cast<std::uint32_t>(row.group);
+    row.dice_seed = spec.dice_seed + static_cast<std::uint32_t>(row.group);
     row.a_side = index % 2 == 0 ? 'r' : 'b';
     if (fields[0] != std::to_string(index) || fields[1] != std::to_string(row.group) ||
         parse::uint32(fields[2]) != row.ai_seed || parse::uint32(fields[3]) != row.dice_seed ||
@@ -428,7 +434,8 @@ Row parse_row(const std::string& line, const CsvSpec& spec, int index) {
 bool report_csv(const std::vector<std::string>& paths) {
     Summary summary;
     std::optional<CsvSpec> first;
-    std::set<std::uint32_t> seeds;
+    std::set<std::uint32_t> ai_seeds;
+    std::set<std::uint32_t> dice_seeds;
     for (const auto& path : paths) {
         std::ifstream input(path);
         if (!input) {
@@ -448,6 +455,9 @@ bool report_csv(const std::vector<std::string>& paths) {
         };
         try {
             const CsvSpec spec = parse_spec(next_line());
+            if (spec.games > std::numeric_limits<int>::max() - summary.games) {
+                throw std::runtime_error("分片累计局数过大");
+            }
             if (!first) {
                 first = spec;
             } else if (first->players != spec.players || first->max_plies != spec.max_plies ||
@@ -459,8 +469,11 @@ bool report_csv(const std::vector<std::string>& paths) {
             }
             for (int i = 0; i < spec.games; i += 2) {
                 const Row red = parse_row(next_line(), spec, i);
-                if (!seeds.insert(red.ai_seed).second) {
-                    throw std::runtime_error("配对种子重复: " + std::to_string(red.ai_seed));
+                if (!ai_seeds.insert(red.ai_seed).second) {
+                    throw std::runtime_error("AI 种子重复: " + std::to_string(red.ai_seed));
+                }
+                if (!dice_seeds.insert(red.dice_seed).second) {
+                    throw std::runtime_error("骰子种子重复: " + std::to_string(red.dice_seed));
                 }
                 const Row blue = parse_row(next_line(), spec, i + 1);
                 if (red.layouts != blue.layouts || red.layout_a_id != blue.layout_a_id ||
@@ -522,8 +535,12 @@ void report_match(const Options& options, const MatchConfig& config, const Match
     const auto layouts_a = config.starts.empty() ? describe_layout_source(options.layouts_a) : "-";
     const auto layouts_b = config.starts.empty() ? describe_layout_source(options.layouts_b) : "-";
     std::ostringstream setups;
-    setups << "局数=" << config.games << " 种子=" << config.ai_seed << " 布阵A=" << layouts_a
-           << " 布阵B=" << layouts_b << " 手数上限=" << config.max_plies << " 配对=是 播种=每局";
+    setups << "局数=" << config.games << " 种子=" << config.ai_seed;
+    if (config.dice_seed != config.ai_seed) {
+        setups << " 骰子种子=" << config.dice_seed;
+    }
+    setups << " 布阵A=" << layouts_a << " 布阵B=" << layouts_b << " 手数上限=" << config.max_plies
+           << " 配对=是 播种=每局";
     if (!config.starts.empty()) {
         setups << " 起点=" << config.starts.size() << " 个局面";
     }
@@ -533,8 +550,11 @@ void report_match(const Options& options, const MatchConfig& config, const Match
 
     if (!options.csv_path.empty()) {
         std::ostringstream spec;
-        spec << "a=" << a << " b=" << b << " games=" << config.games << " seed=" << config.ai_seed
-             << " layouts_a=" << std::quoted(layouts_a) << " layouts_b=" << std::quoted(layouts_b)
+        spec << "a=" << a << " b=" << b << " games=" << config.games << " seed=" << config.ai_seed;
+        if (config.dice_seed != config.ai_seed) {
+            spec << " dice_seed=" << config.dice_seed;
+        }
+        spec << " layouts_a=" << std::quoted(layouts_a) << " layouts_b=" << std::quoted(layouts_b)
              << " max_plies=" << config.max_plies << " paired=on";
         if (!config.starts.empty()) {
             ai::detail::Fnv1a64 hash;

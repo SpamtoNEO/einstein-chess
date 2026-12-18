@@ -3,7 +3,7 @@
 ///
 /// 职责：只跑一批对局并记录结果，不打印、不做统计推断、不读写存档。
 /// 对局推进：复用 core::Game 的布阵、掷骰、走子结算与阶段校验，不复制状态机。
-/// 线程：内部调用 ai::set_random_seed，使用进程级全局随机源，同一进程内不能并发调用。
+/// 每局通过 ai::set_random_seed 设置当前线程的 AI 种子，骰子随机源由各局单独持有。
 ///
 /// 布阵按“玩家”绑定而不是按颜色：`layouts_a` 始终提交给 A 方，`layouts_b` 始终提交给
 /// B 方，A 方换边不影响各自使用哪套布阵。配对模式下同组两局共用一套 (A, B) 布阵。
@@ -29,6 +29,7 @@
 #include "core/game_state.h"
 #include "core/rules.h"
 #include "core/types.h"
+#include "core/validation.h"
 
 namespace benchmark {
 
@@ -112,8 +113,8 @@ struct MatchResult {
 /// @brief 按配置跑完一批对局。
 /// @param config 批次配置
 /// @return 汇总与逐局记录
-/// @throws std::invalid_argument 局数或手数上限非正、搜索/评估组合非法、布阵为空或不是排列，
-///         以及局数为奇数
+/// @throws std::invalid_argument 局数不是正偶数、手数上限非正、搜索/评估组合非法、
+///         布阵为空或不是排列，或指定起点不是合法的走子局面
 /// @note 调用方负责打印与统计推断；本函数不写文件、不读存档。
 [[nodiscard]] inline MatchResult run_match(const MatchConfig& config) {
     if (config.games <= 0) {
@@ -134,9 +135,7 @@ struct MatchResult {
             if (start.phase != core::Phase::Thinking) {
                 throw std::invalid_argument("起始局面必须处于走子阶段");
             }
-            if (!start.current_dice.has_value()) {
-                throw std::invalid_argument("起始局面必须带骰点");
-            }
+            core::require_valid_state(start);
         }
     }
     if (config.games % 2 != 0) {
@@ -154,6 +153,9 @@ struct MatchResult {
 
     MatchResult result;
     result.games.reserve(static_cast<std::size_t>(config.games));
+    // 临时空间整批共用，逐局记录只复制实际走过的手数。
+    std::vector<double> move_ms;
+    move_ms.reserve(core::kMaxMoves);
 
     const auto start = std::chrono::steady_clock::now();
     for (int index = 0; index < config.games; ++index) {
@@ -189,8 +191,7 @@ struct MatchResult {
         bool aborted = false;
         bool hit_ply_limit = false;
         std::string error;
-        std::vector<double> move_ms;
-        move_ms.reserve(static_cast<std::size_t>(config.max_plies));
+        move_ms.clear();
         while (plies < config.max_plies) {
             const core::GameState& state = game.get_state();
             if (state.phase == core::Phase::GameOver) {
@@ -261,7 +262,7 @@ struct MatchResult {
         record.aborted = aborted;
         record.hit_ply_limit = hit_ply_limit;
         record.error = std::move(error);
-        record.move_ms = std::move(move_ms);
+        record.move_ms = move_ms;
 
         if (aborted) {
             ++result.errors;

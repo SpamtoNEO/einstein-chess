@@ -63,6 +63,7 @@ void print_usage(std::ostream& out);
 [[nodiscard]] std::optional<Options> parse_options(int argc, char** argv, std::string& error);
 
 /// @brief 展开布阵或指定起点，并复制双方的权重路径。
+/// @return 成功时整体替换 config，失败时保留原配置并把原因写入 error。
 [[nodiscard]] bool configure_match(const Options& options, MatchConfig& config, std::string& error);
 
 /// @brief 一方组合的可读描述，包含实际生效的搜索参数。

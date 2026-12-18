@@ -709,19 +709,25 @@ void print_usage(std::ostream& out) {
 }
 
 bool configure_match(const Options& options, MatchConfig& config, std::string& error) {
-    config.a = options.a;
-    config.b = options.b;
-    config.a.weights_path = options.weights_a;
-    config.b.weights_path = options.weights_b;
-    config.games = options.games;
-    config.ai_seed = options.seed;
-    config.dice_seed = options.seed;
-    config.max_plies = options.max_plies;
+    MatchConfig next;
+    next.a = options.a;
+    next.b = options.b;
+    next.a.weights_path = options.weights_a;
+    next.b.weights_path = options.weights_b;
+    next.games = options.games;
+    next.ai_seed = options.seed;
+    next.dice_seed = options.seed;
+    next.max_plies = options.max_plies;
     if (!options.start_from.empty()) {
-        return load_starts(options.start_from, config.starts, error);
+        if (!load_starts(options.start_from, next.starts, error)) {
+            return false;
+        }
+    } else if (!load_layouts(options.layouts_a, options.seed, next.layouts_a, error) ||
+               !load_layouts(options.layouts_b, options.seed, next.layouts_b, error)) {
+        return false;
     }
-    return load_layouts(options.layouts_a, config.ai_seed, config.layouts_a, error) &&
-           load_layouts(options.layouts_b, config.ai_seed, config.layouts_b, error);
+    config = std::move(next);
+    return true;
 }
 
 }  // namespace benchmark
