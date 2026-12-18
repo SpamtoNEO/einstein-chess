@@ -284,8 +284,8 @@ double estimate_win_rate(const core::GameState& state) {
     return detail::win_rate(state, state.current_side);
 }
 
-void set_random_seed(unsigned int seed) {
-    g_seed = static_cast<std::uint32_t>(seed);
+void set_random_seed(std::uint32_t seed) {
+    g_seed = seed;
 }
 
 core::Board::Layout decide_layout() {

@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <random>
 #include <stdexcept>
+#include <string>
+#include <system_error>
 
 namespace test_support {
 

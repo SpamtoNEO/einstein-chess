@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QString>
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <variant>
 
@@ -22,7 +23,7 @@ struct AiTask {
 
     const core::GameState state;
     const ai::PlayerConfig opponent;
-    const unsigned int seed;
+    const std::uint32_t seed;
     std::atomic_bool cancelled{false};
 };
 

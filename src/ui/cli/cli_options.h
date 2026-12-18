@@ -22,7 +22,8 @@ void setup_console();
 /// 参数错误时向标准错误输出原因并返回空值。
 [[nodiscard]] std::optional<Options> parse_options(int argc, char* argv[]);
 
-/// 把 UTF-8 路径转成便于展示的绝对路径。转换失败时抛出异常。
+/// @brief 返回用于展示的 UTF-8 绝对路径。
+/// @throws std::filesystem::filesystem_error 无法取得绝对路径。
 [[nodiscard]] std::string absolute_db_path(std::string_view path);
 
 }  // namespace cli

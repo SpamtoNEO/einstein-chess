@@ -145,7 +145,7 @@ void preload_endgame_table();
 
 /// @brief 显式设置随机种子，便于测试/复现。
 /// 在执行决策的线程调用。走子时用种子和局面构造随机引擎，限时搜索仍受负载影响。
-void set_random_seed(unsigned int seed);
+void set_random_seed(std::uint32_t seed);
 
 /// @brief 估算当前行棋方的胜率，范围 [0, 1]。
 /// 通过单方竞速分布表合成，不设"材料价值"项；终局直接返回 0/1。

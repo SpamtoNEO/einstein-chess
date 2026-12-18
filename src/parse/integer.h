@@ -1,11 +1,5 @@
 /// @file src/parse/integer.h
-/// @brief 严格文本解析：把命令行与交互输入的一行文本转换为整数。
-///
-/// 只做"外部文本 → 程序内的值"这一个方向，不负责格式化、拼接或编码转换；
-/// 反方向的需求请放到各自的输出代码里。刻意不依赖 Qt、SQLite 或游戏核心，
-/// 因此可以被交互式命令行、基准工具与普通单元测试共同使用。
-///
-/// 所有函数都要求完整消费输入，拒绝多余字符和溢出。符号规则由具体接口决定。
+/// @brief 严格解析整数。各接口均要求完整消费输入，拒绝溢出。
 
 #pragma once
 
@@ -13,19 +7,16 @@
 #include <cctype>
 #include <charconv>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string_view>
 #include <system_error>
 
 namespace parse {
 
-/// @brief 解析一个 32 位无符号整数。
-/// @param text 待解析的整行文本
-/// @return 解析成功返回数值；空串、带正负号、含空白或尾随字符、超出
-///         `unsigned int` 范围时返回 `std::nullopt`
-/// @note 种子、编号这类"非负且有上界"的量用它；不接受 `0x` 前缀，
-///       允许前导零，始终按十进制读取。
-[[nodiscard]] inline std::optional<unsigned int> uint32(std::string_view text) {
+/// @brief 解析十进制无符号整数，允许前导零。
+/// @return 空串、非十进制数字（包括正负号和空白）或超出 std::uint32_t 范围时返回空值。
+[[nodiscard]] inline std::optional<std::uint32_t> uint32(std::string_view text) {
     if (text.empty()) {
         return std::nullopt;
     }
@@ -33,7 +24,7 @@ namespace parse {
         return std::nullopt;
     }
 
-    unsigned int value = 0;
+    std::uint32_t value = 0;
     const char* const first = text.data();
     const char* const last = first + text.size();
     const auto result = std::from_chars(first, last, value);

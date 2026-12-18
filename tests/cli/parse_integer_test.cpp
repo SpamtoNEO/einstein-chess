@@ -1,10 +1,8 @@
 /// @file tests/cli/parse_integer_test.cpp
-/// @brief `parse` 模块的单元测试：32 位无符号整数与定长整数数组的边界值。
-///
-/// 不启动任何进程，也不依赖 Qt/SQLite；交互流程由 cli_session 等脚本用例覆盖，
-/// 这里盯住"什么算一次合法的解析"。
+/// @brief 验证 32 位无符号整数与定长整数数组的解析边界。
 
 #include <array>
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <string>
@@ -23,9 +21,9 @@ void test_uint32() {
     const auto normal = parse::uint32("42");
     expect(normal.has_value() && *normal == 42U, "uint32 接受 42");
 
-    const auto maximum = parse::uint32(std::to_string(std::numeric_limits<unsigned int>::max()));
-    expect(maximum.has_value() && *maximum == std::numeric_limits<unsigned int>::max(),
-           "uint32 接受 unsigned int 最大值");
+    const auto maximum = parse::uint32(std::to_string(std::numeric_limits<std::uint32_t>::max()));
+    expect(maximum.has_value() && *maximum == std::numeric_limits<std::uint32_t>::max(),
+           "uint32 接受 std::uint32_t 最大值");
 
     expect(!parse::uint32("").has_value(), "uint32 拒绝空串");
     expect(!parse::uint32("-1").has_value(), "uint32 拒绝负号");
@@ -37,8 +35,8 @@ void test_uint32() {
     expect(!parse::uint32("0x10").has_value(), "uint32 拒绝十六进制前缀，种子只有十进制一种写法");
 
     const std::string too_large = std::to_string(
-        static_cast<unsigned long long>(std::numeric_limits<unsigned int>::max()) + 1ULL);
-    expect(!parse::uint32(too_large).has_value(), "uint32 拒绝超过 unsigned int 最大值的输入");
+        static_cast<unsigned long long>(std::numeric_limits<std::uint32_t>::max()) + 1ULL);
+    expect(!parse::uint32(too_large).has_value(), "uint32 拒绝超过 std::uint32_t 最大值的输入");
 }
 
 void test_integers_4() {

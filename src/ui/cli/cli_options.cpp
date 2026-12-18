@@ -4,6 +4,7 @@
 #include "cli_options.h"
 
 #include <array>
+#include <cstdint>
 #include <filesystem>
 #include <iostream>
 #include <limits>
@@ -65,7 +66,7 @@ std::optional<Options> parse_options(int argc, char* argv[]) {
             return options;
         }
         if (status == parse::Args::Status::MissingValue && name == "--seed") {
-            std::cerr << "--seed 需要一个 0.." << std::numeric_limits<unsigned int>::max()
+            std::cerr << "--seed 需要一个 0.." << std::numeric_limits<std::uint32_t>::max()
                       << " 的整数\n";
             return std::nullopt;
         }
@@ -76,7 +77,7 @@ std::optional<Options> parse_options(int argc, char* argv[]) {
         if (name == "--seed") {
             const auto seed = parse::uint32(option.value);
             if (!seed) {
-                std::cerr << "--seed 需要一个 0.." << std::numeric_limits<unsigned int>::max()
+                std::cerr << "--seed 需要一个 0.." << std::numeric_limits<std::uint32_t>::max()
                           << " 的整数，收到: " << std::string(option.value) << "\n";
                 return std::nullopt;
             }

@@ -186,7 +186,8 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager,
                         return;
                     }
                     continue;
-                } else if (move_input == "exit") {
+                }
+                if (move_input == "exit") {
                     return;
                 }
 

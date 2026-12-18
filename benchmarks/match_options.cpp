@@ -69,7 +69,7 @@ constexpr std::size_t kAllLayouts = 720;
         const auto result = std::from_chars(tail.data(), tail.data() + tail.size(), value);
         if (result.ec != std::errc{} || result.ptr != tail.data() + tail.size() || value < 1 ||
             value > static_cast<int>(kAllLayouts)) {
-            error = "rand 的数量必须在 1 到 720 之间";
+            error = "rand 的数量必须在 1 到 " + std::to_string(kAllLayouts) + " 之间";
             return false;
         }
         source.kind = LayoutKind::Random;

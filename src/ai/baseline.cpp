@@ -1,7 +1,7 @@
 /// @file src/ai/baseline.cpp
 /// @brief 一层基线的实现：随机、贪婪与防守。
 
-#include "ai/baseline.h"
+#include "baseline.h"
 
 #include <cstddef>
 #include <optional>
@@ -9,12 +9,12 @@
 #include <stdexcept>
 #include <tuple>
 
-#include "ai/ai_internal.h"
-#include "ai/race_eval.h"
+#include "ai_internal.h"
 #include "core/board.h"
 #include "core/dice.h"
 #include "core/game_detail.h"
 #include "core/rules.h"
+#include "race_eval.h"
 
 namespace ai::detail {
 namespace {
