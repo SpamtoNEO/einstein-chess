@@ -26,6 +26,7 @@ add_cpp_test(core fnv1a 30)
 target_include_directories(test_fnv1a PRIVATE ${PROJECT_SOURCE_DIR}/src)
 
 add_cpp_test(ai ai_search 120 einstein_ai)
+target_include_directories(test_ai_search PRIVATE ${PROJECT_SOURCE_DIR}/tools)
 target_sources(test_ai_search PRIVATE ai/race_cases.cpp ai/ntuple_cases.cpp ai/expectiminimax_cases.cpp)
 add_cpp_test(ai endgame 60 einstein_ai)
 add_cpp_test(ai ai_level 30 einstein_ai)

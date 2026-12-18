@@ -29,6 +29,7 @@
 #include "core/game_state.h"
 #include "core/rules.h"
 #include "core/types.h"
+#include "ntuple_training.h"
 #include "parse/args.h"
 
 namespace {
@@ -48,10 +49,7 @@ struct Options {
     std::string output;
 };
 
-struct Sample {
-    core::GameState state;
-    double target = 0.5;
-};
+using ntuple_training::Sample;
 
 bool parse_int(std::string_view text, int& value) {
     const char* first = text.data();
@@ -254,25 +252,6 @@ core::GameState transpose_state(const core::GameState& state) {
     return transposed;
 }
 
-double sigmoid(double value) {
-    const double clamped = std::clamp(value, -30.0, 30.0);
-    return 1.0 / (1.0 + std::exp(-clamped));
-}
-
-double evaluate_logit(const ai::detail::NtupleWeights& weights, const core::GameState& state) {
-    if (state.current_side == core::Side::None) {
-        return 0.0;
-    }
-    const auto indices = weights.active_indices(state);
-    double sum = 0.0;
-    for (std::size_t i = 0; i < indices.size(); ++i) {
-        sum += static_cast<double>(
-            weights.weights()[static_cast<std::size_t>(i) * ai::detail::kNtupleTableSize +
-                              indices[i]]);
-    }
-    return sum;
-}
-
 void train_epoch(ai::detail::NtupleWeights& weights, const std::vector<Sample>& samples,
                  std::mt19937& rng, double learning_rate, double l2) {
     std::vector<std::size_t> order(samples.size());
@@ -282,19 +261,7 @@ void train_epoch(ai::detail::NtupleWeights& weights, const std::vector<Sample>& 
     std::shuffle(order.begin(), order.end(), rng);
 
     for (const std::size_t index : order) {
-        const Sample& sample = samples[index];
-        if (sample.state.current_side == core::Side::None) {
-            continue;
-        }
-        const auto indices = weights.active_indices(sample.state);
-        const double prediction = sigmoid(evaluate_logit(weights, sample.state));
-        const double gradient = prediction - sample.target;
-        for (std::size_t i = 0; i < indices.size(); ++i) {
-            float& weight =
-                weights.weights()[static_cast<std::size_t>(i) * ai::detail::kNtupleTableSize +
-                                  indices[i]];
-            weight -= static_cast<float>(learning_rate * (gradient + l2 * weight));
-        }
+        ntuple_training::train_sample(weights, samples[index], learning_rate, l2);
     }
 }
 
@@ -312,8 +279,8 @@ ValidationResult validate(const ai::detail::NtupleWeights& weights,
     std::size_t correct = 0;
     std::size_t decided = 0;
     for (const Sample& sample : samples) {
-        const double prediction =
-            std::clamp(sigmoid(evaluate_logit(weights, sample.state)), 1.0e-6, 1.0 - 1.0e-6);
+        const double prediction = std::clamp(weights.value(sample.state, sample.state.current_side),
+                                             1.0e-6, 1.0 - 1.0e-6);
         loss -= sample.target * std::log(prediction) +
                 (1.0 - sample.target) * std::log(1.0 - prediction);
         // 和局的 target 是 0.5，没有"该判哪边"的答案：把它算进准确率会让
@@ -463,10 +430,8 @@ int main(int argc, char** argv) {
             std::filesystem::create_directories(output.parent_path());
         }
 
-        // 训练后统计每组 tuple 的非零权重比例：布局写重复或写到不可达的格子组时，
-        // 该组几乎没有梯度，权重停在初值 0，推理端等于随机猜测，但训练输出看不出异常。
+        // 分母包含棋规下不可能出现的组合，非零比例只描述表内数据的分布。
         const std::vector<float>& table = weights.weights();
-        bool starved = false;
         for (int group = 0; group < ai::detail::kNtupleTupleCount; ++group) {
             const auto begin =
                 table.begin() + static_cast<std::ptrdiff_t>(group) * ai::detail::kNtupleTableSize;
@@ -476,13 +441,6 @@ int main(int argc, char** argv) {
             const double ratio = static_cast<double>(nonzero) / ai::detail::kNtupleTableSize;
             std::cout << "tuple " << group << " 非零权重 " << nonzero << "/"
                       << ai::detail::kNtupleTableSize << "（" << (ratio * 100.0) << "%）\n";
-            if (ratio < 0.01) {
-                starved = true;
-            }
-        }
-        if (starved) {
-            std::cerr << "警告：有 tuple 组的非零权重不足 1%，该组基本没有训练到；"
-                         "检查 tuple 布局是否重复或落在不可达的格子上。\n";
         }
 
         weights.save(options.output);

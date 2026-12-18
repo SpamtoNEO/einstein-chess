@@ -1,5 +1,5 @@
 /// @file tests/ai/ntuple_cases.cpp
-/// @brief 检查权重读写、非法文件和使用权重的选步。
+/// @brief 检查单样本训练、权重读写、非法文件和使用权重的选步。
 
 #include <cmath>
 #include <cstddef>
@@ -15,6 +15,7 @@
 #include "ai/ntuple.h"
 #include "core/rules.h"
 #include "game_fixture.h"
+#include "ntuple_training.h"
 #include "search_cases.h"
 #include "test_directory.h"
 #include "test_support.h"
@@ -58,6 +59,31 @@ bool load_throws(const char* path) {
     } catch (const std::runtime_error&) {
         return true;
     }
+}
+
+void check_shared_update() {
+    auto state = make_thinking_state(core::Side::Red, 2);
+    put_piece(state, {2, 2}, core::Side::Red, 2);
+    put_piece(state, {3, 3}, core::Side::Blue, 4);
+    ai::detail::NtupleWeights model;
+    ntuple_training::train_sample(model, {state, 1.0}, 0.25, 0.0);
+
+    // 初值为零，预测 0.5，胜局只更新一次应得到 0.25 × (1 - 0.5)。
+    // 不同的表分别看到两枚、一枚或零枚棋子，反转后可能重复命中同一项。
+    bool shared_once = true;
+    for (int red : {2, 5}) {
+        for (int blue : {4, 3}) {
+            state.current_dice = red;
+            state.board.at({2, 2}).id = red;
+            state.board.at({3, 3}).id = blue;
+            const auto indices = model.active_indices(state);
+            for (std::size_t i = 0; i < indices.size(); ++i) {
+                const auto index = i * ai::detail::kNtupleTableSize + indices[i];
+                shared_once = shared_once && model.weights()[index] == 0.125F;
+            }
+        }
+    }
+    expect(shared_once, "每组等价编号共享一次梯度更新");
 }
 
 void check_weight_values(const core::GameState& state,
@@ -176,6 +202,7 @@ void check_corrupt_files(const std::vector<std::uint8_t>& valid_bytes) {
 }  // namespace
 
 void search_cases::check_ntuple_weights() {
+    check_shared_update();
     const test_support::TestDirectory sandbox;
     ai::detail::NtupleWeights weights;
     weights.save(kNtuplePath);
