@@ -30,11 +30,7 @@ namespace gui {
 class MoveHistory;
 class ResultOverlay;
 
-/// @brief 对局主界面，左侧棋盘，右侧骰子与历史记录，顶部提示当前回合。
-///
-/// 人类固定占用 GameState::player1_side，另一方由 ai::decide_move 接管。
-/// 判断“轮到谁”一律写 state.current_side == state.player1_side，不把红蓝写死，
-/// 这样人类选蓝方时全部分支依然成立。
+/// @brief 对局页。人类使用 player1_side，电脑执另一方，双方都可以是先手。
 class GameWidget : public QWidget {
     Q_OBJECT
 public:
@@ -45,20 +41,24 @@ public:
     /// @brief 撤销本手搜索，等待工作线程退出。
     ~GameWidget() override;
 
-    /// @brief 等待工作线程准备好对手，再在界面线程回调。空消息表示成功。
+    /// @brief 异步准备对手。完成后在界面线程回调一次，空消息表示成功，否则为失败原因。
     /// @pre 上一次准备已结束，期间主窗口禁止重复开局或读档。
     void prepare_opponent(const ai::PlayerConfig& opponent,
                           std::function<void(const QString&)> on_prepared);
 
-    /// @brief 开新局：重置对局状态，提交双方布阵后刷新界面。
+    /// @brief 双方布阵都成功后再替换当前对局。
     /// @param human_side 人类的阵营，另一阵营自动交给 AI
     /// @param human_layout 人类布阵，下标 0~5 对应 Board::setup_custom 的落位顺序
-    /// @param opponent 布阵页选定的对手，整局保持不变
+    /// @param opponent 已准备好的电脑对手，整局保持不变。
+    /// @throws std::invalid_argument 阵营或布阵不合法，原对局不变。
     void start_new_game(core::Side human_side, const core::Board::Layout& human_layout,
                         ai::PlayerConfig opponent);
-    /// @brief 接管已重演的存档，若轮到电脑则自动继续。
+
+    /// @brief 接管已重演的存档，恢复历史记录，若轮到电脑则自动继续。
     void load_game(core::Game game, ai::PlayerConfig opponent);
-    /// @brief 从单独的现场或测试局面开始，之前没有可显示的记录。
+
+    /// @brief 从单独的现场或测试局面开始，此前没有可显示的记录。
+    /// @throws std::invalid_argument 局面无效或掷骰次数越界，原对局不变。
     void load_game_state(const core::GameState& state, ai::PlayerConfig opponent,
                          core::RngState rng);
     /// @brief 打开走棋帮助，关闭后从原局面继续。
@@ -67,7 +67,6 @@ public:
     /// @param roll_ms 点击掷骰到真正掷骰的延迟
     /// @param after_move_ms 人类走子后到 AI 掷骰的延迟
     /// @param think_ms AI 掷骰后到落子的最短展示时间
-    /// @note 只给回归测试压缩等待时间；产品代码不调用，因此默认体验不变。
     void set_action_delays(int roll_ms, int after_move_ms, int think_ms);
 
 signals:

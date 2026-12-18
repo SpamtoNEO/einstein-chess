@@ -54,15 +54,13 @@ public:
     /// @brief 构造全零权重；主要用于训练器初始化与测试。
     NtupleWeights();
 
-    /// @brief 从文件加载权重。
-    /// @param path 权重文件路径
-    /// @return 加载后的权重
-    /// @throws std::runtime_error 文件不存在、格式不符、校验失败或权重数量不对
+    /// @brief 读入并校验布局、校验和及权重值。
+    /// @throws std::runtime_error 无法读取、格式不符或数据无效。
     [[nodiscard]] static NtupleWeights load(const std::string& path);
 
-    /// @brief 把权重写入新文件；目标已存在时拒绝，不覆盖。
-    /// @param path 输出路径；父目录必须已存在，目标文件本身不得存在
-    /// @throws std::runtime_error 目标或 `<path>.tmp` 已存在、父目录缺失或无法写入
+    /// @brief 在同级临时目录 `<path>.tmp` 内写完再发布，不覆盖原文件。
+    /// @throws std::runtime_error 权重数量不对或含非有限值，目标或临时目录已存在，
+    ///         父目录缺失，或写入、发布失败。
     void save(const std::string& path) const;
 
     /// @brief 8 个 tuple 的布局。

@@ -20,7 +20,8 @@
 
 namespace ai::detail {
 
-/// @brief 只传递停止请求，不通过此标志发布其他数据。取消时直接退出整次决策。
+/// @brief 标志只传递停止请求，不同步其他数据。空指针表示不检查取消。
+/// @throws SearchCancelled 收到停止请求，终止整次决策。
 inline void check_cancelled(const std::atomic_bool* cancelled) {
     if (cancelled && cancelled->load(std::memory_order_relaxed)) {
         throw SearchCancelled{};

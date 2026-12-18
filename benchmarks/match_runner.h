@@ -1,14 +1,7 @@
 /// @file benchmarks/match_runner.h
-/// @brief 两方 AI 的配对自对弈执行器：固定种子、交换红蓝、记录每局结果与单步耗时。
+/// @brief 配对自对弈。每组两局交换红蓝，沿用同一组 AI 种子、骰子种子和双方布阵。
 ///
-/// 职责：只跑一批对局并记录结果，不打印、不做统计推断、不读写存档。
-/// 对局推进：复用 core::Game 的布阵、掷骰、走子结算与阶段校验，不复制状态机。
-/// 每局通过 ai::set_random_seed 设置当前线程的 AI 种子，骰子随机源由各局单独持有。
-///
-/// 布阵按“玩家”绑定而不是按颜色：`layouts_a` 始终提交给 A 方，`layouts_b` 始终提交给
-/// B 方，A 方换边不影响各自使用哪套布阵。配对模式下同组两局共用一套 (A, B) 布阵。
-///
-/// 前置：布阵必须是 1~6 的排列；run_match 在开赛前统一校验。
+/// 布阵跟随选手换边。指定起始局面时直接从该局面开局，忽略双方布阵。
 
 #pragma once
 
@@ -100,22 +93,18 @@ struct MatchResult {
     std::vector<GameRecord> games;  ///< 逐局记录，顺序与比赛顺序一致
 };
 
-/// @brief 某一方在本组使用的布阵。
-/// @param layouts 该方的布阵集合；调用方保证非空
-/// @param group 配对组号
-/// @return 该组对应的布阵，下标为 group % layouts.size()
+/// @brief 按配对组号循环选取布阵，返回集合中元素的引用及其下标。
+/// @pre layouts 非空，且在使用返回的引用期间保持有效。
 [[nodiscard]] inline std::pair<const core::Board::Layout&, std::size_t> pick_layout(
     const Layouts& layouts, int group) {
     const std::size_t index = static_cast<std::size_t>(group) % layouts.size();
     return {layouts[index], index};
 }
 
-/// @brief 按配置跑完一批对局。
-/// @param config 批次配置
-/// @return 汇总与逐局记录
-/// @throws std::invalid_argument 局数不是正偶数、手数上限非正、搜索/评估组合非法、
-///         布阵为空或不是排列，或指定起点不是合法的走子局面
-/// @note 调用方负责打印与统计推断；本函数不写文件、不读存档。
+/// @brief 执行配对赛，每局重设当前线程的 AI 随机种子，骰子由各局独立管理。
+/// @return 汇总与逐局记录。开局、掷骰或走子异常记入该局的 aborted 和 error，继续下一局。
+/// @throws std::invalid_argument 开赛前发现局数不是正偶数、手数上限非正、对手配置无效，
+///         或所用布阵、起始局面不满足要求。
 [[nodiscard]] inline MatchResult run_match(const MatchConfig& config) {
     if (config.games <= 0) {
         throw std::invalid_argument("对局数必须大于 0");

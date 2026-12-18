@@ -1,9 +1,5 @@
 /// @file src/core/game_detail.h
-/// @brief 对局内部接口：在状态副本上执行已确认合法的着法并完成结算。
-///
-/// 仅供 AI、训练器和 Graph 热路径使用。调用方必须保证着法属于同一局面的
-/// collect_legal_moves 结果；debug 构建会校验着法，release 构建不承担误用保护。
-/// 公共入口请使用 core::apply_move_and_settle。
+/// @brief 在局面副本上结算已由规则层枚举的合法走法。
 
 #pragma once
 
@@ -12,8 +8,11 @@
 
 namespace core::detail {
 
-/// @brief 在合法非终局 state 的副本上执行已确认合法的着法并完成结算。
-/// @return 新状态；结算顺序与 core::apply_move_and_settle 完全一致
+/// @pre state 处于合法的 Thinking 阶段，move 来自该局面的 collect_legal_moves。
+/// @return 与 apply_move_and_settle 相同的新状态，省去重复的走法校验。
+/// @note 未经枚举的外部输入应交给 apply_move_and_settle。
+/// @throws std::invalid_argument 缺少骰点。
+/// @throws std::out_of_range 坐标越界。
 [[nodiscard]] GameState apply_legal_move_and_settle(const GameState& state, const Move& move);
 
 }  // namespace core::detail

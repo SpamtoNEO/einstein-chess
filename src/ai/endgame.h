@@ -71,14 +71,18 @@ struct Table {
                         teams[a.transpose].start[other_count] + teams[b.transpose].local);
     }
 
-    /// @brief 只接受剩余不超过四子的非终局，尚未掷骰。按指定一方返回胜率。
+    /// @brief 按指定一方返回胜率。调用方须先保证棋盘布局合法。
+    /// @throws std::invalid_argument 阵营无效、局面不在掷骰前或超出四子表范围。
+    /// @throws std::logic_error 表中缺少预期的局面。
     [[nodiscard]] double win_rate(const core::GameState& state, core::Side perspective) const;
 };
 
-/// @brief 校验后读入指定的表。缺失、截断或内容不符时抛出异常。
+/// @brief 读取并校验指定的四子表。
+/// @throws std::runtime_error 无法读取、文件截断或内容不符。
 [[nodiscard]] Table load(const std::filesystem::path& path);
 
 /// @brief 首次调用时从 data 目录加载，进程内共享只读实例。
+/// @throws std::runtime_error 无法定位、读取或校验四子表。
 [[nodiscard]] const Table& table();
 
 /// @brief 根节点只数一次棋子，在搜索中随落子更新。默认构造表示不查表。
@@ -90,6 +94,7 @@ public:
         remaining_ = red + blue;
     }
 
+    /// @brief 从落子前的棋盘推算剩余子数，原计数不变。
     [[nodiscard]] Probe after(const core::Board& board, const core::Move& move) const {
         Probe next = *this;
         // 目标格被占用就少一子，吃己方也一样。
@@ -111,7 +116,10 @@ private:
     int remaining_ = 0;
 };
 
-/// @brief 实盘已在表内且骰点已知，比较所有合法走法的后继胜率。
+/// @pre 局面在四子表范围内，且处于合法的 Thinking 阶段。
+/// @return 唯一走法、直接胜着或查表选出的最高胜率走法。
+/// @throws std::invalid_argument 没有合法走法。
+/// @throws std::runtime_error 需要查表时加载失败。
 [[nodiscard]] core::Move choose_move(const core::GameState& state);
 
 }  // namespace ai::detail::endgame
