@@ -99,6 +99,7 @@ struct AudioPlayer::Tracks {
     explicit Tracks(ma_engine& engine)
         : menu(engine, QStringLiteral(":/audio/menu.mp3"), 0.36f, true),
           game(engine, QStringLiteral(":/audio/game.mp3"), 0.20f, true),
+          button(engine, QStringLiteral(":/audio/button.wav")),
           dice(engine, QStringLiteral(":/audio/dice.wav")),
           move(engine, QStringLiteral(":/audio/move.wav")),
           capture(engine, QStringLiteral(":/audio/capture.wav")),
@@ -141,14 +142,14 @@ struct AudioPlayer::Tracks {
         }
     }
 
-    void stop_effects() {
+    void stop_game_effects() {
         dice.stop();
         move.stop();
         capture.stop();
         victory.stop();
     }
 
-    Clip menu, game, dice, move, capture, victory;
+    Clip menu, game, button, dice, move, capture, victory;
     ma_waveform tone{};
     ma_sound keep_alive{};
     bool has_tone{false};
@@ -165,7 +166,7 @@ void AudioPlayer::set_in_game(bool in_game) {
         return;
     }
     in_game_ = in_game;
-    tracks_->stop_effects();
+    tracks_->stop_game_effects();
     if (music_enabled_) {
         tracks_->menu.fade(!in_game);
         tracks_->game.fade(in_game);
@@ -181,9 +182,16 @@ void AudioPlayer::set_music_enabled(bool enabled) {
 void AudioPlayer::set_effects_enabled(bool enabled) {
     effects_enabled_ = enabled;
     if (!enabled) {
-        tracks_->stop_effects();
+        tracks_->button.stop();
+        tracks_->stop_game_effects();
     }
     tracks_->keep_awake(!music_enabled_ && enabled);
+}
+
+void AudioPlayer::press_button() {
+    if (effects_enabled_) {
+        tracks_->button.play();
+    }
 }
 
 void AudioPlayer::roll_dice() {

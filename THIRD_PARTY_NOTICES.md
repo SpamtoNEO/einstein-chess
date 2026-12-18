@@ -65,9 +65,9 @@ SOFTWARE.
 《The Weighted Piece》。项目作者使用 Lyria 生成两首原曲，游戏版调整了段落音量和循环接点。
 
 掷骰声取自 2BACH 的 [Dice (1) pour on felt.wav](https://freesound.org/people/2BACH/sounds/185963/)，
-落子和吃子声取自 MattyCauldron 的 [Chess Pieces](https://freesound.org/people/MattyCauldron/sounds/765866/)。
+落子、吃子和按钮声取自 MattyCauldron 的 [Chess Pieces](https://freesound.org/people/MattyCauldron/sounds/765866/)。
 两份录音均标注 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)，游戏版截取片段、
-过滤低频杂音并调整音量。胜利提示音是单独合成的三音和弦。
+过滤低频杂音并调整音量。按钮声由两段短促的碰撞声变调后叠加而成。胜利提示音是单独合成的三音和弦。
 
 ## 构建时依赖
 

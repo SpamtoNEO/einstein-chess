@@ -24,6 +24,8 @@ public:
     /// @brief 关闭时同时取消尚未响起的胜利提示。
     void set_effects_enabled(bool enabled);
 
+    /// @brief 普通按钮的短反馈可以跨过页面切换。
+    void press_button();
     /// @brief 双方掷骰共用同一段录音。
     void roll_dice();
     /// @brief 吃子用两次碰撞代替普通落子。玩家获胜时在落子之后播放提示。

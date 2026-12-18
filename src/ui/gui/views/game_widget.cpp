@@ -134,6 +134,7 @@ GameWidget::GameWidget(QWidget* parent, const AudioActions& audio)
 
     // 掷骰子是全局唯一主操作，放在骰子正下方，和它看的点数在一起。
     roll_btn_ = new QPushButton(QStringLiteral("掷骰子"), side_panel);
+    roll_btn_->setProperty("hasOwnSound", true);
     roll_btn_->setMinimumHeight(44);
     theme::set_variant(roll_btn_, QStringLiteral("primary"));
 

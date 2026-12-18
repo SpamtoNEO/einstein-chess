@@ -4,7 +4,10 @@
 #include "main_window.h"
 
 #include <QAction>
+#include <QApplication>
+#include <QEvent>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 #include <exception>
@@ -19,7 +22,7 @@
 
 namespace gui {
 
-MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio) : QWidget(parent) {
+MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio) : QWidget(parent), audio_(audio) {
     setObjectName("appRoot");
     resize(1000, 720);
     auto* layout = new QVBoxLayout(this);
@@ -46,6 +49,7 @@ MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio) : QWidget(parent) {
     pages->addWidget(game);
 
     if (audio) {
+        qApp->installEventFilter(this);
         connect(pages, &QStackedWidget::currentChanged, audio,
                 [audio, pages, game]() { audio->set_in_game(pages->currentWidget() == game); });
         connect(game, &GameWidget::dice_rolled, audio, &AudioPlayer::roll_dice);
@@ -105,6 +109,27 @@ MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio) : QWidget(parent) {
             QMessageBox::critical(this, QStringLiteral("读取失败"), QString::fromUtf8(e.what()));
         }
     });
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() != QEvent::Show) {
+        return QWidget::eventFilter(watched, event);
+    }
+    auto* button = qobject_cast<QPushButton*>(watched);
+    if (!button || button->property("hasOwnSound").toBool()) {
+        return false;
+    }
+
+    // 对话框按需创建，沿父控件找到所属主窗口。切页会再次显示按钮，只连接一次。
+    // pressed 比打开模态窗口的 clicked 更早，鼠标和键盘都能触发。
+    for (auto* owner = button->parentWidget(); owner; owner = owner->parentWidget()) {
+        if (owner == this) {
+            connect(button, &QPushButton::pressed, audio_, &AudioPlayer::press_button,
+                    Qt::UniqueConnection);
+            break;
+        }
+    }
+    return false;
 }
 
 }  // namespace gui

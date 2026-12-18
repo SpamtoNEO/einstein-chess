@@ -35,6 +35,12 @@ class MainWindow : public QWidget {
 public:
     /// @brief 播放器由调用方持有，须在窗口关闭后销毁。未提供时仍可正常下棋。
     explicit MainWindow(QWidget* parent = nullptr, AudioPlayer* audio = nullptr);
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
+    AudioPlayer* audio_;
 };
 
 }  // namespace gui

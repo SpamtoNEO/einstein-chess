@@ -3,16 +3,25 @@
 
 #include <miniaudio.h>
 
-#include <QCoreApplication>
+#include <QApplication>
+#include <QComboBox>
+#include <QKeyEvent>
 #include <QScopeGuard>
 #include <algorithm>
 #include <array>
 #include <cmath>
 
 #include "audio_player.h"
+#include "dialogs/save_load_dialog.h"
+#include "gui_fixture.h"
+#include "main_window.h"
+#include "test_directory.h"
 #include "test_support.h"
+#include "views/game_widget.h"
+#include "views/setup_widget.h"
 
 using test_support::expect;
+using test_support::find_button;
 
 namespace {
 
@@ -33,10 +42,55 @@ float peak(ma_engine& engine, int ms) {
     return result;
 }
 
+// 单独打开音效，直接检查控件触发的声音，避免把配乐当成按钮声。
+void check_buttons(ma_engine& engine, gui::AudioPlayer& audio) {
+    gui::MainWindow window(nullptr, &audio);
+    window.show();
+    QApplication::processEvents();
+    audio.set_music_enabled(false);
+    peak(engine, 1000);
+    auto* start = find_button(window, QStringLiteral("开始新游戏"));
+    auto* setup = window.findChild<gui::SetupWidget*>();
+    auto* game = window.findChild<gui::GameWidget*>();
+    auto* levels = setup ? setup->findChild<QComboBox*>() : nullptr;
+    if (!start || !game || !levels) {
+        expect(false, "可以从主页通过布阵进入对局");
+        return;
+    }
+    start->click();
+    expect(peak(engine, 100) > 0.01f, "点击主页按钮有声音");
+    levels->setCurrentIndex(levels->findData(static_cast<int>(ai::Level::Random)));
+    auto* play = find_button(*setup, QStringLiteral("按默认布阵开局"));
+    auto* roll = find_button(*game, QStringLiteral("掷骰子"));
+    if (!play || !roll) {
+        expect(false, "能找到开局和掷骰按钮");
+        return;
+    }
+    play->click();
+    expect(game->isVisible() && peak(engine, 100) > 0.01f, "进入对局不会截断开局按钮声");
+    expect(roll->isEnabled(), "轮到玩家掷骰");
+    roll->click();
+    expect(peak(engine, 100) < 0.001f, "掷骰按钮不叠加普通按钮声");
+
+    gui::SaveLoadDialog dialog(gui::DialogMode::Load, &window);
+    dialog.show();
+    auto* cancel = find_button(dialog, QStringLiteral("取消"));
+    if (!cancel) {
+        expect(false, "临时对话框有取消按钮");
+        return;
+    }
+    QKeyEvent down(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier);
+    QKeyEvent up(QEvent::KeyRelease, Qt::Key_Space, Qt::NoModifier);
+    QApplication::sendEvent(cancel, &down);
+    QApplication::sendEvent(cancel, &up);
+    expect(!dialog.isVisible() && peak(engine, 100) > 0.01f, "键盘激活弹窗按钮也有反馈");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
-    QCoreApplication app(argc, argv);
+    QApplication app(argc, argv);
+    const test_support::TestDirectory sandbox;
     auto config = ma_engine_config_init();
     config.noDevice = MA_TRUE;
     config.channels = 2;
@@ -76,10 +130,14 @@ int main(int argc, char** argv) {
     audio.move_piece(false, true);
     peak(engine, 50);
     audio.set_effects_enabled(false);
+    audio.press_button();
     audio.roll_dice();
     audio.move_piece(true, true);
     expect(peak(engine, 1000) == 0, "全部关闭后取消待播提示和保活，也不接受新音效");
     audio.set_music_enabled(true);
     expect(peak(engine, 1500) > 0.01f, "单独恢复配乐");
+    audio.set_in_game(false);
+    audio.set_effects_enabled(true);
+    check_buttons(engine, audio);
     return test_support::finish();
 }
