@@ -18,6 +18,7 @@ ctest --test-dir build --output-on-failure
 
 并行度按机器的内存和 CPU 调整。单配置构建的程序位于 `build/bin/`。
 Visual Studio 等多配置生成器在构建时加 `--config Release`，测试时加 `-C Release`，程序位于 `build/bin/Release/`。
+优化级别沿用所选工具链和构建配置。复测历史耗时时，请使用[基准命令](BENCHMARK.md#在当前版本测量)显式指定 GCC 的 `-O2`。
 
 ## 只构建需要的程序
 

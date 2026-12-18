@@ -9,16 +9,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-# 只对项目自己的目标启用严格告警。第三方库单独编译。
+# 只对项目自己的目标启用严格告警。优化级别和调试信息由构建配置决定。
 add_library(einstein_warnings INTERFACE)
 if(MSVC)
-    target_compile_options(einstein_warnings INTERFACE
-        /utf-8 /W4 /WX /permissive-
-        "$<$<CONFIG:Debug>:/Od;/Zi>" $<$<NOT:$<CONFIG:Debug>>:/O2>)
+    target_compile_options(einstein_warnings INTERFACE /utf-8 /W4 /WX /permissive-)
 else()
-    target_compile_options(einstein_warnings INTERFACE
-        -Wall -Wextra -Wpedantic -Wshadow -Werror
-        "$<$<CONFIG:Debug>:-Og;-g>" $<$<NOT:$<CONFIG:Debug>>:-O2>)
+    target_compile_options(einstein_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Werror)
 endif()
 
 # 参数解析器只需头文件。使用文件路径的命令行程序还共用一个 UTF-8 入口。

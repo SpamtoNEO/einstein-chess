@@ -18,11 +18,13 @@
 ## 在当前版本测量
 
 基准程序随默认构建编译。CTest 只检查命令行参数和小预算下的输出，不设耗时门槛。
-正式测量建议单独建 Release 目录，避免混入 Debug 构建的耗时。
+正式测量建议单独建 Release 目录。下面的命令显式使用历史测量时的 GCC 优化级别，
+以免把编译选项的变化算成算法收益。
 
 ```bash
 cmake -S . -B build/bench -G "MinGW Makefiles" \
   -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG" \
   -DEINSTEIN_BUILD_GUI=OFF \
   -DEINSTEIN_BUILD_TESTS=OFF
 cmake --build build/bench --target einstein_benchmark --parallel 8
