@@ -28,14 +28,10 @@
 namespace benchmark {
 namespace {
 
-/// @brief 全排列个数：6! 个布阵。
+// 每方六枚棋子的全排列数。
 constexpr std::size_t kAllLayouts = 720;
 
-/// @brief 解析 `--layouts-a/--layouts-b` 的取值。
-/// @param text 取值，形如 `builtin`、`builtin:4`、`all`、`rand:64`、`file:layouts.txt`
-/// @param source 解析结果
-/// @param error 失败原因
-/// @return 解析成功返回 true
+// 这里只解析布阵来源，实际读取文件和随机抽样在 load_layouts 中进行。
 [[nodiscard]] bool parse_layout_source(std::string_view text, LayoutSource& source,
                                        std::string& error) {
     std::size_t colon = text.find(':');
@@ -85,12 +81,7 @@ constexpr std::size_t kAllLayouts = 720;
     return false;
 }
 
-/// @brief 按来源展开成具体布阵集合。
-/// @param source 来源声明
-/// @param seed 抽样种子（Random 用；与对局种子相同，保证可复现）
-/// @param layouts 输出布阵集合
-/// @param error 失败原因
-/// @return 成功返回 true
+// 随机来源先从排列编号中无放回抽样，再按排列顺序输出选中的布阵。
 [[nodiscard]] bool load_layouts(const LayoutSource& source, std::uint32_t seed, Layouts& layouts,
                                 std::string& error) {
     layouts.clear();
@@ -159,10 +150,9 @@ constexpr std::size_t kAllLayouts = 720;
     return false;
 }
 
-// ===== 参数覆盖 =====
+// 参数覆盖
 
-/// @brief 一项可覆盖的搜索参数：键、适用算法、取值类型、范围与写入动作。
-/// @note 参数校验和帮助中的键名列表共用此表。
+// 参数校验和命令行帮助共用这张表。
 struct ParamSpec {
     std::string_view key;                      ///< 命令行里的键名
     std::optional<ai::SearchKind> kind;        ///< 留空表示三种搜索都支持
@@ -200,7 +190,6 @@ void apply_endgame(ai::PlayerConfig& config, double value) {
     config.use_endgame_table = value != 0;
 }
 
-/// @brief 可覆盖参数表；键名全局唯一，改这里即改命令行契约。
 inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     {"endgame", std::nullopt, true, 0.0, 1.0, &apply_endgame},
     {"depth", ai::SearchKind::Expectiminimax, true, 0.0, 16.0, &apply_depth},
@@ -215,7 +204,6 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     {"max_nodes", ai::SearchKind::Graph, true, 1.0, ai::kMaxGraphNodes, &apply_max_nodes},
 }};
 
-/// @brief 全部可覆盖键的逗号列表，用于错误消息与帮助。
 [[nodiscard]] std::string param_key_choices() {
     std::string text;
     for (std::size_t i = 0; i < kParamSpecs.size(); ++i) {
@@ -227,11 +215,7 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     return text;
 }
 
-/// @brief 把 `key=value` 应用到一方配置。
-/// @param config 目标配置
-/// @param item 形如 `depth=6` 的覆盖项
-/// @param error 失败原因
-/// @return 成功返回 true
+// 只覆盖当前算法支持的参数，避免拼错键名后仍按默认值参赛。
 [[nodiscard]] bool apply_param(ai::PlayerConfig& config, std::string_view item,
                                std::string& error) {
     const std::size_t equal = item.find('=');
@@ -290,7 +274,6 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     return true;
 }
 
-/// @brief 搜索算法的可选标记列表。
 [[nodiscard]] std::string search_choices() {
     std::string text;
     for (std::size_t i = 0; i < ai::kSearchKinds.size(); ++i) {
@@ -302,7 +285,6 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     return text;
 }
 
-/// @brief 评估函数的可选标记列表。
 [[nodiscard]] std::string eval_choices() {
     std::string text;
     for (std::size_t i = 0; i < ai::kEvalKinds.size(); ++i) {
@@ -314,12 +296,10 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     return text;
 }
 
-/// @brief 内置布阵数量的字符串，供帮助文本使用。
 [[nodiscard]] std::string default_layout_count() {
     return std::to_string(benchmark::kDefaultLayouts.size());
 }
 
-/// @brief 档位名的可选标记列表。
 [[nodiscard]] std::string level_tokens() {
     std::string text;
     for (std::size_t i = 0; i < ai::kLevelPresets.size(); ++i) {
@@ -331,7 +311,6 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     return text;
 }
 
-/// @brief 把 CLI 的档位标记解析成预设组合。
 [[nodiscard]] std::optional<ai::PlayerConfig> parse_level(std::string_view token) {
     const auto level = ai::parse_level_token(token);
     if (!level.has_value()) {
@@ -340,7 +319,6 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     return ai::level_preset(*level);
 }
 
-/// @brief 解析十进制整数；与交互式命令行共用 `parse::integers` 的严格规则。
 [[nodiscard]] bool parse_int(std::string_view text, int& value) {
     const auto values = parse::integers<1>(text);
     if (!values) {
@@ -350,13 +328,7 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     return true;
 }
 
-/// @brief 校验一方的权重输入。
-/// @param config 该方配置
-/// @param[in,out] path 命令行给的权重路径。选用 n-tuple 且未指定文件时填入本批的默认路径
-/// @param side 出错信息里的方位名（"A" 或 "B"）
-/// @param error 失败原因
-/// @return 给了权重就必须用 n-tuple 评估；用 n-tuple 时必须能找到权重文件。
-/// @note 校验时尚未把权重路径写入配置，因此直接读取命令行选项。
+// 路径尚未写入玩家配置。选用 n-tuple 时在这里补全默认路径并确认文件存在。
 [[nodiscard]] bool check_weights(const ai::PlayerConfig& config, std::string& path,
                                  std::string_view side, std::string& error) {
     if (config.eval != ai::EvalKind::Ntuple) {
@@ -377,7 +349,6 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     return true;
 }
 
-/// @brief 解析种子：十进制 32 位无符号整数，与交互式命令行的 `--seed` 同一套规则。
 [[nodiscard]] bool parse_seed(std::string_view text, std::uint32_t& value) {
     const auto parsed = parse::uint32(text);
     if (!parsed) {
@@ -387,7 +358,6 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
     return true;
 }
 
-/// @brief 本工具接受的选项清单；`parse::Args` 用它判定未知选项并拼用法提示。
 constexpr std::array<parse::OptionSpec, 19> kOptionSpecs{{
     {"--help", false, ""},
     // 双方策略

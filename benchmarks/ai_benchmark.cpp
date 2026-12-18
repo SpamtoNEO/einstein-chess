@@ -24,22 +24,18 @@
 
 namespace {
 
-/// 单步基准独立指定深度，避免界面档位调整改变测量条件。
+// 单步基准独立指定深度，避免界面档位调整改变测量条件。
 constexpr int kSearchDepth = 4;
-/// 每种局面的默认重复次数；p95 在 20 个样本里只等于次大值，加大重复次数才能看清尾巴。
+// 最近秩法下，20 个样本的 p95 只取到次大值。观察尾部延迟需增加样本。
 constexpr int kLatencyRepeats = 20;
 
-/// 延迟重复次数的下限：少于这个数 p95 与 max 几乎等价，没有参考价值。
 constexpr int kMinRepeats = 5;
-/// 单步基准的深度上限，独立于配对赛。
 constexpr int kMaxDepth = 10;
 
-/// 在棋盘上放置一枚棋子；这里只摆坐标，局面合法性由 main 统一校验。
 void put_piece(core::GameState& state, std::size_t x, std::size_t y, core::Side side, int id) {
     state.board.at({x, y}) = core::Piece{side, id};
 }
 
-/// 开局：6v6 初始布阵，红方掷出 5，轮到红方走子。
 core::GameState make_opening_state() {
     core::GameState state;
     state.player1_side = core::Side::Red;
@@ -55,7 +51,7 @@ core::GameState make_opening_state() {
     return state;
 }
 
-/// 降级选子：去掉双方 5 号后掷出 5，4/6 两枚都可选，分支因子最大。
+// 红 5 缺席，掷出 5 后可选红 4 或红 6，二者各有三个方向。
 core::GameState make_fallback_state() {
     auto state = make_opening_state();
     state.board.at({1, 1}) = core::Piece{core::Side::None, 0};
@@ -63,7 +59,7 @@ core::GameState make_fallback_state() {
     return state;
 }
 
-/// 中局：双方各 4 子，红方掷出 3，存在多个可选着法。
+// 红 3 可以斜走吃蓝 2，也可以保留双方棋子。
 core::GameState make_midgame_state() {
     core::GameState state;
     state.player1_side = core::Side::Red;
@@ -84,7 +80,6 @@ core::GameState make_midgame_state() {
     return state;
 }
 
-/// 残局：双方各 2 子，红方掷出 2，搜索树明显更窄。
 core::GameState make_endgame_state() {
     core::GameState state;
     state.player1_side = core::Side::Red;
@@ -101,7 +96,7 @@ core::GameState make_endgame_state() {
     return state;
 }
 
-/// 最近秩百分位；样本已升序排序。
+// 按最近秩法取分位数，输入须已升序排列。
 double percentile(const std::vector<double>& sorted, double fraction) {
     if (sorted.empty()) {
         return 0.0;
@@ -118,7 +113,6 @@ struct Options {
     bool help = false;              ///< 显示帮助
 };
 
-/// 解析十进制整数；与交互式命令行共用 `parse::integers` 的严格规则。
 [[nodiscard]] bool parse_int(std::string_view text, int& value) {
     const auto values = parse::integers<1>(text);
     if (!values) {
@@ -128,7 +122,6 @@ struct Options {
     return true;
 }
 
-/// 打印命令行说明。
 void print_usage(std::ostream& out) {
     out << "用法: einstein_benchmark [选项]\n"
         << "\n"
@@ -147,7 +140,6 @@ void print_usage(std::ostream& out) {
         << "输出四个局面的单步延迟；时间只在同一台机器、同样并行度下可比。\n";
 }
 
-/// 本工具接受的选项清单；`parse::Args` 用它判定未知选项并拼用法提示。
 constexpr std::array<parse::OptionSpec, 6> kOptionSpecs{{
     {"--help", false, ""},
     {"--depth", true, "<n>"},
@@ -157,7 +149,6 @@ constexpr std::array<parse::OptionSpec, 6> kOptionSpecs{{
     {"--time-budget", true, "<ms>"},
 }};
 
-/// 解析命令行；失败时把原因写入 error 并返回空。
 [[nodiscard]] std::optional<Options> parse_options(int argc, char** argv, std::string& error) {
     Options options;
     parse::Args args(argc, argv, kOptionSpecs);
@@ -247,7 +238,6 @@ constexpr std::array<parse::OptionSpec, 6> kOptionSpecs{{
     return options;
 }
 
-/// 测量一个局面的单步搜索延迟，并立即打印统计结果。
 void measure_latency(const core::GameState& state, std::string_view name,
                      const ai::PlayerConfig& config, int repeats) {
     // 先跑一次，排除首次分配/缓存冷启动对样本的干扰。

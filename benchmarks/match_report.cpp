@@ -31,10 +31,9 @@
 namespace benchmark {
 namespace {
 
-/// @brief 95% 双侧正态分位数，用于 Wilson 区间。
+// 95% 双侧正态分位数，用于 Wilson 区间。
 constexpr double kZ95 = 1.96;
 
-/// @brief 把布阵格式化成 `1-2-3-4-5-6` 形式，便于 CSV 单列保存。
 [[nodiscard]] std::string layout_text(const core::Board::Layout& layout) {
     std::ostringstream out;
     for (std::size_t i = 0; i < layout.size(); ++i) {
@@ -46,9 +45,9 @@ constexpr double kZ95 = 1.96;
     return out.str();
 }
 
-// ===== 统计 =====
+// 统计
 
-/// @brief 二项比例的 Wilson 95% 置信区间。
+// 二项比例的 Wilson 95% 置信区间。
 struct Interval {
     double low = 0.0;   ///< 下界
     double high = 0.0;  ///< 上界
@@ -67,7 +66,7 @@ struct Interval {
     return {std::max(0.0, center - margin), std::min(1.0, center + margin)};
 }
 
-/// @brief 已排序样本的分位数（最近秩法）。
+// 输入已排序，按最近秩法取分位数。
 [[nodiscard]] double percentile(const std::vector<double>& values, double p) {
     if (values.empty()) {
         return 0.0;
@@ -82,13 +81,13 @@ struct Interval {
 
 using LayoutPair = std::pair<std::string, std::string>;
 
-/// @brief 一局对局的归一化结果，供汇总与报告共用。
+// 现场比赛与 CSV 重算都按同一套逐局记录汇总。
 struct Row {
     int group = 0;                ///< 配对组号（同组两局共享种子与布阵）
     std::uint32_t ai_seed = 0;    ///< 本组 AI 种子
     std::uint32_t dice_seed = 0;  ///< 本组骰子种子
     char a_side = 'r';            ///< A 方执色：'r' 红、'b' 蓝
-    /// 布阵下标；从指定局面开局（`--start-from`）时没有布阵来源，两者为空。
+    // 使用指定起点时，两方都没有布阵下标。
     std::optional<std::size_t> layout_a_id;
     std::optional<std::size_t> layout_b_id;
     LayoutPair layouts;      ///< 实际排列，跨分片分组时不能依赖局部下标
@@ -98,7 +97,6 @@ struct Row {
     std::vector<double> ms;  ///< 每手决策耗时
 };
 
-/// @brief 一组布阵对的战绩。
 struct PairTally {
     int games = 0;   ///< 对局数
     int a_wins = 0;  ///< A 胜
@@ -106,7 +104,6 @@ struct PairTally {
     int draws = 0;   ///< 和棋
 };
 
-/// @brief 一批对局的汇总。
 struct Summary {
     int games = 0;           ///< 总对局
     int errors = 0;          ///< 异常局
@@ -118,7 +115,7 @@ struct Summary {
     std::vector<double> block_rates;  ///< 每个完整配对中 A 的得分率
 };
 
-/// @brief 单局指标统计所有正常结束的对局，配对指标只使用双方都完成的组。
+// 单局指标统计所有正常结束的对局，配对指标只使用双方都完成的组。
 void tally_pair(Summary& summary, const Row& red, const Row& blue) {
     double score = 0.0;
     for (const auto* row : {&red, &blue}) {
@@ -148,8 +145,7 @@ void tally_pair(Summary& summary, const Row& red, const Row& blue) {
     }
 }
 
-/// @brief 块级得分率的聚类 bootstrap 区间：重采样完整配对块，而不是单局。
-/// @note 同组两局共享骰序与布阵，重采样时保留组内相关性。
+// 同组两局共享骰序，不能当成两次独立观测。bootstrap 每次重抽完整的一组。
 [[nodiscard]] Interval block_score_interval(const std::vector<double>& rates) {
     if (rates.empty()) {
         return Interval{0.0, 0.0};
@@ -173,7 +169,7 @@ void tally_pair(Summary& summary, const Row& red, const Row& blue) {
     return Interval{quantile(0.025), quantile(0.975)};
 }
 
-/// @brief 一方的得分率（和棋记半分）；无对局返回 0。
+// 一方的得分率（和棋记半分）；无对局返回 0。
 [[nodiscard]] double score_rate(int wins, int draws, int games) noexcept {
     if (games <= 0) {
         return 0.0;
@@ -182,10 +178,6 @@ void tally_pair(Summary& summary, const Row& red, const Row& blue) {
            static_cast<double>(games);
 }
 
-/// @brief 打印汇总；先打印自我描述的两行，再打印战绩、得分率与耗时分布。
-/// @param players 形如 `A=... B=...` 的说明
-/// @param setups 形如 `局数=... 种子=... 布阵A=... ...` 的说明
-/// @param summary 汇总
 void print_summary(const std::string& players, const std::string& setups, Summary& summary) {
     std::cout << "# spec: " << players << " " << setups << "\n";
     std::cout << "对局=" << summary.games << ", 异常=" << summary.errors
@@ -242,15 +234,13 @@ void print_summary(const std::string& players, const std::string& setups, Summar
     }
 }
 
-// ===== CSV =====
+// CSV 读写
 
 constexpr std::string_view kCsvHeader =
     "game,group,ai_seed,dice_seed,a_side,layout_a_id,layout_a,layout_b_id,layout_b,winner,"
     "plies,aborted,ms_moves";
 
-/// @brief 把逐局记录写成 CSV；打开或写入失败时抛出 runtime_error。
-/// @note 同时写 layout id 与布阵字面值：id 依赖来源顺序，字面值让 CSV 自解释，
-///       即使两个分片用了不同来源也能看懂。
+// 下标只在当前布阵来源中有效。额外写入实际排列，便于跨分片分组。
 void write_csv(const std::string& path, const std::string& spec, const std::vector<Row>& rows) {
     std::ofstream out(std::filesystem::u8path(path));
     if (!out) {
@@ -259,7 +249,7 @@ void write_csv(const std::string& path, const std::string& spec, const std::vect
     out << "# spec: " << spec << "\n";
     out << kCsvHeader << "\n";
     out << std::fixed << std::setprecision(3);
-    // 从指定局面开局时没有布阵来源，四列一律留空；报告读入时把空字段还原成空值。
+    // 指定起始局面时，两方的布阵下标和实际排列共四列留空。
     const auto id_text = [](std::optional<std::size_t> id) {
         return id.has_value() ? std::to_string(*id) : std::string();
     };
@@ -283,7 +273,7 @@ void write_csv(const std::string& path, const std::string& spec, const std::vect
     }
 }
 
-/// @brief 按实际权重内容区分配置，文件改名不影响比较。
+// 按实际权重内容区分配置，文件改名不影响比较。
 std::string player_spec(const ai::PlayerConfig& config) {
     std::string description = describe_player(config);
     if (config.eval == ai::EvalKind::Ntuple) {
@@ -296,7 +286,7 @@ std::string player_spec(const ai::PlayerConfig& config) {
     return description;
 }
 
-/// @brief 配对赛参数中影响合并的部分。不同分片可以各自选择布阵来源。
+// 配对赛参数中影响合并的部分。不同分片可以各自选择布阵来源。
 struct CsvSpec {
     std::string players;
     int games = 0;
@@ -306,7 +296,7 @@ struct CsvSpec {
     std::string starts;
 };
 
-/// @brief 按固定顺序读取本工具写出的配置行，文件路径允许包含空格。
+// 按固定顺序读取本工具写出的配置行，文件路径允许包含空格。
 CsvSpec parse_spec(const std::string& line) {
     constexpr std::string_view kSpecPrefix = "# spec: ";
     if (line.rfind(kSpecPrefix, 0) != 0) {
@@ -358,7 +348,7 @@ CsvSpec parse_spec(const std::string& line) {
     return spec;
 }
 
-/// @brief 只解析本工具输出的 13 列。仅末列带引号，所有列都不含逗号。
+// 只解析本工具生成的 CSV。仅末列带引号，各字段都不含逗号。
 Row parse_row(const std::string& line, const CsvSpec& spec, int index) {
     std::array<std::string, 13> fields;
     std::istringstream input(line);

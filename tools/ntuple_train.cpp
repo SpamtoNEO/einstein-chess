@@ -111,7 +111,6 @@ void print_usage() {
               << "  --help                  显示本说明\n";
 }
 
-/// 本工具接受的选项清单；`parse::Args` 用它判定未知选项并拼用法提示。
 constexpr std::array<parse::OptionSpec, 12> kOptionSpecs{{
     {"--help", false, ""},
     {"--no-augment", false, ""},
@@ -284,8 +283,7 @@ ValidationResult validate(const ai::detail::NtupleWeights& weights,
                                              1.0e-6, 1.0 - 1.0e-6);
         loss -= sample.target * std::log(prediction) +
                 (1.0 - sample.target) * std::log(1.0 - prediction);
-        // 和局的 target 是 0.5，没有"该判哪边"的答案：把它算进准确率会让
-        // "全部预测成胜"看起来有一半准确率。准确率只统计非和局样本。
+        // 和局的目标值为 0.5，参与损失计算。胜负分类的准确率只统计已分胜负的对局。
         if (sample.target != 0.5) {
             ++decided;
             if ((prediction >= 0.5) == (sample.target > 0.5)) {

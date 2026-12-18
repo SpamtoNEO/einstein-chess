@@ -19,7 +19,7 @@
 namespace ai::detail {
 namespace {
 
-/// @brief 某一方离目标角最近的那枚子，防守策略用它判断“领跑子会不会被吃”。
+// 防守策略用离目标角最近的己方棋子估算受威胁程度。
 struct Leader {
     bool found = false;
     core::Pos pos{};
@@ -45,7 +45,7 @@ Leader leader_of(const core::Board& board, core::Side side) {
     return info;
 }
 
-/// @brief 对手能进角、能吃掉我方领跑子的骰面数。
+// 对手能进角、能吃掉我方领跑子的骰面数。
 struct Threat {
     int goal_faces = 0;
     int capture_faces = 0;

@@ -21,8 +21,7 @@ namespace core {
 
 namespace {
 
-/// @brief 根据判胜结果在已落子的副本上更新阶段、换手并清骰。
-/// @note 结算顺序只在这里维护一份；校验版与 AI 热路径都调用它。
+// 公共走子入口和搜索共用结算顺序。胜方保留当前行棋权标记，终局也要清骰。
 void settle_after_move(GameState& next, Side winner) {
     next.winner = winner;
     if (next.winner == Side::None) {

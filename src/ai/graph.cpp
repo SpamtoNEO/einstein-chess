@@ -76,19 +76,17 @@ const DiceGroups& dice_groups(const core::GameState& state) {
     return kDiceGroups[alive];
 }
 
-/// @brief 决策局面的紧凑键；不包含 player1_side，因为它不影响走子与估值。
+// 相同行棋方、骰点和棋盘可共享估值，谁是玩家一不影响走法。
 struct StateKey {
     std::array<std::uint8_t, core::Board::kCellCount> cells{};
     std::uint8_t side = 0;
     std::uint8_t dice = 0;
 };
 
-/// @brief 比较两个紧凑局面键。
 inline bool operator==(const StateKey& a, const StateKey& b) noexcept {
     return a.cells == b.cells && a.side == b.side && a.dice == b.dice;
 }
 
-/// @brief 枚举与棋盘结构的哈希；混合所有格子和行棋信息。
 struct StateKeyHash {
     std::size_t operator()(const StateKey& key) const noexcept {
         detail::Fnv1a64 hasher;
@@ -99,17 +97,14 @@ struct StateKeyHash {
     }
 };
 
-/// @brief 一个着法对应的六个骰点结果。
-///
-/// `children[d] >= 0` 时使用对应节点的对手胜率。其余骰面共用走完这步后的
-/// 对手胜率 `boundary`，由终局、四子表或静态评估给出。
+// 每个骰面对应一个子节点。下标为负时，改用终局、四子表或静态评估
+// 给出的 boundary。两种值都按落子后对手的视角记录。
 struct MoveEdge {
     core::Move move{};
     std::array<int, core::kDiceFaceCount> children{};
     double boundary = 0.0;
 };
 
-/// @brief 图节点。
 struct GraphNode {
     core::GameState state;        ///< 决策局面
     endgame::Probe probe;         ///< 此局面剩余的棋子数，关表时留空
@@ -131,7 +126,6 @@ StateKey make_key(const core::GameState& state) {
     return key;
 }
 
-/// @brief 边界局面的当前行棋方胜率。
 double static_value(const core::GameState& state, const NtupleWeights* ntuple) {
     if (state.current_side == core::Side::None) {
         return 0.5;
@@ -140,7 +134,7 @@ double static_value(const core::GameState& state, const NtupleWeights* ntuple) {
                              : evaluate(state, state.current_side);
 }
 
-/// @brief 向图里加节点；已存在返回旧下标，节点预算用尽返回 -1。
+// 先查重，预算耗尽后仍可复用已有节点。无法加入新节点时返回 -1。
 int add_node(const core::GameState& state, endgame::Probe probe, std::size_t budget,
              std::vector<GraphNode>& nodes,
              std::unordered_map<StateKey, int, StateKeyHash>& index) {
@@ -161,15 +155,14 @@ int add_node(const core::GameState& state, endgame::Probe probe, std::size_t bud
     return id;
 }
 
-/// @brief 从根局面展开有界图；超出预算的边写入静态边界值。
+// 按队列顺序展开。没有预算新建后继时，该骰面使用边界值。
 void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t budget,
                  const NtupleWeights* ntuple, std::vector<GraphNode>& nodes,
                  std::unordered_map<StateKey, int, StateKeyHash>& index,
                  const std::atomic_bool* cancelled) {
     nodes.clear();
     index.clear();
-    // 预算可配置到 200 万；按预算一次性 reserve 会提前吃掉大块内存。
-    // 先给常用规模的上限，超出时交给 vector 自己增长。
+    // 只预留部分容量，大预算下按实际访问的局面数扩容。
     const std::size_t reserve_hint = std::min<std::size_t>(budget, 100'000);
     nodes.reserve(reserve_hint);
     index.reserve(reserve_hint);
@@ -190,6 +183,7 @@ void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t 
         }
 
         nodes[static_cast<std::size_t>(node_index)].expanded = true;
+        // 添加后继时 nodes 可能扩容。保留当前局面的副本，写回时再按下标取节点。
         const auto state = nodes[static_cast<std::size_t>(node_index)].state;
         const auto parent_probe = nodes[static_cast<std::size_t>(node_index)].probe;
         const auto moves = core::rules::collect_legal_moves(state.rules_view());
@@ -242,7 +236,7 @@ void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t 
     }
 }
 
-/// @brief 计算节点值；图是 DAG，用记忆化递归避免显式拓扑排序。
+// 棋子只能向前，图中没有环。同一节点的胜率只需递归算一次。
 double compute_value(int index, std::vector<GraphNode>& nodes, std::vector<double>& values,
                      const NtupleWeights* ntuple, const std::atomic_bool* cancelled) {
     const auto slot = static_cast<std::size_t>(index);
@@ -277,7 +271,7 @@ double compute_value(int index, std::vector<GraphNode>& nodes, std::vector<doubl
     return best;
 }
 
-/// @brief 根着法的胜率：对六个骰点的“当前方胜率”取平均。
+// 子节点给出对手胜率，换回根方视角后按骰面等权平均。
 double move_value(const MoveEdge& edge, std::vector<GraphNode>& nodes, std::vector<double>& values,
                   const NtupleWeights* ntuple, const std::atomic_bool* cancelled) {
     double sum = 0.0;

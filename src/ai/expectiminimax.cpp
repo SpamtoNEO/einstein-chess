@@ -37,12 +37,8 @@ constexpr double kTerminalDepthBonus = 1.0e-6;
 // 取消请求和时钟共用检查间隔，避免在每个节点读取。
 constexpr long long kCheckMask = 255;
 
-/// @brief 一次决策内的节点计数与停机条件。
-///
-/// `aborted` 一旦置位，上层必须丢弃未算完的子树，避免把部分结果当成完整估值。
-///
-/// 墙钟预算（`deadline`）只在调用方设置时才参与判断，触发时同样置 `aborted`，并额外记下
-/// `time_aborted` 供调用方判断这次决策是否被截断。
+// 预算耗尽时标记 aborted，上一层必须丢弃未完成的子树。
+// time_aborted 进一步区分超时和节点数用尽。
 struct SearchContext {
     TranspositionTable* table = nullptr;
     const std::atomic_bool* cancelled = nullptr;
