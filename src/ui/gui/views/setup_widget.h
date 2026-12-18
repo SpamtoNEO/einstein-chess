@@ -7,8 +7,8 @@
 #include <optional>
 
 #include "ai/opponent.h"
-#include "components/audio_actions.h"
 #include "components/setup_board.h"
+#include "components/window_actions.h"
 
 class QComboBox;
 class QLabel;
@@ -21,7 +21,7 @@ namespace gui {
 class SetupWidget : public QWidget {
     Q_OBJECT
 public:
-    explicit SetupWidget(QWidget* parent = nullptr, const AudioActions& audio = {});
+    explicit SetupWidget(QWidget* parent = nullptr, const WindowActions& actions = {});
 
     /// @brief 从主页进入新一局时清空棋盘。
     void begin_setup();

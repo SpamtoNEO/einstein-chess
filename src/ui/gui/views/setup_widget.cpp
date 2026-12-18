@@ -12,6 +12,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
+#include "components/board_row.h"
 #include "dialogs/opponent_dialog.h"
 #include "dialogs/panel_dialog.h"
 #include "theme.h"
@@ -28,7 +29,7 @@ QLabel* section(const QString& text) {
 
 }  // namespace
 
-SetupWidget::SetupWidget(QWidget* parent, const AudioActions& audio) : QWidget(parent) {
+SetupWidget::SetupWidget(QWidget* parent, const WindowActions& actions) : QWidget(parent) {
     setObjectName("setupPage");
     setAttribute(Qt::WA_StyledBackground);
     auto* page = new QVBoxLayout(this);
@@ -44,14 +45,11 @@ SetupWidget::SetupWidget(QWidget* parent, const AudioActions& audio) : QWidget(p
     header->addSpacing(12);
     header->addWidget(title);
     header->addStretch();
-    audio.add_to(*header);
+    actions.add_to(*header);
     page->addLayout(header);
     connect(back, &QPushButton::clicked, this, &SetupWidget::back_requested);
 
-    auto* body = new QHBoxLayout;
-    body->setSpacing(24);
     board_ = new SetupBoard(this);
-    body->addWidget(board_, 3);
     auto* panel = new QFrame;
     panel->setObjectName("sidePanel");
     panel->setMinimumWidth(284);
@@ -59,8 +57,7 @@ SetupWidget::SetupWidget(QWidget* parent, const AudioActions& audio) : QWidget(p
     auto* column = new QVBoxLayout(panel);
     column->setContentsMargins(20, 20, 20, 20);
     column->setSpacing(12);
-    body->addWidget(panel, 2);
-    page->addLayout(body, 1);
+    page->addLayout(new BoardRow(board_, panel, 24), 1);
 
     column->addWidget(section(QStringLiteral("你的阵营")));
     auto* sides = new QHBoxLayout;
@@ -91,14 +88,14 @@ SetupWidget::SetupWidget(QWidget* parent, const AudioActions& audio) : QWidget(p
     divider->setObjectName("setupDivider");
     divider->setFixedHeight(1);
     column->addWidget(divider);
-    auto* actions = new QHBoxLayout;
+    auto* footer = new QHBoxLayout;
     progress_ = new QLabel;
     progress_->setObjectName("setupProgress");
     fill_button_ = new QPushButton;
     theme::set_variant(fill_button_, QStringLiteral("link"));
-    actions->addWidget(progress_, 1);
-    actions->addWidget(fill_button_);
-    column->addLayout(actions);
+    footer->addWidget(progress_, 1);
+    footer->addWidget(fill_button_);
+    column->addLayout(footer);
     start_button_ = new QPushButton;
     start_button_->setMinimumHeight(46);
     theme::set_variant(start_button_, QStringLiteral("primary"));

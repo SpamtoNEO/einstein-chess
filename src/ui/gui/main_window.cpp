@@ -11,7 +11,7 @@
 #include <QVBoxLayout>
 #include <exception>
 
-#include "components/audio_actions.h"
+#include "components/window_actions.h"
 #include "dialogs/panel_dialog.h"
 #include "dialogs/save_load_dialog.h"
 #include "services/audio_player.h"
@@ -22,14 +22,26 @@
 
 namespace gui {
 
-MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio) : QWidget(parent), audio_(audio) {
+MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio)
+    : QWidget(parent), display_(new QAction(QStringLiteral("全屏"), this)), audio_(audio) {
     setObjectName("appRoot");
     resize(1000, 720);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     auto* pages = new QStackedWidget(this);
     layout->addWidget(pages);
-    AudioActions actions;
+    display_->setShortcut(Qt::Key_F11);
+    addAction(display_);
+    connect(display_, &QAction::triggered, this, [this] {
+        if (isFullScreen()) {
+            showNormal();
+        } else {
+            showFullScreen();
+        }
+    });
+
+    WindowActions actions;
+    actions.display = display_;
     if (audio) {
         const auto toggle = [this, audio](const QString& text, auto set_enabled) {
             auto* action = new QAction(text, this);
@@ -109,6 +121,13 @@ MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio) : QWidget(parent), a
             PanelDialog::alert(this, QStringLiteral("读取失败"), QString::fromUtf8(e.what()));
         }
     });
+}
+
+void MainWindow::changeEvent(QEvent* event) {
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange) {
+        display_->setText(isFullScreen() ? QStringLiteral("窗口") : QStringLiteral("全屏"));
+    }
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {

@@ -53,6 +53,6 @@ int main(int argc, char* argv[]) {
     }
     gui::MainWindow window(nullptr, audio ? &*audio : nullptr);
     window.setWindowTitle(app.applicationName());
-    window.show();
+    window.showFullScreen();
     return app.exec();
 }

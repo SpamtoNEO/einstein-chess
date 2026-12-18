@@ -40,7 +40,7 @@ private:
 
 }  // namespace
 
-MenuWidget::MenuWidget(QWidget* parent, const AudioActions& audio) : QWidget(parent) {
+MenuWidget::MenuWidget(QWidget* parent, const WindowActions& actions) : QWidget(parent) {
     setObjectName("menuBackground");
     setAttribute(Qt::WA_StyledBackground);
     auto* page = new QVBoxLayout(this);
@@ -48,7 +48,7 @@ MenuWidget::MenuWidget(QWidget* parent, const AudioActions& audio) : QWidget(par
     auto* header = new QHBoxLayout;
     header->setSpacing(16);
     header->addStretch();
-    audio.add_to(*header);
+    actions.add_to(*header);
     page->addLayout(header);
     auto* main = new QHBoxLayout;
     auto* menu = new QVBoxLayout;
@@ -91,6 +91,10 @@ MenuWidget::MenuWidget(QWidget* parent, const AudioActions& audio) : QWidget(par
         menu->addWidget(button, 0, Qt::AlignHCenter);
         menu->addSpacing(14);
     }
+    auto* exit_button = new QPushButton(QStringLiteral("退出游戏"));
+    theme::set_variant(exit_button, QStringLiteral("link"));
+    menu->addWidget(exit_button, 0, Qt::AlignHCenter);
+    connect(exit_button, &QPushButton::clicked, this, [this] { window()->close(); });
     menu->addStretch();
     main->addLayout(menu, 44);
     main->addWidget(new MenuArt, 56);

@@ -95,6 +95,38 @@ void press_button(QWidget& page, const QString& name) {
     button->click();
 }
 
+void check_window_mode() {
+    gui::MainWindow window;
+    const auto initial_size = window.size();
+    window.showFullScreen();
+    window.activateWindow();
+    QApplication::processEvents();
+    auto* menu = window.findChild<gui::MenuWidget*>();
+    auto* setup = window.findChild<gui::SetupWidget*>();
+    if (!menu || !setup) {
+        expect(false, "主窗口可切换主页和布阵");
+        return;
+    }
+    press_button(*menu, "窗口");
+    QApplication::processEvents();
+    expect(!window.isFullScreen() && window.size() == initial_size, "退出全屏恢复初始窗口大小");
+    window.resize(960, 680);
+    const auto resized = window.size();
+    press_button(*menu, "开始新游戏");
+    press_button(*setup, "全屏");
+    QApplication::processEvents();
+    expect(window.isFullScreen() && find_button(*menu, "窗口") && setup->isVisible(),
+           "无音频设备也能切换全屏，页面间同步按钮");
+    QKeyEvent key(QEvent::KeyPress, Qt::Key_F11, Qt::NoModifier);
+    QApplication::sendEvent(setup, &key);
+    QApplication::processEvents();
+    expect(!window.isFullScreen() && window.size() == resized && setup->isVisible(),
+           "F11 恢复调整后的窗口大小并保留当前页");
+    press_button(*setup, "返回主页");
+    press_button(*menu, "退出游戏");
+    expect(!window.isVisible(), "没有系统标题栏时也可以从主页退出游戏");
+}
+
 void check_pages() {
     gui::MainWindow window;
     window.show();
@@ -165,6 +197,7 @@ int main(int argc, char* argv[]) {
     if (style.open(QIODevice::ReadOnly)) {
         app.setStyleSheet(QString::fromUtf8(style.readAll()));
     }
+    check_window_mode();
     check_placement();
     check_pages();
     return test_support::finish();

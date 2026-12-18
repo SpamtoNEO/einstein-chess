@@ -14,10 +14,10 @@
 #include <vector>
 
 #include "ai/opponent.h"
-#include "components/audio_actions.h"
 #include "components/board_widget.h"
 #include "components/dice_widget.h"
 #include "components/toast_widget.h"
+#include "components/window_actions.h"
 #include "core/game.h"
 #include "services/ai_worker.h"
 #include "storage/save_manager.h"
@@ -39,8 +39,8 @@ class GameWidget : public QWidget {
 public:
     /// @brief 创建控件并启动工作线程，等待开局或读档。
     /// @param parent 父控件，生命周期交给 Qt 对象树
-    /// @param audio 主窗口提供的声音开关
-    explicit GameWidget(QWidget* parent = nullptr, const AudioActions& audio = {});
+    /// @param actions 主窗口提供的声音和全屏操作
+    explicit GameWidget(QWidget* parent = nullptr, const WindowActions& actions = {});
     /// @brief 撤销本手搜索，等待工作线程退出。
     ~GameWidget() override;
 
@@ -92,7 +92,7 @@ private slots:
     void on_save_clicked();
 
 private:
-    QHBoxLayout* make_toolbar(const AudioActions& audio);
+    QHBoxLayout* make_toolbar(const WindowActions& actions);
     QWidget* make_side_panel();
 
     /// @brief 接管准备好的对局，重置界面并按当前行棋方安排下一步。

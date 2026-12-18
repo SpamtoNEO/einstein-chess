@@ -5,7 +5,7 @@
 
 #include <QWidget>
 
-#include "components/audio_actions.h"
+#include "components/window_actions.h"
 
 namespace gui {
 
@@ -18,8 +18,8 @@ class MenuWidget : public QWidget {
 public:
     /// @brief 搭好标题、两个入口按钮与页脚版本号，并把点击翻译成信号。
     /// @param parent 父控件，生命周期交给 Qt 对象树
-    /// @param audio 主窗口提供的声音开关
-    explicit MenuWidget(QWidget* parent = nullptr, const AudioActions& audio = {});
+    /// @param actions 主窗口提供的声音和全屏操作
+    explicit MenuWidget(QWidget* parent = nullptr, const WindowActions& actions = {});
 
 signals:
     /// @brief 用户点了“开始新游戏”；接收方负责切换到布阵页。

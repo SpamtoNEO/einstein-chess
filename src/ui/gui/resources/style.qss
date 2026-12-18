@@ -161,6 +161,12 @@ QPushButton[variant="link"] {
     font-size: 14px;
 }
 
+QPushButton#windowMode {
+    padding: 4px 2px 4px 14px;
+    border-left: 1px solid #77736D;
+    border-radius: 0;
+}
+
 QPushButton[variant="link"]:hover, QPushButton#editOpponent {
     color: #FFCC79;
 }

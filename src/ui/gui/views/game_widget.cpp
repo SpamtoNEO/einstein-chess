@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "ai/ai.h"
+#include "components/board_row.h"
 #include "components/move_history.h"
 #include "components/result_overlay.h"
 #include "core/rules.h"
@@ -35,7 +36,7 @@
 
 namespace gui {
 
-GameWidget::GameWidget(QWidget* parent, const AudioActions& audio)
+GameWidget::GameWidget(QWidget* parent, const WindowActions& actions)
     : QWidget(parent), roll_timer_(this), ai_timer_(this) {
     setObjectName("gamePage");
     setAttribute(Qt::WA_StyledBackground);
@@ -48,14 +49,10 @@ GameWidget::GameWidget(QWidget* parent, const AudioActions& audio)
     main_layout->setContentsMargins(20, 16, 20, 20);
     main_layout->setSpacing(16);
 
-    main_layout->addLayout(make_toolbar(audio));
+    main_layout->addLayout(make_toolbar(actions));
 
-    auto* content_layout = new QHBoxLayout;
-    content_layout->setSpacing(16);
     board_widget_ = new BoardWidget(this);
-    content_layout->addWidget(board_widget_, 1);
-    content_layout->addWidget(make_side_panel());
-    main_layout->addLayout(content_layout, 1);
+    main_layout->addLayout(new BoardRow(board_widget_, make_side_panel(), 16), 1);
     connect(board_widget_, &BoardWidget::cell_clicked, this, &GameWidget::on_cell_clicked);
 
     roll_timer_.setSingleShot(true);
@@ -84,7 +81,7 @@ GameWidget::~GameWidget() {
     ai_thread_.wait();
 }
 
-QHBoxLayout* GameWidget::make_toolbar(const AudioActions& audio) {
+QHBoxLayout* GameWidget::make_toolbar(const WindowActions& actions) {
     auto* top_layout = new QHBoxLayout();
     top_layout->setSpacing(12);
 
@@ -105,7 +102,7 @@ QHBoxLayout* GameWidget::make_toolbar(const AudioActions& audio) {
     top_layout->addWidget(turn_pill_);
     top_layout->addWidget(status_label_);
     top_layout->addStretch();
-    audio.add_to(*top_layout);
+    actions.add_to(*top_layout);
     top_layout->addWidget(save_btn_);
     top_layout->addWidget(exit_button);
     save_btn_->setEnabled(false);

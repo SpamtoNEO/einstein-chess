@@ -8,6 +8,8 @@
 #include <exception>
 #include <functional>
 
+class QAction;
+
 namespace gui {
 
 class AudioPlayer;
@@ -37,9 +39,11 @@ public:
     explicit MainWindow(QWidget* parent = nullptr, AudioPlayer* audio = nullptr);
 
 protected:
+    void changeEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    QAction* display_;
     AudioPlayer* audio_;
 };
 
