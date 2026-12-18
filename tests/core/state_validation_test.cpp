@@ -177,13 +177,19 @@ void check_winner_by_phase() {
 }
 
 void check_premature_win() {
-    // 非终局棋盘不能已经满足胜利条件。
     core::GameState state = make_thinking_state();
+    state.board.at({0, 0}) = {};
+    state.board.at({0, 1}) = {core::Side::Blue, 1};
+    state.board.at({4, 4}) = {core::Side::Red, 1};
+    expect_issue(state, "winner", "思考阶段一方已占角被拒绝");
+
+    // 同时占角没有唯一胜者，但也不能继续对局。
+    state.board.at({0, 1}) = {};
+    state.board.at({0, 0}) = {core::Side::Blue, 1};
+    expect_issue(state, "winner", "思考阶段双方都占角被拒绝");
     state.phase = core::Phase::ThrowingDice;
-    state.current_side = core::Side::Red;
-    state.current_dice = std::nullopt;
-    state.board.at({4, 4}) = {core::Side::Red, 1};  // 红方已占角
-    expect_issue(state, "winner", "非终局棋盘已满足胜利条件被拒绝");
+    state.current_dice.reset();
+    expect(load_throws(state), "掷骰阶段不能载入双方都占角的局面");
 }
 
 void check_piece_numbers() {
@@ -293,8 +299,10 @@ void check_ready_pieces() {
     }
     {
         core::GameState state = make_layout_state();
-        state.board.at({4, 4}) = core::Piece{core::Side::Blue, 3};
-        state.board.at({2, 2}) = core::Piece{core::Side::Blue, 6};
+        state.board.at({2, 2}) = state.board.at({4, 4});
+        state.board.at({4, 4}) = {};
+        expect(state.board.count_pieces(core::Side::Blue) == core::Board::kPiecesPerSide,
+               "移到布阵区外后仍有完整的六枚蓝子");
         expect_issue(state, "board", "已就位一方有子落在布阵区外被拒绝");
     }
     {

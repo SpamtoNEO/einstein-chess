@@ -128,10 +128,12 @@ Game Game::replay(const GameSnapshot& start, const std::vector<MoveRecord>& move
     game.restore_rng_state(start.rng);
 
     const auto roll = [&game]() {
-        if (game.get_state().phase != Phase::ThrowingDice || game.roll_count() >= kMaxRollCount) {
-            throw std::invalid_argument("当前局面不能再掷骰");
+        try {
+            game.roll_dice();
+        } catch (const std::logic_error& error) {
+            // 重演时，不能掷骰说明输入的记录与起点不符。
+            throw std::invalid_argument(error.what());
         }
-        game.roll_dice();
     };
     for (const auto& record : moves) {
         try {
@@ -168,6 +170,9 @@ void Game::roll_dice() {
     }
     if (!is_playable_side(game_state_.current_side)) {
         throw std::logic_error("current_side 不是红方或蓝方，无法掷骰");
+    }
+    if (roll_count_ >= kMaxRollCount) {
+        throw std::logic_error("已达到掷骰次数上限");
     }
     // std::uniform_int_distribution 的区间两端都包含，正好覆盖 1..kDiceFaceCount。
     game_state_.current_dice = draw_dice();

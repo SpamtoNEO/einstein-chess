@@ -20,6 +20,10 @@
 
 namespace core::rules {
 
+/// 红方和蓝方各自要抵达的目标角。
+inline constexpr Pos kRedGoal{Board::kSize - 1, Board::kSize - 1};
+inline constexpr Pos kBlueGoal{0, 0};
+
 /// @brief 每个棋子可以尝试的走子方向数（下/右/右下或上/左/左上）。
 inline constexpr int kDirectionsPerPiece = 3;
 
@@ -138,8 +142,8 @@ private:
 void apply_move(Board& board, const RulesView& view, const Move& move);
 
 /// @brief 判定棋盘是否已分出胜负。
-/// @return 胜方；未分胜负返回 Side::None
-/// @note 先判全灭，再判占角；两个条件不会指向不同胜者，判定顺序不影响结果。
+/// @return 有唯一胜方时返回该方。未分胜负、双方全灭或双方同时占角都返回 Side::None。
+/// @note 是否允许从该棋盘继续对局由 core::validate_state 检查。
 [[nodiscard]] Side check_winner(const Board& board);
 
 }  // namespace core::rules

@@ -99,6 +99,9 @@ void check_game_boundaries(SaveFile& file) {
     file.write("1 0 4 -1 1 1 1\n" + won);
     expect(file.load().has_value(), "红方占角的终局可读");
     file.expect_rejected("终局无胜者", "1 0 4 -1 0 1 1\n" + won);
+    file.expect_rejected(
+        "双方同时占角不能作为续局起点",
+        "1 1 1 -1 0 1 1\n-1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 1\n");
     file.expect_rejected("布阵阶段不可续局",
                          "1 0 0 -1 0 0 0\n0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0\n");
 }

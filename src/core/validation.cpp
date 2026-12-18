@@ -61,13 +61,6 @@ void validate_board(std::vector<StateIssue>& issues, const Board& board) {
             }
         }
     }
-
-    if (board.count_pieces(Side::Red) > Board::kPiecesPerSide) {
-        add_issue(issues, "board", "红方棋子数不能超过 6");
-    }
-    if (board.count_pieces(Side::Blue) > Board::kPiecesPerSide) {
-        add_issue(issues, "board", "蓝方棋子数不能超过 6");
-    }
 }
 
 // validate_board 已检查编号范围和重复。这里再核对数量和位置，防止带着残缺的布阵开局。
@@ -164,8 +157,13 @@ std::vector<StateIssue> validate_state(const GameState& state) {
     // 5. 棋盘本身的数据合法性。
     validate_board(issues, state.board);
 
-    const int red_count = state.board.count_pieces(Side::Red);
-    const int blue_count = state.board.count_pieces(Side::Blue);
+    const auto [red_count, blue_count] = state.board.count_both_pieces();
+    if (red_count > Board::kPiecesPerSide) {
+        add_issue(issues, "board", "红方棋子数不能超过 6");
+    }
+    if (blue_count > Board::kPiecesPerSide) {
+        add_issue(issues, "board", "蓝方棋子数不能超过 6");
+    }
 
     // 6. 棋盘与阶段/胜负的一致性。LayOut 允许空棋盘；终局双方都 0 子会单独报错，
     // 进行中的阶段则要求双方都至少有一枚棋子。
@@ -181,9 +179,10 @@ std::vector<StateIssue> validate_state(const GameState& state) {
         if (red_count == 0 || blue_count == 0) {
             add_issue(issues, "board", "非终局阶段双方都必须至少有一枚棋子");
         }
-        const Side actual = rules::check_winner(state.board);
-        if (actual != Side::None) {
-            add_issue(issues, "winner", "棋盘已经满足胜利条件，但阶段不是 GameOver");
+        // 判胜函数对双方同时占角返回 None，不能据此断定还能继续对局。
+        if (state.board.at(rules::kRedGoal).side == Side::Red ||
+            state.board.at(rules::kBlueGoal).side == Side::Blue) {
+            add_issue(issues, "winner", "已有棋子抵达目标角，但阶段不是 GameOver");
         }
     }
 

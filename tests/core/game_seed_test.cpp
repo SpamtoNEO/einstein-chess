@@ -5,6 +5,7 @@
 /// 这里只测对局对象自身，不经过存档或界面，避免确定性被别处的转换掩盖。
 
 #include <cstdint>
+#include <stdexcept>
 #include <vector>
 
 #include "core/game.h"
@@ -93,6 +94,23 @@ void check_roll_count_and_reset() {
            "开始新局后的第一掷与同种子新局一致");
 }
 
+void check_roll_limit() {
+    auto game = make_ready_game(42);
+    game.restore_rng_state({42, core::kMaxRollCount - 1});
+    game.roll_dice();
+    expect(game.roll_count() == core::kMaxRollCount, "允许掷到次数上限");
+    const auto moves = core::rules::collect_legal_moves(game.get_state().rules_view());
+    game.make_move(moves[0].from, moves[0].to);
+    try {
+        game.roll_dice();
+        expect(false, "达到次数上限后不能再次掷骰");
+    } catch (const std::logic_error&) {
+        expect(game.get_state().phase == core::Phase::ThrowingDice &&
+                   !game.get_state().current_dice && game.roll_count() == core::kMaxRollCount,
+               "拒绝掷骰时保留原阶段和掷骰次数");
+    }
+}
+
 void check_restore_rng() {
     // 读档等价：先掷三次记下随机流，再在另一局里还原，下一掷必须与原来相同。
     core::Game original = make_ready_game(2026);
@@ -124,5 +142,6 @@ int main() {
     check_seed_replay();
     check_roll_count_and_reset();
     check_restore_rng();
+    check_roll_limit();
     return test_support::finish();
 }

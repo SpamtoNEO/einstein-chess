@@ -18,9 +18,6 @@ namespace core::rules {
 
 namespace {
 
-constexpr Pos kRedGoal{Board::kSize - 1, Board::kSize - 1};
-constexpr Pos kBlueGoal{0, 0};
-
 // 双方的三个合法方向；collect_legal_moves 与 apply_legal_move 共用，避免规则重复。
 constexpr std::array<std::pair<int, int>, kDirectionsPerPiece> kRedSteps{{{1, 0}, {0, 1}, {1, 1}}};
 constexpr std::array<std::pair<int, int>, kDirectionsPerPiece> kBlueSteps{

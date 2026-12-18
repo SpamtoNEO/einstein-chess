@@ -21,15 +21,13 @@ struct StateIssue {
 /// 只检查当前快照，不回推整盘棋的走法，也不修改 state。
 /// 主要约束：
 /// - player1_side 必须是红/蓝；winner 只在 GameOver 阶段可为红/蓝；
-/// - LayOut 没有 current_side，且不能双方都已就绪；
-/// - ThrowingDice 必须有可实际行棋的 current_side；
-/// - 掷骰与思考阶段的 current_side 必须为红方或蓝方；
+/// - LayOut 没有 current_side，已就绪一方必须布满本方起始区，双方不能同时就绪；
+/// - 布阵结束后双方必须就绪。掷骰与思考阶段双方都有棋子，当前方为红方或蓝方；
 /// - 骰子只在思考阶段存在，且必须是 1..kDiceFaceCount；
-/// - 每方棋子数不超过 6，同方编号不重复；
-/// - GameOver 的 winner 必须与棋盘一致，非 GameOver 阶段棋盘不能已满足胜利条件。
+/// - 空格编号为 0，棋子编号在合法范围内且同方不重复；
+/// - GameOver 的 winner 必须与棋盘一致，掷骰和思考阶段双方都不能已占目标角。
 ///
 /// @return 所有发现的问题；空 vector 表示状态自洽。
-/// @note 不抛异常，便于反序列化时一次性收集所有问题。
 [[nodiscard]] std::vector<StateIssue> validate_state(const GameState& state);
 
 /// @brief 校验局面；有任何问题时抛 std::invalid_argument。

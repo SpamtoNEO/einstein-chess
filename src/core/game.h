@@ -94,7 +94,7 @@ public:
     [[nodiscard]] std::optional<int> pending_dice() const noexcept;
 
     /// @brief 掷骰子并进入对应方的走子阶段。
-    /// @throws std::logic_error 当前不在 ThrowingDice 阶段，或 current_side 无效
+    /// @throws std::logic_error 不在掷骰阶段、当前方无效或已达次数上限。失败时不消耗骰子。
     /// @note 点数在 1..kDiceFaceCount 均匀分布。掷骰后当前方不变，进入 Thinking。
     void roll_dice();
 
