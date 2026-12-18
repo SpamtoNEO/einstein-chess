@@ -298,6 +298,7 @@ double move_value(const MoveEdge& edge, std::vector<GraphNode>& nodes, std::vect
 core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
                         const NtupleWeights* ntuple, endgame::Probe probe,
                         const std::atomic_bool* cancelled) {
+    check_cancelled(cancelled);
     const core::rules::LegalMoveList moves = core::rules::collect_legal_moves(state.rules_view());
     if (const auto move = direct_move(state, moves)) {
         return *move;

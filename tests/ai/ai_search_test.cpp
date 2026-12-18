@@ -392,6 +392,24 @@ void check_cancellation() {
     };
 
     // 直接调用各搜索入口，避免只测到 decide_move 在分发前的检查。
+    auto forced = make_thinking_state(core::Side::Red, 1);
+    put_piece(forced, {4, 1}, core::Side::Red, 1);
+    put_piece(forced, {1, 4}, core::Side::Blue, 1);
+    expect(cancelled([&] {
+               [[maybe_unused]] const auto ignored = ai::detail::choose_expectiminimax(
+                   forced, ai::ExpectiminimaxConfig{}, nullptr, {}, nullptr, &stop);
+           }),
+           "期望搜索只有一手可走时也响应取消");
+    expect(cancelled([&] {
+               [[maybe_unused]] const auto ignored =
+                   ai::detail::choose_mcts(forced, {}, nullptr, {}, &stop);
+           }),
+           "MCTS 只有一手可走时也响应取消");
+    expect(cancelled([&] {
+               [[maybe_unused]] const auto ignored =
+                   ai::detail::choose_graph(forced, {}, nullptr, {}, &stop);
+           }),
+           "图搜索只有一手可走时也响应取消");
     expect(cancelled([&] {
                [[maybe_unused]] const auto ignored = ai::detail::choose_expectiminimax(
                    state, ai::ExpectiminimaxConfig{}, nullptr, {}, nullptr, &stop);

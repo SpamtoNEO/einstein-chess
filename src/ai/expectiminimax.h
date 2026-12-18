@@ -42,6 +42,7 @@ struct SearchOutcome {
 /// @param probe 启用四子表时传入当前局面的棋子计数
 /// @param cancelled 与外层 MCTS 共用的取消标志
 /// @return root 视角的局面值
+/// @throws SearchCancelled 检测到取消请求
 [[nodiscard]] double search_move_node(const core::GameState& state, int depth, core::Side root,
                                       const NtupleWeights* ntuple = nullptr,
                                       TranspositionTable* tt = nullptr, endgame::Probe probe = {},
@@ -70,6 +71,7 @@ struct SearchOutcome {
 /// @param cancelled 本次决策的取消标志，留空时只检查搜索预算
 /// @return 选定的着法与本次搜索统计
 /// @throws std::invalid_argument 深度配置无效或枚举不到合法着法
+/// @throws SearchCancelled 检测到取消请求
 [[nodiscard]] SearchOutcome choose_expectiminimax(const core::GameState& state,
                                                   const ExpectiminimaxConfig& options,
                                                   const NtupleWeights* ntuple = nullptr,

@@ -262,6 +262,7 @@ core::Move most_visited_move(const DecisionNode& root) {
 core::Move choose_mcts(const core::GameState& state, const MctsConfig& config,
                        const NtupleWeights* ntuple, endgame::Probe probe,
                        const std::atomic_bool* cancelled) {
+    check_cancelled(cancelled);
     const auto moves = core::rules::collect_legal_moves(state.rules_view());
     if (const auto move = direct_move(state, moves)) {
         return *move;

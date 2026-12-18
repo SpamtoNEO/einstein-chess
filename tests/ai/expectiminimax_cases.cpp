@@ -310,6 +310,39 @@ void check_node_budget() {
            "预算耗尽时返回合法着法");
 }
 
+void check_interrupted_first_depth() {
+    // 三个局面的胜着都排在最后。预算为 1 和 2 时，分别有零手和一手已经算完。
+    auto red = make_thinking_state(core::Side::Red, 1);
+    put_piece(red, {3, 3}, core::Side::Red, 1);
+    put_piece(red, {0, 3}, core::Side::Red, 2);
+    put_piece(red, {0, 1}, core::Side::Blue, 1);
+    put_piece(red, {2, 0}, core::Side::Blue, 2);
+    put_piece(red, {1, 1}, core::Side::Blue, 3);
+    auto blue = make_thinking_state(core::Side::Blue, 1);
+    put_piece(blue, {1, 1}, core::Side::Blue, 1);
+    put_piece(blue, {4, 1}, core::Side::Blue, 2);
+    put_piece(blue, {4, 3}, core::Side::Red, 1);
+    put_piece(blue, {2, 4}, core::Side::Red, 2);
+    put_piece(blue, {3, 3}, core::Side::Red, 3);
+    auto capture = make_thinking_state(core::Side::Red, 1);
+    put_piece(capture, {2, 2}, core::Side::Red, 1);
+    put_piece(capture, {3, 3}, core::Side::Blue, 1);
+
+    ai::PlayerConfig config;
+    for (const int budget : {1, 2}) {
+        config.expectiminimax.node_budget = budget;
+        expect(ai::decide_move(red, config) == core::Move{{3, 3}, {4, 4}},
+               "首层中断仍能发现红方进角");
+        expect(ai::decide_move(blue, config) == core::Move{{1, 1}, {0, 0}},
+               "首层中断仍能发现蓝方进角");
+        const auto result = ai::detail::choose_expectiminimax(capture, config.expectiminimax);
+        expect(result.move == core::Move{{2, 2}, {3, 3}}, "首层中断仍能吃光对方");
+        expect(
+            result.stats.nodes == budget && result.stats.depth_reached == 0 && !result.stats.solved,
+            "补查胜着不消耗搜索节点，也不算完成一层");
+    }
+}
+
 void check_move_order() {
     // 红方斜走在枚举中排最后，但第一层选中了它。蓝方在边线上，只有一步回应。
     auto state = make_thinking_state(core::Side::Red, 1);
@@ -429,6 +462,7 @@ void search_cases::check_expectiminimax() {
     check_solved_by_endgame_table();
     check_unlimited_depth();
     check_node_budget();
+    check_interrupted_first_depth();
     check_move_order();
     check_partial_node();
     check_repeatable_budget();

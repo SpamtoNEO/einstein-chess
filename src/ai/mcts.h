@@ -25,6 +25,7 @@ class NtupleWeights;
 /// @param cancelled 模拟和叶节点补搜共用的取消标志
 /// @return 一步合法走法
 /// @throws std::invalid_argument 枚举不到任何合法着法
+/// @throws SearchCancelled 检测到取消请求
 [[nodiscard]] core::Move choose_mcts(const core::GameState& state, const MctsConfig& config,
                                      const NtupleWeights* ntuple = nullptr,
                                      endgame::Probe probe = {},

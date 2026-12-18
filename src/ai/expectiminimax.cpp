@@ -312,6 +312,7 @@ SearchOutcome choose_expectiminimax(const core::GameState& state,
                                     const ExpectiminimaxConfig& options,
                                     const NtupleWeights* ntuple, endgame::Probe probe,
                                     TranspositionTable* cache, const std::atomic_bool* cancelled) {
+    check_cancelled(cancelled);
     if (!options.valid_depth()) {
         throw std::invalid_argument("搜索深度与预算不匹配");
     }
@@ -377,10 +378,13 @@ SearchOutcome choose_expectiminimax(const core::GameState& state,
         }
 
         if (ctx.aborted) {
-            // 本层没搜完：丢弃，回退到上一次完整的结果；若连起始层都没完成，
-            // 只在已经完整算过的候选着法中选择。
-            if (!scores.empty() && outcome.stats.depth_reached == 0) {
-                outcome.move = pick_best_move(state, scores);
+            // 保留上一轮完整结果。首轮就中断时，尚未搜索的走法中也可能有一步胜着。
+            if (outcome.stats.depth_reached == 0) {
+                if (const auto win = direct_move(state, moves)) {
+                    outcome.move = *win;
+                } else if (!scores.empty()) {
+                    outcome.move = pick_best_move(state, scores);
+                }
             }
             break;
         }
