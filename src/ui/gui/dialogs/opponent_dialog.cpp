@@ -7,7 +7,6 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLocale>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <cmath>
@@ -54,6 +53,29 @@ QLineEdit* number_row(QVBoxLayout& column, const QString& title, const QString& 
 void show_row(QWidget* field, bool visible) {
     field->parentWidget()->setVisible(visible);
 }
+
+class TimeLimitDialog final : public PanelDialog {
+public:
+    explicit TimeLimitDialog(QWidget* parent)
+        : PanelDialog(QStringLiteral("启用限时搜索？"), 388, parent) {
+        auto* message = new QLabel(QStringLiteral(
+            "机器负载会影响搜索深度。\n即使局面和骰点相同，读档后电脑也可能改变走法。"
+            "\n\n实际等待时间可能超过设定的时限。"));
+        message->setWordWrap(true);
+        column_->addWidget(message);
+
+        auto* buttons = new QHBoxLayout;
+        auto* cancel = new QPushButton(QStringLiteral("取消"));
+        auto* enable = new QPushButton(QStringLiteral("启用限时"));
+        cancel->setDefault(true);
+        theme::set_variant(enable, QStringLiteral("primary"));
+        buttons->addWidget(cancel, 1);
+        buttons->addWidget(enable, 1);
+        column_->addLayout(buttons);
+        connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
+        connect(enable, &QPushButton::clicked, this, &QDialog::accept);
+    }
+};
 
 }  // namespace
 
@@ -224,17 +246,8 @@ void OpponentDialog::refresh_fields() {
 
 void OpponentDialog::confirm_time_limit() {
     if (timed_->isChecked()) {
-        QMessageBox warning(QMessageBox::Warning, QStringLiteral("限时搜索"),
-                            QStringLiteral("启用限时搜索？"), QMessageBox::NoButton, this);
-        warning.setInformativeText(QStringLiteral(
-            "搜索深度受机器负载影响。读档后，即使局面和骰点相同，电脑也可能走出不同的一步。"
-            "\n\n实际等待可能超过搜索时限。"));
-        auto* cancel = warning.addButton(QStringLiteral("取消"), QMessageBox::RejectRole);
-        auto* enable = warning.addButton(QStringLiteral("启用限时"), QMessageBox::AcceptRole);
-        theme::set_variant(enable, QStringLiteral("primary"));
-        warning.setDefaultButton(cancel);
-        warning.exec();
-        timed_->setChecked(warning.clickedButton() == enable);
+        TimeLimitDialog dialog(this);
+        timed_->setChecked(dialog.exec() == QDialog::Accepted);
     }
     refresh_fields();
     if (timed_->isChecked()) {

@@ -5,6 +5,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFileInfo>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -31,25 +32,38 @@ T* field(QWidget& dialog, const QString& name = {}) {
     return input;
 }
 
-void set_time_limit(QCheckBox& check, bool enable) {
+enum class TimeLimitReply { Cancel, Enable, Escape, Return };
+
+void set_time_limit(QCheckBox& check, TimeLimitReply reply) {
     bool warned = false;
     QObject context;
     QTimer::singleShot(0, &context, [&]() {
-        auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
-        if (!box) {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!dialog) {
             return;
         }
-        warned = box->informativeText().contains(QStringLiteral("读档"));
-        auto* button = test_support::find_button(
-            *box, enable ? QStringLiteral("启用限时") : QStringLiteral("取消"));
-        if (button) {
-            button->click();
+        warned = !qobject_cast<QMessageBox*>(dialog) &&
+                 test_support::has_label(*dialog, QStringLiteral("读档")) &&
+                 test_support::has_label(*dialog, QStringLiteral("实际等待"));
+        if (reply == TimeLimitReply::Escape || reply == TimeLimitReply::Return) {
+            const auto key = reply == TimeLimitReply::Escape ? Qt::Key_Escape : Qt::Key_Return;
+            QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
+            QApplication::sendEvent(dialog, &press);
         } else {
-            box->reject();
+            const auto text = reply == TimeLimitReply::Enable ? QStringLiteral("启用限时")
+                                                              : QStringLiteral("取消");
+            if (auto* button = test_support::find_button(*dialog, text)) {
+                button->click();
+            }
+        }
+        if (dialog->isVisible()) {
+            expect(false, "限时确认框响应按钮和键盘操作");
+            dialog->reject();
         }
     });
     check.click();
-    expect(warned && check.isChecked() == enable, "限时警告说明读档影响，按用户确认结果设置");
+    expect(warned && check.isChecked() == (reply == TimeLimitReply::Enable),
+           "限时使用游戏内卡片说明读档和等待时间，默认取消");
 }
 
 void check_budget() {
@@ -72,10 +86,14 @@ void check_budget() {
     nodes->setText("1000");
     expect(minimum->isVisible(), "只设置节点预算也会逐层加深");
     nodes->setText("0");
-    set_time_limit(*timed, false);
+    set_time_limit(*timed, TimeLimitReply::Cancel);
+    set_time_limit(*timed, TimeLimitReply::Escape);
+    set_time_limit(*timed, TimeLimitReply::Return);
     expect(!ms->isEnabled() && !minimum->isVisible(), "取消限时恢复固定深度");
-    set_time_limit(*timed, true);
-    expect(ms->isEnabled() && minimum->isVisible(), "仅限时也可设置起始深度");
+    set_time_limit(*timed, TimeLimitReply::Enable);
+    expect(ms->isEnabled() && minimum->isVisible() && ms->selectedText() == ms->text() &&
+               ms->text().toInt() == ai::kBotzoneConfig.expectiminimax.time_budget_ms,
+           "启用限时后选中默认毫秒数，也可设置起始深度");
     ms->setText("420");
     minimum->setText("4");
     depth->setText("3");
