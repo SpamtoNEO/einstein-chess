@@ -44,6 +44,8 @@ cmake --build build --parallel 8
 ./build/bin/einstein_gui    # 或 ./build/bin/einstein_cli
 ```
 
+在图形界面按 `F1` 查看帮助。命令行运行 `./build/bin/einstein_cli -h`，或在主菜单和自己的回合输入 `help`。
+
 构建时会自动生成四子残局表。复制桌面程序时请带上可执行文件旁的 `data/` 目录。
 构建完成后用 `ctest --test-dir build --output-on-failure` 跑测试。
 只需要单个程序或没有 Qt6 时，见[构建说明](docs/BUILD.md)。
