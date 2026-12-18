@@ -19,7 +19,6 @@
 #include "dialogs/panel_dialog.h"
 #include "dialogs/save_load_dialog.h"
 #include "services/audio_player.h"
-#include "storage/save_manager.h"
 #include "views/game_widget.h"
 #include "views/menu_widget.h"
 #include "views/setup_widget.h"
@@ -115,25 +114,15 @@ MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio)
             if (dialog.exec() != QDialog::Accepted) {
                 return;
             }
-            const auto name = dialog.get_selected_name();
-            if (!name) {
+            auto saved = dialog.load_selected();
+            if (!saved) {
                 return;
             }
-            // 每次新建：数据库连接的生命周期就锁在这个 lambda 里。
-            storage::SaveManager save_manager(storage::kDefaultDbPath);
-            auto saved = save_manager.load_game(*name);
-
-            if (saved) {
-                if (saved->game.get_state().phase != core::Phase::GameOver) {
-                    ai::prepare_opponent(saved->opponent);
-                }
-                game->load_game(std::move(saved->game), std::move(saved->opponent));
-                pages->setCurrentWidget(game);
-            } else {
-                // 记录可能在对话框打开后已被删除，所以查不到不算异常。
-                PanelDialog::alert(this, QStringLiteral("读取失败"),
-                                   QStringLiteral("找不到该存档。"));
+            if (saved->game.get_state().phase != core::Phase::GameOver) {
+                ai::prepare_opponent(saved->opponent);
             }
+            game->load_game(std::move(saved->game), std::move(saved->opponent));
+            pages->setCurrentWidget(game);
         } catch (const std::exception& e) {
             // 数据库打不开或反序列化对损坏数据抛异常，报错并留在菜单页。
             PanelDialog::alert(this, QStringLiteral("读取失败"), QString::fromUtf8(e.what()));

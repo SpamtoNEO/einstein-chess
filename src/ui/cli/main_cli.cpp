@@ -324,6 +324,10 @@ int main(int argc, char* argv[]) {
                 auto saved = save_manager->load_game(*slot);
                 if (saved) {
                     if (saved->game.get_state().phase != core::Phase::GameOver) {
+                        if (!cli::confirm_weights(saved->opponent)) {
+                            std::cout << "已取消读档。\n";
+                            continue;
+                        }
                         ai::prepare_opponent(saved->opponent);
                     }
                     ai::set_random_seed(saved->game.seed());

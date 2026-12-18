@@ -30,6 +30,11 @@ public:
     /// @return 选中的名字；没有选中任何一项时返回 `std::nullopt`
     [[nodiscard]] std::optional<std::string> get_selected_name() const;
 
+    /// @brief 重演选中的对局，在读取自选权重前让玩家核对路径。
+    /// @return 已恢复的对局。没有选中存档或取消选择权重时返回空。
+    /// @throws std::runtime_error 存档已被删除、记录损坏或读取失败。
+    [[nodiscard]] std::optional<storage::SavedGame> load_selected();
+
 private slots:
     /// @brief 提交当前操作。取消覆盖或写入失败时保留窗口和输入。
     void on_confirm_clicked();

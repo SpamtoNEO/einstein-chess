@@ -127,6 +127,7 @@ void check_opponent(SaveFile& file) {
     file.expect_rejected("探索系数尾随垃圾", position, "mcts race 0 7 3 0.2x\n");
     file.expect_rejected("权重路径引号缺失", position, "graph ntuple 1 50 data.bin\n");
     file.expect_rejected("权重路径引号未闭合", position, "graph ntuple 1 50 \"a b\n");
+    file.expect_rejected("权重路径不能含控制字符", position, "graph ntuple 1 50 \"a\x1b.bin\"\n");
     file.expect_rejected("额外配置行", position, "greedy\ndefense\n");
 }
 

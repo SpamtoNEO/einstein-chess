@@ -111,7 +111,12 @@ constexpr std::size_t kWeightFileSize = kMagic.size() + 5U * sizeof(std::uint32_
 
 std::vector<std::uint8_t> read_file(const std::string& path) {
     // Qt 和存档传入 UTF-8，Windows 上按同一编码转成系统路径。
-    std::ifstream input{std::filesystem::u8path(path), std::ios::binary};
+    const auto file = std::filesystem::u8path(path);
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(file, error)) {
+        throw std::runtime_error("无法打开 n-tuple 权重，请选择普通文件: " + path);
+    }
+    std::ifstream input{file, std::ios::binary};
     if (!input) {
         throw std::runtime_error("无法打开 n-tuple 权重文件: " + path);
     }

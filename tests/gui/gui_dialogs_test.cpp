@@ -18,6 +18,7 @@
 #include <string>
 
 #include "ai/ai.h"
+#include "ai/ntuple.h"
 #include "components/board_widget.h"
 #include "core/game.h"
 #include "core/game_state.h"
@@ -286,6 +287,59 @@ void check_save_management() {
            "删空后无法继续操作原来的存档");
 }
 
+void check_weight_prompt() {
+    const test_support::TestDirectory sandbox;
+    ai::PlayerConfig config;
+    config.use_endgame_table = false;
+    config.eval = ai::EvalKind::Ntuple;
+    config.weights_path = "原权重.bin";
+    storage::SaveManager manager(storage::kDefaultDbPath);
+    const auto state = make_ai_thinking_state();
+    manager.save_snapshot("自选权重", {state, {42, 0}}, config);
+    ai::detail::NtupleWeights{}.save("替代权重.bin");
+    gui::MainWindow window;
+    window.show();
+    auto* load = find_button(window, "读取存档");
+    auto* page = window.findChild<gui::GameWidget*>();
+    if (!load || !page) {
+        expect(false, "读档权重用例找到入口和对局页");
+        return;
+    }
+    const auto resume = [&](bool change) {
+        bool prompted = false;
+        QObject context;
+        QTimer::singleShot(0, &context, [&] {
+            auto* dialog = qobject_cast<gui::SaveLoadDialog*>(QApplication::activeModalWidget());
+            if (dialog) {
+                dialog->accept();
+            }
+            QTimer::singleShot(0, &context, [&] {
+                auto* prompt = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                if (!prompt) {
+                    return;
+                }
+                auto* input = prompt->findChild<QLineEdit*>();
+                auto* apply = find_button(*prompt, "使用文件");
+                prompted = input && input->text() == "原权重.bin" && apply;
+                if (prompted && change) {
+                    input->setText("替代权重.bin");
+                    apply->click();
+                } else {
+                    prompt->reject();
+                }
+            });
+        });
+        load->click();
+        expect(prompted, "先显示存档指定的路径，确认后才打开权重");
+    };
+    resume(false);
+    expect(!page->isVisible() && load->isVisible(), "取消使用权重时留在主页");
+    resume(true);
+    const auto original = manager.load_game("自选权重");
+    expect(page->isVisible() && original && original->opponent.weights_path == config.weights_path,
+           "更换权重后可续玩，未另行保存时原档不变");
+}
+
 void check_restore_history() {
     const test_support::TestDirectory sandbox;
     auto state = test_support::make_thinking_state(core::Side::Red, 1);
@@ -492,6 +546,7 @@ int main(int argc, char* argv[]) {
     check_recent_save();
     check_save_management();
     check_restore_history();
+    check_weight_prompt();
     check_save_name();
     check_overwrite_confirmation();
     check_legacy_names();

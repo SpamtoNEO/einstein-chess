@@ -117,7 +117,7 @@ cmake --build build --target einstein_train_ntuple --parallel 8
 ## 7. 配置与测量
 
 GUI 和 CLI 在[自定义对手](USAGE.md#自定义对手)中选择 n-tuple 评估。
-[存档](SAVE_FORMAT.md)记录显式选择的绝对路径，权重改名后仍需在原路径保留一份才能续玩。
+[存档](SAVE_FORMAT.md)记录显式选择的绝对路径。续玩时可以[确认或更换文件](USAGE.md#选择电脑对手)。
 留空时自动查找默认权重。权重内容若有变化，电脑走法也可能改变。
 配对赛可用 `--search-a mcts --eval-a ntuple` 或 `--search-a search --eval-a ntuple`。
 

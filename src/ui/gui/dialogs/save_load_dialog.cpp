@@ -3,12 +3,15 @@
 
 #include "save_load_dialog.h"
 
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
 #include <QString>
 #include <QVBoxLayout>
 #include <exception>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -16,6 +19,43 @@
 
 namespace gui {
 namespace {
+
+class WeightFileDialog final : public PanelDialog {
+public:
+    WeightFileDialog(const std::string& path, QWidget* parent)
+        : PanelDialog(QStringLiteral("确认权重文件"), 460, parent) {
+        column_->addWidget(
+            new QLabel(QStringLiteral("请核对存档指定的 n-tuple 文件，也可以另选文件。")));
+        input_ = new QLineEdit(QString::fromUtf8(path));
+        input_->setCursorPosition(0);
+        auto* browse = new QPushButton(QStringLiteral("浏览…"));
+        browse->setAutoDefault(false);
+        auto* row = new QHBoxLayout;
+        row->addWidget(input_, 1);
+        row->addWidget(browse);
+        column_->addLayout(row);
+        auto* use = add_actions(QStringLiteral("使用文件"), DefaultButton::Cancel);
+        connect(use, &QPushButton::clicked, this, &QDialog::accept);
+        connect(input_, &QLineEdit::textChanged, this,
+                [use](const QString& text) { use->setEnabled(!text.trimmed().isEmpty()); });
+        connect(browse, &QPushButton::clicked, this, [this]() {
+            // 尚未确认存档路径，文件选择器从本机默认目录打开。
+            const auto file =
+                QFileDialog::getOpenFileName(this, QStringLiteral("选择权重文件"), {},
+                                             QStringLiteral("权重文件 (*.bin);;全部文件 (*)"));
+            if (!file.isEmpty()) {
+                input_->setText(file);
+            }
+        });
+    }
+
+    std::string path() const {
+        return QFileInfo(input_->text()).absoluteFilePath().toStdString();
+    }
+
+private:
+    QLineEdit* input_;
+};
 
 class RenameDialog final : public PanelDialog {
 public:
@@ -182,6 +222,26 @@ void SaveLoadDialog::on_confirm_clicked() {
     } catch (const std::exception& error) {
         PanelDialog::alert(this, QStringLiteral("保存失败"), QString::fromUtf8(error.what()));
     }
+}
+
+std::optional<storage::SavedGame> SaveLoadDialog::load_selected() {
+    const auto name = get_selected_name();
+    if (!name) {
+        return std::nullopt;
+    }
+    auto saved = manager_.load_game(*name);
+    if (!saved) {
+        throw std::runtime_error("找不到该存档。");
+    }
+    if (saved->game.get_state().phase != core::Phase::GameOver &&
+        !saved->opponent.weights_path.empty()) {
+        WeightFileDialog dialog(saved->opponent.weights_path, parentWidget());
+        if (dialog.exec() != QDialog::Accepted) {
+            return std::nullopt;
+        }
+        saved->opponent.weights_path = dialog.path();
+    }
+    return saved;
 }
 
 std::optional<std::string> SaveLoadDialog::get_selected_name() const {

@@ -49,6 +49,17 @@ expect_output(custom_loaded "自定义 · 期望搜索 3 层" "本局随机种�
 run_cli(custom_mcts cli_custom_mcts.txt --seed 42 --db custom.db)
 expect_output(custom_mcts "大于 0 的有限数" "自定义 · 蒙特卡洛树搜索 40 次" "电脑掷出了")
 
+# 生成带自选路径的真实存档，模拟换电脑后权重换了位置。
+configure_file("${CMAKE_CURRENT_LIST_DIR}/../../data/ntuple_einstein.bin" "${work}/model.bin" COPYONLY)
+run_cli(model cli_weights_save.txt --seed 42 --db weights.db)
+expect_output(model "存档成功")
+file(RENAME "${work}/model.bin" "${work}/moved.bin")
+run_cli(reselect cli_weights_load.txt --seed 99 --db weights.db)
+expect_output(reselect "model.bin" "已取消读档" "已开始游戏" "本局随机种子: 42" "感谢你的游玩")
+if(reselect MATCHES "读档失败")
+    message(FATAL_ERROR "取消或更换权重时不应尝试打开旧文件\n${reselect}")
+endif()
+
 # 先走完双方各一手。重命名和取消删除后，按列表编号读取并且只打印一次历史。
 run_cli(history cli_history.txt --seed 42 --db history.db)
 expect_output(history "已重命名为“new slot”" "已取消删除" "1. new slot" "【对局记录】"

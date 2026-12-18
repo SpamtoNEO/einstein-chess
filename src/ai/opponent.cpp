@@ -3,6 +3,7 @@
 
 #include "opponent.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 #include "ai.h"
@@ -23,8 +24,9 @@ void validate_opponent(const PlayerConfig& config) {
     if (!is_valid_player_config(config) || config.mcts.playouts > kMaxMctsPlayouts) {
         throw std::invalid_argument("对手的算法或参数不合法");
     }
+    const auto control = [](unsigned char ch) { return ch < 0x20 || ch == 0x7f; };
     if ((config.eval != EvalKind::Ntuple && !config.weights_path.empty()) ||
-        config.weights_path.find_first_of("\r\n\0", 0, 3) != std::string::npos) {
+        std::any_of(config.weights_path.begin(), config.weights_path.end(), control)) {
         throw std::invalid_argument("对手的权重路径不合法");
     }
 }

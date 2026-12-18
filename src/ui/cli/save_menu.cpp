@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <exception>
+#include <filesystem>
 #include <iostream>
 #include <string_view>
 #include <vector>
@@ -88,6 +89,28 @@ std::optional<std::string> choose_save(storage::SaveManager& manager) {
         }
     }
     return std::nullopt;
+}
+
+bool confirm_weights(ai::PlayerConfig& opponent) {
+    if (opponent.weights_path.empty()) {
+        return true;
+    }
+    std::cout << "存档指定的 n-tuple 权重文件：" << opponent.weights_path
+              << "\n输入 yes 使用该文件，change 更换文件，其余输入取消读档：";
+    std::string answer;
+    if (!std::getline(std::cin, answer)) {
+        return false;
+    }
+    if (answer == "change") {
+        std::cout << "新权重文件路径（回车取消读档）：";
+        std::string path;
+        if (!std::getline(std::cin, path) || path.empty()) {
+            return false;
+        }
+        opponent.weights_path = std::filesystem::absolute(std::filesystem::u8path(path)).u8string();
+        return true;
+    }
+    return answer == "yes";
 }
 
 void print_history(const core::Game& game) {
