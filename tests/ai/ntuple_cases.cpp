@@ -1,13 +1,16 @@
 /// @file tests/ai/ntuple_cases.cpp
 /// @brief 检查单样本训练、权重读写、非法文件和使用权重的选步。
 
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "ai/ai.h"
@@ -134,6 +137,34 @@ void check_nonfinite_weights(const std::vector<std::uint8_t>& valid_bytes) {
     write_bytes(kNtuplePath, valid_bytes);
 }
 
+void check_weight_cache(const std::vector<std::uint8_t>& valid_bytes) {
+    using ai::detail::cached_ntuple_weights;
+    const std::string other_path = "other.bin";
+    ai::detail::NtupleWeights other;
+    other.weights()[0] = 1.0F;
+    other.save(other_path);
+    const auto* first = &cached_ntuple_weights(kNtuplePath);
+    const auto* second = &cached_ntuple_weights(other_path);
+    expect(first != second && first == &cached_ntuple_weights(kNtuplePath),
+           "双方交替走子时分别保留各自的权重");
+    expect(cached_ntuple_weights(other_path).weights()[0] == 1.0F, "第二份权重独立计分");
+
+    // 显式推进修改时间，不依赖文件系统的时间精度或测试执行速度。
+    const auto time = std::filesystem::last_write_time(other_path);
+    write_bytes(other_path.c_str(), valid_bytes);
+    std::filesystem::last_write_time(other_path, time + std::chrono::seconds(10));
+    expect(cached_ntuple_weights(other_path).weights()[0] == 0.0F, "同一文件更新后重新加载");
+    write_bytes(other_path.c_str(), {0});
+    std::filesystem::last_write_time(other_path, time + std::chrono::seconds(20));
+    bool rejected = false;
+    try {
+        [[maybe_unused]] const auto& ignored = cached_ntuple_weights(other_path);
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+    expect(rejected, "文件损坏后不能用缓存里的旧权重继续走棋");
+}
+
 void check_move_replay(const core::GameState& state) {
     auto config = without_table(ai::Level::Mcts);
     config.eval = ai::EvalKind::Ntuple;
@@ -223,6 +254,7 @@ void search_cases::check_ntuple_weights() {
     check_weight_values(state, valid_bytes);
     check_weight_header(valid_bytes);
     check_nonfinite_weights(valid_bytes);
+    check_weight_cache(valid_bytes);
     check_move_replay(state);
     check_corrupt_files(valid_bytes);
 }

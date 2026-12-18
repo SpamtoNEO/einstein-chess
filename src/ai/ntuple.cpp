@@ -49,10 +49,6 @@ constexpr std::array<NtupleTuple, kNtupleTupleCount> kTuples{{
     NtupleTuple{{cell_index(0, 3), cell_index(1, 4), cell_index(3, 0), cell_index(4, 1)}},
 }};
 
-std::uint64_t checksum(const std::vector<std::uint8_t>& bytes) {
-    return fnv1a64(bytes.data(), bytes.size());
-}
-
 void append_u32(std::vector<std::uint8_t>& bytes, std::uint32_t value) {
     for (int shift = 0; shift < 32; shift += 8) {
         bytes.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFU));
@@ -180,9 +176,6 @@ NtupleWeights::NtupleWeights() : tuples_(kTuples), weights_(kNtupleWeightCount, 
 
 NtupleWeights NtupleWeights::load(const std::string& path) {
     const std::vector<std::uint8_t> bytes = read_file(path);
-    if (bytes.size() < kMagic.size() + 5U * sizeof(std::uint32_t) + sizeof(std::uint64_t)) {
-        throw std::runtime_error("n-tuple 权重文件过短: " + path);
-    }
 
     // 旧权重也用独立的 version 字段，文件标识只用于辨认类型。
     const std::string_view magic(reinterpret_cast<const char*>(bytes.data()), kMagic.size());
@@ -230,9 +223,7 @@ NtupleWeights NtupleWeights::load(const std::string& path) {
     std::size_t checksum_offset = bytes.size() - sizeof(std::uint64_t);
     const std::uint64_t expected_checksum = read_u64(bytes, checksum_offset);
     const std::size_t payload_size = bytes.size() - sizeof(std::uint64_t);
-    std::vector<std::uint8_t> payload(bytes.begin(),
-                                      bytes.begin() + static_cast<std::ptrdiff_t>(payload_size));
-    if (checksum(payload) != expected_checksum) {
+    if (fnv1a64(bytes.data(), payload_size) != expected_checksum) {
         throw std::runtime_error("n-tuple 权重文件 checksum 不符: " + path);
     }
 
@@ -273,7 +264,7 @@ void NtupleWeights::save(const std::string& path) const {
     for (const float weight : weights_) {
         append_float(bytes, weight);
     }
-    append_u64(bytes, checksum(bytes));
+    append_u64(bytes, fnv1a64(bytes.data(), bytes.size()));
 
     // 用专属临时目录隔离并发写入。写完后用硬链接创建目标，已有同名文件时链接会失败。
     const auto target = std::filesystem::u8path(path);
@@ -392,27 +383,34 @@ std::string default_ntuple_weights_path() {
 }
 
 const NtupleWeights& cached_ntuple_weights(const std::string& path) {
-    // 缓存的是"最后一次加载成功的文件"。文件被替换（训练脚本重写）时修改时间变化，
-    // 这里会重新加载；读不出来的情况直接抛给调用方，不保留旧权重冒充新权重。
+    // 配对赛中双方可能各用一份权重。保留最近用过的两份，避免每次换手都重新读盘。
     struct CacheEntry {
-        std::string path;
+        std::filesystem::path file;
         std::filesystem::file_time_type modified{};
         NtupleWeights weights;
     };
-    thread_local std::optional<CacheEntry> cache;
+    thread_local std::array<std::optional<CacheEntry>, 2> cache;
+    thread_local std::size_t next = 0;
 
+    const auto file = std::filesystem::absolute(std::filesystem::u8path(path));
     std::error_code ec;
-    const auto modified = std::filesystem::last_write_time(std::filesystem::u8path(path), ec);
-    if (cache.has_value() && cache->path == path && !ec && cache->modified == modified) {
-        return cache->weights;
+    const auto modified = std::filesystem::last_write_time(file, ec);
+    for (std::size_t i = 0; i < cache.size(); ++i) {
+        auto& entry = cache[i];
+        if (entry && entry->file == file) {
+            if (ec || entry->modified != modified) {
+                entry->weights = NtupleWeights::load(path);
+                entry->modified = modified;
+            }
+            next = 1 - i;
+            return entry->weights;
+        }
     }
 
-    CacheEntry entry;
-    entry.path = path;
-    entry.modified = modified;
-    entry.weights = NtupleWeights::load(path);
-    cache = std::move(entry);
-    return cache->weights;
+    auto& entry = cache[next];
+    entry = CacheEntry{file, modified, NtupleWeights::load(path)};
+    next = 1 - next;
+    return entry->weights;
 }
 
 }  // namespace ai::detail

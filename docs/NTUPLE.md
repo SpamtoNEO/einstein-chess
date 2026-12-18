@@ -103,7 +103,8 @@ cmake --build build --target einstein_train_ntuple --parallel 8
 新文件统一写入 `EINTUPLE`，格式版本只由 `version` 字段表示。
 [加载器](../src/ai/ntuple.cpp)也接受使用旧标识 `ENTUPLE2` 的第 3 版权重。
 头部计数、文件长度、校验和及每组格子的位置和顺序都必须匹配，权重必须是有限数。
-加载失败会抛出异常。程序按文件路径和最后修改时间复用已加载的权重。
+加载失败会抛出异常。每个线程按绝对路径和最后修改时间复用最近使用的两份权重，
+配对赛双方可以各用一份。更换文件后，下一次读取会检查修改时间，加载失败时会报错。
 
 默认路径由 `ai::detail::default_ntuple_weights_path()` 决定：先看环境变量
 `EINSTEIN_NTUPLE_WEIGHTS`，否则按当前工作目录依次尝试 `data/`、`../data/`、`../../data/`、
