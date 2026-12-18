@@ -10,10 +10,10 @@
 #include <QStackedWidget>
 #include <QVBoxLayout>
 #include <exception>
+#include <functional>
 #include <optional>
 #include <utility>
 
-#include "ai/opponent.h"
 #include "components/window_actions.h"
 #include "dialogs/help_dialog.h"
 #include "dialogs/panel_dialog.h"
@@ -67,6 +67,9 @@ MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio)
     pages->addWidget(game);
 
     connect(actions.help, &QAction::triggered, this, [this, pages, game, setup] {
+        if (!pages->isEnabled()) {
+            return;
+        }
         if (pages->currentWidget() == game) {
             game->show_help();
             return;
@@ -92,21 +95,43 @@ MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio)
         setup->begin_setup();
         pages->setCurrentWidget(setup);
     });
-    connect(setup, &SetupWidget::game_requested, this,
-            [this, pages, game](core::Side side, const core::Board::Layout& pieces,
-                                const ai::PlayerConfig& opponent) {
+    // 资源准备和下棋共用一个线程，首次搜索可以直接使用已加载的权重。
+    // 期间保留当前页和输入，成功后才切页，失败后玩家可以直接修改配置。
+    const auto prepare = [this, pages, game](const ai::PlayerConfig& opponent, const QString& title,
+                                             std::function<void()> enter) {
+        if (!pages->isEnabled()) {
+            return;
+        }
+        pages->setEnabled(false);
+        setCursor(Qt::WaitCursor);
+        game->prepare_opponent(
+            opponent, [this, pages, game, title, enter = std::move(enter)](const QString& error) {
+                unsetCursor();
+                pages->setEnabled(true);
+                const auto warn = [this, &title](const QString& message) {
+                    PanelDialog::alert(this, title, message);
+                };
+                if (!error.isEmpty()) {
+                    warn(error);
+                    return;
+                }
                 run_guarded_start(
-                    [&]() {
-                        ai::prepare_opponent(opponent);
-                        game->start_new_game(side, pieces, opponent);
+                    [&] {
+                        enter();
                         pages->setCurrentWidget(game);
                     },
-                    [this](const QString& message) {
-                        PanelDialog::alert(this, QStringLiteral("开局失败"), message);
-                    });
+                    warn);
+            });
+    };
+    connect(setup, &SetupWidget::game_requested, this,
+            [game, prepare](core::Side side, const core::Board::Layout& pieces,
+                            const ai::PlayerConfig& opponent) {
+                prepare(opponent, QStringLiteral("开局失败"), [game, side, pieces, opponent] {
+                    game->start_new_game(side, pieces, opponent);
+                });
             });
 
-    connect(menu, &MenuWidget::load_game_clicked, this, [this, pages, game]() {
+    connect(menu, &MenuWidget::load_game_clicked, this, [this, pages, game, prepare]() {
         // 对话框构造时就会打开数据库，所以整段（含构造）都在 try 内，
         // 避免异常穿出 Qt 事件循环把进程直接终止。
         try {
@@ -118,11 +143,15 @@ MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio)
             if (!saved) {
                 return;
             }
-            if (saved->game.get_state().phase != core::Phase::GameOver) {
-                ai::prepare_opponent(saved->opponent);
+            if (saved->game.get_state().phase == core::Phase::GameOver) {
+                game->load_game(std::move(saved->game), std::move(saved->opponent));
+                pages->setCurrentWidget(game);
+                return;
             }
-            game->load_game(std::move(saved->game), std::move(saved->opponent));
-            pages->setCurrentWidget(game);
+            prepare(saved->opponent, QStringLiteral("读取失败"),
+                    [game, state = std::move(saved->game), opponent = saved->opponent]() mutable {
+                        game->load_game(std::move(state), std::move(opponent));
+                    });
         } catch (const std::exception& e) {
             // 数据库打不开或反序列化对损坏数据抛异常，报错并留在菜单页。
             PanelDialog::alert(this, QStringLiteral("读取失败"), QString::fromUtf8(e.what()));

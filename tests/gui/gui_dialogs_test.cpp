@@ -187,6 +187,8 @@ void check_help() {
     }
 
     play->click();
+    expect(test_support::wait_until([&] { return game->isVisible(); }, 5000, "进入走棋页"),
+           "对手准备好后进入对局");
     game->set_action_delays(1, 1, 100);
     game->load_game_state(make_ai_thinking_state(), ai::PlayerConfig{ai::SearchKind::Random}, {});
     opened = false;
@@ -336,7 +338,8 @@ void check_weight_prompt() {
     expect(!page->isVisible() && load->isVisible(), "取消使用权重时留在主页");
     resume(true);
     const auto original = manager.load_game("自选权重");
-    expect(page->isVisible() && original && original->opponent.weights_path == config.weights_path,
+    expect(test_support::wait_until([&] { return page->isVisible(); }, 5000, "使用替代权重") &&
+               original && original->opponent.weights_path == config.weights_path,
            "更换权重后可续玩，未另行保存时原档不变");
 }
 
@@ -378,7 +381,8 @@ void check_restore_history() {
         }
     });
     load->click();
-    expect(page->isVisible() && history->count() == 2 && sounds == 0,
+    expect(test_support::wait_until([&] { return page->isVisible(); }, 5000, "载入历史") &&
+               history->count() == 2 && sounds == 0,
            "读档后显示双方各一手，旧记录不触发落子音效");
     if (history->count() != 2) {
         return;

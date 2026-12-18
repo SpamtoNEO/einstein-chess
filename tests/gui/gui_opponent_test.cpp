@@ -20,6 +20,7 @@
 #include "ai/opponent.h"
 #include "gui_fixture.h"
 #include "main_window.h"
+#include "qt_wait.h"
 #include "test_directory.h"
 #include "test_support.h"
 #include "views/game_widget.h"
@@ -181,18 +182,26 @@ void check_missing_weights() {
     path->setText(QStringLiteral("自定义 权重.bin"));
     auto* start = field<QPushButton>(*setup, "startGame");
     bool warned = false;
-    QTimer::singleShot(0, &window, [&] {
+    QTimer dismiss;
+    QObject::connect(&dismiss, &QTimer::timeout, &window, [&] {
         if (auto* alert = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
             warned = test_support::has_label(*alert, "无法打开");
             alert->accept();
         }
     });
+    dismiss.start(5);
     start->click();
-    expect(warned && setup->isVisible() && path->isVisible() && path->text() == "自定义 权重.bin",
+    expect(!start->isEnabled() && setup->isVisible(), "准备结果返回前禁止重复开局");
+    expect(test_support::wait_until([&] { return warned; }, 5000, "缺少权重提示") &&
+               setup->isVisible() && start->isEnabled() && path->isVisible() &&
+               path->text() == "自定义 权重.bin",
            "权重缺失时可留在原处修正");
+    dismiss.stop();
     ai::detail::NtupleWeights{}.save(path->text().toStdString());
     start->click();
-    expect(field<gui::GameWidget>(window)->isVisible(), "补齐权重后直接按原参数开局");
+    auto* game = field<gui::GameWidget>(window);
+    expect(test_support::wait_until([&] { return game->isVisible(); }, 5000, "加载权重"),
+           "补齐权重后直接按原参数开局");
 }
 
 void check_small_window() {

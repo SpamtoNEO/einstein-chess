@@ -9,6 +9,7 @@
 #include <QThread>
 #include <QTimer>
 #include <QWidget>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -44,6 +45,11 @@ public:
     /// @brief 撤销本手搜索，等待工作线程退出。
     ~GameWidget() override;
 
+    /// @brief 等待工作线程准备好对手，再在界面线程回调。空消息表示成功。
+    /// @pre 上一次准备已结束，期间主窗口禁止重复开局或读档。
+    void prepare_opponent(const ai::PlayerConfig& opponent,
+                          std::function<void(const QString&)> on_prepared);
+
     /// @brief 开新局：重置对局状态，提交双方布阵后刷新界面。
     /// @param human_side 人类的阵营，另一阵营自动交给 AI
     /// @param human_layout 人类布阵，下标 0~5 对应 Board::setup_custom 的落位顺序
@@ -65,6 +71,9 @@ public:
     void set_action_delays(int roll_ms, int after_move_ms, int think_ms);
 
 signals:
+    /// @brief 提交配置副本供工作线程加载资源。
+    void prepare_requested(const ai::PlayerConfig& opponent);
+
     /// @brief 提交本手的局面副本，工作线程串行处理请求。
     void ai_requested(const std::shared_ptr<AiTask>& task);
 
@@ -168,6 +177,7 @@ private:
     std::optional<core::Pos> selected_pos_;  ///< 人类已选起点；nullopt 表示未选
 
     QThread ai_thread_;
+    AiWorker* worker_;
     std::shared_ptr<AiTask> ai_task_;    ///< 对象身份区分每一手，即使重复读入同一局面
     std::optional<AiResult> ai_result_;  ///< 仅界面线程访问，等展示结束和对话框关闭后消费
     bool paused_{false};                 ///< 对话框的嵌套事件循环仍可收到计算结果

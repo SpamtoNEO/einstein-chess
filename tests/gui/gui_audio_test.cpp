@@ -15,6 +15,7 @@
 #include "dialogs/save_load_dialog.h"
 #include "gui_fixture.h"
 #include "main_window.h"
+#include "qt_wait.h"
 #include "services/audio_player.h"
 #include "test_directory.h"
 #include "test_support.h"
@@ -68,7 +69,9 @@ void check_buttons(ma_engine& engine, gui::AudioPlayer& audio) {
         return;
     }
     play->click();
-    expect(game->isVisible() && peak(engine, 100) > 0.01f, "进入对局不会截断开局按钮声");
+    expect(test_support::wait_until([&] { return game->isVisible(); }, 5000, "随机对手开局") &&
+               peak(engine, 100) > 0.01f,
+           "进入对局不会截断开局按钮声");
     expect(roll->isEnabled(), "轮到玩家掷骰");
     roll->click();
     expect(peak(engine, 100) < 0.001f, "掷骰按钮不叠加普通按钮声");

@@ -10,6 +10,7 @@
 
 #include "gui_fixture.h"
 #include "main_window.h"
+#include "qt_wait.h"
 #include "test_directory.h"
 #include "test_support.h"
 #include "views/game_widget.h"
@@ -194,7 +195,9 @@ void check_pages() {
     expect(pages->currentWidget() == menu, "布阵页可以直接返回主页");
     press_button(*menu, "开始新游戏");
     press_button(*setup, "按默认布阵开局");
-    expect(pages->currentWidget() == game && board->pieces() == Layout{1, 2, 3, 4, 5, 6},
+    const auto entered = [&] { return pages->currentWidget() == game && pages->isEnabled(); };
+    expect(test_support::wait_until(entered, 5000, "默认布阵开局") &&
+               board->pieces() == Layout{1, 2, 3, 4, 5, 6},
            "空盘可直接开局");
     press_button(*game, "返回主页");
     press_button(*menu, "开始新游戏");
@@ -208,7 +211,7 @@ void check_pages() {
     if (start) {
         start->click();
     }
-    expect(pages->currentWidget() == game, "完整布阵进入对局");
+    expect(test_support::wait_until(entered, 5000, "自选布阵开局"), "完整布阵进入对局");
 }
 
 }  // namespace

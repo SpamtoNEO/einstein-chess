@@ -33,10 +33,16 @@ using AiResult = std::variant<core::Move, QString>;
 class AiWorker : public QObject {
     Q_OBJECT
 public slots:
+    /// @brief 在搜索所在线程校验配置，并按需加载四子表和权重。
+    void prepare(const ai::PlayerConfig& opponent);
+
     /// @brief 按本次请求的种子和配置选步，不让异常穿过 Qt 事件循环。
     void search(const std::shared_ptr<AiTask>& task);
 
 signals:
+    /// @brief 准备完成，空字符串表示成功。
+    void prepared(const QString& error);
+
     /// @brief 带回原任务，供界面识别排队期间已作废的结果。
     void finished(const std::shared_ptr<AiTask>& task, const AiResult& result);
 };

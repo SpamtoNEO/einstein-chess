@@ -6,8 +6,21 @@
 #include <exception>
 
 #include "ai/ai.h"
+#include "ai/opponent.h"
 
 namespace gui {
+
+void AiWorker::prepare(const ai::PlayerConfig& opponent) {
+    QString message;
+    try {
+        ai::prepare_opponent(opponent);
+    } catch (const std::exception& error) {
+        message = QString::fromUtf8(error.what());
+    } catch (...) {
+        message = QStringLiteral("无法准备电脑对手");
+    }
+    emit prepared(message);
+}
 
 void AiWorker::search(const std::shared_ptr<AiTask>& task) {
     try {

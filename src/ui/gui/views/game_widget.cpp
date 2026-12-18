@@ -38,7 +38,7 @@
 namespace gui {
 
 GameWidget::GameWidget(QWidget* parent, const WindowActions& actions)
-    : QWidget(parent), roll_timer_(this), ai_timer_(this) {
+    : QWidget(parent), worker_(new AiWorker), roll_timer_(this), ai_timer_(this) {
     setObjectName("gamePage");
     setAttribute(Qt::WA_StyledBackground);
 
@@ -68,11 +68,11 @@ GameWidget::GameWidget(QWidget* parent, const WindowActions& actions)
     connect(result_, &ResultOverlay::exit_requested, this, &GameWidget::on_exit_clicked);
 
     // 工作对象在它所属的线程销毁。两边通过队列提交任务和交付结果。
-    auto* worker = new AiWorker;
-    worker->moveToThread(&ai_thread_);
-    connect(&ai_thread_, &QThread::finished, worker, &QObject::deleteLater);
-    connect(this, &GameWidget::ai_requested, worker, &AiWorker::search);
-    connect(worker, &AiWorker::finished, this, &GameWidget::on_ai_finished);
+    worker_->moveToThread(&ai_thread_);
+    connect(&ai_thread_, &QThread::finished, worker_, &QObject::deleteLater);
+    connect(this, &GameWidget::prepare_requested, worker_, &AiWorker::prepare);
+    connect(this, &GameWidget::ai_requested, worker_, &AiWorker::search);
+    connect(worker_, &AiWorker::finished, this, &GameWidget::on_ai_finished);
     ai_thread_.start();
 }
 
@@ -139,6 +139,12 @@ QWidget* GameWidget::make_side_panel() {
     roll_btn_->setEnabled(false);
     connect(roll_btn_, &QPushButton::clicked, this, &GameWidget::on_roll_dice_clicked);
     return side_panel;
+}
+
+void GameWidget::prepare_opponent(const ai::PlayerConfig& opponent,
+                                  std::function<void(const QString&)> on_prepared) {
+    connect(worker_, &AiWorker::prepared, this, std::move(on_prepared), Qt::SingleShotConnection);
+    emit prepare_requested(opponent);
 }
 
 void GameWidget::start_new_game(core::Side human_side, const core::Board::Layout& human_layout,
