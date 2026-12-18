@@ -1,5 +1,13 @@
-# 错误参数在进入菜单和打开存档之前就应返回 2。
-include("${CMAKE_CURRENT_LIST_DIR}/../support/test_directory.cmake")
+# 查看帮助和参数出错都不应进入菜单或打开存档库。
+include("${CMAKE_CURRENT_LIST_DIR}/cli_test_support.cmake")
+
+run_cli(short_help eof_input.txt -h)
+run_cli(long_help eof_input.txt --db help.db --seed 42 --help)
+expect_output(short_help "--help" "--seed" "--db" "起点行" "save" "exit")
+if(NOT short_help STREQUAL long_help OR short_help MATCHES "请选择|输入已结束"
+   OR EXISTS "${work}/einstein_save.db" OR EXISTS "${work}/help.db")
+    message(FATAL_ERROR "两种帮助应直接输出同一份说明并退出\n${short_help}\n${long_help}")
+endif()
 
 function(expect_bad_args reason)
     execute_process(
@@ -17,6 +25,7 @@ function(expect_bad_args reason)
 endfunction()
 
 expect_bad_args("未知参数" --bogus)
+expect_bad_args("--help 不接受参数值" --help=1)
 expect_bad_args("需要一个存档文件路径" --db)
 expect_bad_args("--seed 需要一个" --seed)
 foreach(seed IN ITEMS -1 +1 4294967296 not-a-number)

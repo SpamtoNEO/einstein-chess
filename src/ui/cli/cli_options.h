@@ -13,6 +13,7 @@ namespace cli {
 struct Options {
     std::string db_path;
     std::optional<std::uint32_t> seed;
+    bool help = false;
 };
 
 /// Windows 下切换控制台输入输出编码，其他平台保持原样。

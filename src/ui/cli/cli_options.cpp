@@ -109,7 +109,8 @@ void setup_console() {
 
 std::optional<Options> parse_options(int argc, char* argv[]) {
     Options options{std::string(storage::kDefaultDbPath), std::nullopt};
-    constexpr std::array<parse::OptionSpec, 2> kOptionSpecs{{
+    constexpr std::array<parse::OptionSpec, 3> kOptionSpecs{{
+        {"--help", false, ""},
         {"--seed", true, "<n>"},
         {"--db", true, "<路径>"},
     }};
@@ -130,8 +131,12 @@ std::optional<Options> parse_options(int argc, char* argv[]) {
             return std::nullopt;
         }
         if (status == parse::Args::Status::UnexpectedValue) {
-            std::cerr << "--db 与 --seed 都不接受 =值 的写法\n";
+            std::cerr << name << " 不接受参数值\n";
             return std::nullopt;
+        }
+        if (name == "--help") {
+            options.help = true;
+            continue;
         }
         if (status == parse::Args::Status::MissingValue && name == "--seed") {
             std::cerr << "--seed 需要一个 0.." << std::numeric_limits<unsigned int>::max()

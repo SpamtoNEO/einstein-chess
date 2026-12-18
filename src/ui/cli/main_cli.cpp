@@ -2,7 +2,7 @@
 /// @brief 命令行对局：选档位、选色、布阵、掷骰与走子。
 ///
 /// 对手由 ai 模块扮演，存档经 `storage::SaveManager` 写入 SQLite；人类回合内
-/// 输入 save 存档、exit 返回主菜单。`--seed` 同时固定骰子与 AI 的随机源，
+/// 输入 help 查看走法、save 存档、exit 返回主菜单。`--seed` 同时固定骰子与 AI 的随机源，
 /// 便于复现同一局；`--db` 指定存档库。所有输入都按整行读取再自行解析，避免
 /// `operator>>` 在输入缓冲区留下换行残渣。
 
@@ -24,8 +24,40 @@
 #include "opponent_menu.h"
 #include "parse/integer.h"
 #include "storage/save_manager.h"
+#include "ui/play_guide.h"
 
 namespace {
+
+void print_turn_help() {
+    std::cout << "\n【走棋规则】\n"
+              << ui::guide::kGoal << '\n'
+              << ui::guide::kDirections << '\n'
+              << ui::guide::kSelection << '\n'
+              << ui::guide::kExample << '\n'
+              << ui::guide::kCapture << "\n\n"
+              << "【你的回合】\n"
+              << "回车掷骰，再输入「起点行 起点列 终点行 终点列」。行列都从 0 到 4。\n"
+              << "例如 0 2 1 2 表示从 (0,2) 向下走到 (1,2)。电脑走完后按回车继续。\n"
+              << "等待掷骰或走子时都可以输入以下命令。\n"
+              << "  help   查看走法，保留当前骰点\n"
+              << "  save   保存对局，名称留空用 autosave，同名直接覆盖\n"
+              << "  exit   返回主菜单，离开前请自行保存\n\n";
+}
+
+void print_help() {
+    std::cout << "einstein_cli [--db <路径>] [--seed <整数>]\n"
+              << "  -h, --help    显示帮助并退出\n"
+              << "  --db <路径>   指定存档库，默认使用当前目录下的 " << storage::kDefaultDbPath
+              << '\n'
+              << "  --seed <整数> 固定新局骰序，接受 32 位无符号整数，如 --seed 42。\n"
+              << "                启用限时搜索时，电脑的走法仍可能变化。\n\n"
+              << "【开始游戏】\n"
+              << "主菜单输入 1 开新局，2 读档，3 退出，help 查看帮助。\n"
+              << "先选对手，再选颜色。回车选默认对手，自定义时输入 back 可返回。\n"
+              << "布阵时输入 1 到 6 各一次，例如 1 2 3 4 5 6。红方从左上角向右逐行摆，\n"
+              << "蓝方从右下角向左逐行摆。棋盘上 R 表示红方，B 表示蓝方，点表示空格。\n";
+    print_turn_help();
+}
 
 // 读取一整行输入。stdin 到达 EOF（管道读完、Ctrl+D / Ctrl+Z）时返回 false：
 // 调用方必须立刻退出，否则 getline 会持续失败、外层循环拿着空串空转成死循环。
@@ -85,6 +117,10 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, const ai::O
                     return;
                 }
 
+                if (pause == "help") {
+                    print_turn_help();
+                    continue;
+                }
                 if (pause == "save") {
                     if (!save(save_manager, state, opponent, game.rng_state())) {
                         return;
@@ -126,7 +162,10 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager, const ai::O
                     return;
                 }
 
-                // save / exit 在等待走子时同样可用。
+                if (move_input == "help") {
+                    print_turn_help();
+                    continue;
+                }
                 if (move_input == "save") {
                     if (!save(save_manager, state, opponent, game.rng_state())) {
                         return;
@@ -213,6 +252,10 @@ int main(int argc, char* argv[]) {
     if (!options) {
         return 2;
     }
+    if (options->help) {
+        print_help();
+        return 0;
+    }
 
     // 相对路径跟随启动目录，打印绝对路径方便找到存档。
     const auto& db_path = options->db_path;
@@ -241,7 +284,7 @@ int main(int argc, char* argv[]) {
         std::cout << "1. 开始游戏\n";
         std::cout << "2. 读档\n";
         std::cout << "3. 退出\n";
-        std::cout << "请选择: ";
+        std::cout << "请选择 (输入 help 查看帮助): ";
 
         std::string choice_str;
         if (!read_line(choice_str)) {
@@ -249,6 +292,10 @@ int main(int argc, char* argv[]) {
             break;
         }
 
+        if (choice_str == "help") {
+            print_help();
+            continue;
+        }
         if (choice_str == "3") {
             std::cout << "感谢你的游玩\n";
             break;
@@ -327,7 +374,7 @@ int main(int argc, char* argv[]) {
             continue;
         }
 
-        std::cout << "已开始游戏 (在你的回合输入 save 可以存档, 输入 exit 可以退出)\n\n";
+        std::cout << "已开始游戏 (你的回合可输入 help 查看走法、save 存档、exit 返回主菜单)\n\n";
 
         const auto opponent = cli::choose_opponent();
         if (!opponent) {
