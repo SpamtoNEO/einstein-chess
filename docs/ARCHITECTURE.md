@@ -4,7 +4,7 @@
 
 | 想了解的流程 | 程序入口 | 接着看 |
 | --- | --- | --- |
-| 图形界面，日常游玩与课程演示 | [main_gui.cpp](../src/ui/gui/main_gui.cpp) | [主窗口切换页面](../src/ui/gui/main_window.cpp) → [对局页](../src/ui/gui/views/game_widget.cpp) |
+| 图形界面，日常游玩与课程演示 | [main_gui.cpp](../src/ui/gui/main_gui.cpp) | [主窗口](../src/ui/gui/main_window.cpp) → [布阵页](../src/ui/gui/views/setup_widget.cpp) → [对局页](../src/ui/gui/views/game_widget.cpp) |
 | 命令行，终端对局与现场复现 | [main_cli.cpp](../src/ui/cli/main_cli.cpp) | 同文件的 `game_loop()` 负责整局交互，[启动选项](../src/ui/cli/cli_options.cpp)处理种子和路径 |
 | Botzone，平台对战 | [main_botzone.cpp](../src/ui/botzone/main_botzone.cpp) | [协议转换](../src/ui/botzone/botzone_protocol.cpp) → [AI 决策](../src/ai/ai.cpp) |
 
@@ -79,7 +79,7 @@ CLI 和 Botzone 直接等待选步结果。GUI 里，`GameWidget` 持有对局�
 | 合法着法与胜负 | `src/core`，只依赖标准库 | [规则对照](../tests/core_rules_test.cpp) |
 | 电脑算法与档位 | [档位预设](../src/ai/ai.h)和 `src/ai` 各算法，依赖 `core` | [档位测试](../tests/ai_level_test.cpp)和[配对比赛](MATCH.md) |
 | 保存和恢复 | `src/storage`，使用局面、对手、骰子随机流和 SQLite | [存档往返](../tests/storage_roundtrip_test.cpp)和[续局骰序](../tests/cli_flow_test.cmake) |
-| 棋盘点击与显示 | `src/ui/gui`，使用 Qt Widgets | [鼠标操作](../tests/gui_game_widget_test.cpp)和[状态提示](../tests/gui_status_test.cpp) |
+| 棋盘点击与显示 | `src/ui/gui`，使用 Qt Widgets | [布阵](../tests/gui_setup_test.cpp)、[走子](../tests/gui_game_widget_test.cpp)和[状态提示](../tests/gui_status_test.cpp) |
 | 平台消息 | `src/ui/botzone`，使用 JSON，独立于 Qt 和 SQLite | [协议测试](../tests/botzone_protocol_test.cpp)和[程序入口测试](../tests/botzone_process_test.cmake) |
 
 [构建说明](BUILD.md)列出常用目标。[测试](../tests/README.md)、[基准](BENCHMARK.md)、[配对比赛](MATCH.md)以及[训练器](NTUPLE.md)用于开发验证，玩家运行游戏时无需启动它们。
