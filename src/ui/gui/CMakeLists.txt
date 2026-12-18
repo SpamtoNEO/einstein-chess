@@ -3,9 +3,10 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets)
 # 界面逻辑单独做成静态库：可执行文件与 tests/ 下的回归测试共用同一份对象，
 # 测试不必重复编译一遍界面源码（Q_OBJECT 的 moc 也只生成一次）。
 add_library(einstein_gui_lib STATIC
-    ai_worker.cpp
-    audio_player.cpp
     main_window.cpp
+
+    services/ai_worker.cpp
+    services/audio_player.cpp
 
     views/menu_widget.cpp
     views/setup_widget.cpp
@@ -38,13 +39,13 @@ target_link_libraries(einstein_gui_lib
 set_target_properties(einstein_gui_lib PROPERTIES AUTOMOC ON)
 
 # 图片和样式只编译一次。把资源对象直接交给程序和 GUI 测试，避免静态库丢弃注册代码。
-add_library(einstein_gui_resources OBJECT resources.qrc)
+add_library(einstein_gui_resources OBJECT resources/resources.qrc)
 set_target_properties(einstein_gui_resources PROPERTIES AUTORCC ON)
 target_link_libraries(einstein_gui_resources PRIVATE Qt6::Widgets)
 target_sources(einstein_gui_lib INTERFACE $<TARGET_OBJECTS:einstein_gui_resources>)
 
 # 音频只链接到正式程序和播放测试，其他界面测试无需携带整套配乐。
-add_library(einstein_audio_resources OBJECT audio.qrc)
+add_library(einstein_audio_resources OBJECT resources/audio.qrc)
 set_target_properties(einstein_audio_resources PROPERTIES AUTORCC ON)
 target_link_libraries(einstein_audio_resources PRIVATE Qt6::Widgets)
 
@@ -53,7 +54,7 @@ add_executable(einstein_gui main_gui.cpp)
 # Windows 的文件图标来自 PE 资源（app.rc 里的 IDI_ICON1），与 qrc 是两套机制：
 # qrc 供运行时 QIcon 取图，.rc 供资源管理器在还没运行程序时显示图标。
 # 其他平台没有这个资源格式，用生成器表达式挡住。
-target_sources(einstein_gui PRIVATE $<$<PLATFORM_ID:Windows>:app.rc>)
+target_sources(einstein_gui PRIVATE $<$<PLATFORM_ID:Windows>:resources/app.rc>)
 
 target_link_libraries(einstein_gui PRIVATE einstein_gui_lib einstein_audio_resources miniaudio einstein_warnings)
 

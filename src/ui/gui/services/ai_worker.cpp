@@ -1,4 +1,4 @@
-/// @file src/ui/gui/ai_worker.cpp
+/// @file src/ui/gui/services/ai_worker.cpp
 /// @brief 用对局副本计算电脑走法，将结果送回界面线程。
 
 #include "ai_worker.h"

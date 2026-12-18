@@ -122,9 +122,9 @@ GUI 在展示骰点的同时[后台选步](ARCHITECTURE.md#一手棋怎样走完
 ## 界面与图片
 
 棋盘依赖鼠标先选棋子再选落点，暂时不能只用键盘走完整局。纯键盘操作可用 CLI。
-[界面素材](../src/ui/gui/art)随 Qt 资源编入程序。主页插图把棋盘和编号做在同一张图里，缩放时保留倾斜角度。
+[界面素材](../src/ui/gui/resources/art)随 Qt 资源编入程序。主页插图把棋盘和编号做在同一张图里，缩放时保留倾斜角度。
 布阵和对局共用[棋盘绘制与坐标换算](../src/ui/gui/components/board_art.cpp)。棋子用图片，编号和落点由 Qt 绘制。缩放产生的余边和金属边框都不算格子。
 [布阵页的棋托](../src/ui/gui/components/setup_board.cpp)显示还没上盘的编号。拖动时只画预览，在有效位置松手才更新布阵。
 
-Windows 下 Qt 窗口图标来自 `resources.qrc` 中的 `app_icon.png`，文件图标由 `app.rc` 引入 `app.ico`。
+Windows 下 Qt 窗口图标由 [resources.qrc](../src/ui/gui/resources/resources.qrc) 引入 `icons/app_icon.png`，文件图标由 [app.rc](../src/ui/gui/resources/app.rc) 引入 `icons/app.ico`。
 更换图标时需要同时更新这两份资源。

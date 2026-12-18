@@ -61,7 +61,7 @@ SOFTWARE.
 
 ## 音乐与音效
 
-[GUI 音频](src/ui/gui/audio)随程序内置。主页和布阵使用《The Last Hand Dealt》，对局使用
+[GUI 音频](src/ui/gui/resources/audio)随程序内置。主页和布阵使用《The Last Hand Dealt》，对局使用
 《The Weighted Piece》。项目作者使用 Lyria 生成两首原曲，游戏版调整了段落音量和循环接点。
 
 掷骰声取自 2BACH 的 [Dice (1) pour on felt.wav](https://freesound.org/people/2BACH/sounds/185963/)，

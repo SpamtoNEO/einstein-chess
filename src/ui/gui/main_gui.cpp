@@ -15,8 +15,8 @@
 #include <QScopeGuard>
 #include <optional>
 
-#include "audio_player.h"
 #include "main_window.h"
+#include "services/audio_player.h"
 
 int main(int argc, char* argv[]) {
     // QApplication 必须先于任何 QWidget 构造，argc/argv 交给 Qt 处理命令行参数。
@@ -25,7 +25,7 @@ int main(int argc, char* argv[]) {
     // 应用名与图标：任务栏、窗口标题栏与 Alt+Tab 都用它。图标来自 qrc 的 256×256 PNG，
     // Qt 按目标尺寸缩放，不需要另备多档尺寸。
     app.setApplicationName(QStringLiteral("爱因斯坦棋"));
-    app.setWindowIcon(QIcon(QStringLiteral(":/app_icon.png")));
+    app.setWindowIcon(QIcon(QStringLiteral(":/icons/app_icon.png")));
 
     // 全局字体基准：QSS 只覆盖字号与字重，字体族在这里定一次。
     // 没装 “Microsoft YaHei UI” 的系统由 Qt 自动回退到系统默认无衬线字体。

@@ -15,12 +15,12 @@
 #include <vector>
 
 #include "ai/opponent.h"
-#include "ai_worker.h"
 #include "components/audio_actions.h"
 #include "components/board_widget.h"
 #include "components/dice_widget.h"
 #include "components/toast_widget.h"
 #include "core/game.h"
+#include "services/ai_worker.h"
 #include "storage/save_manager.h"
 
 namespace gui {

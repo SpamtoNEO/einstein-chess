@@ -11,10 +11,10 @@
 #include <array>
 #include <cmath>
 
-#include "audio_player.h"
 #include "dialogs/save_load_dialog.h"
 #include "gui_fixture.h"
 #include "main_window.h"
+#include "services/audio_player.h"
 #include "test_directory.h"
 #include "test_support.h"
 #include "views/game_widget.h"

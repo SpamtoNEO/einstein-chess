@@ -1,4 +1,4 @@
 // Windows 可执行文件图标：资源管理器与"打开方式"列表里显示的图标来自这里，
-// 与运行时 QIcon(":/app_icon.png") 设置的窗口图标是两套机制。
+// 与运行时 QIcon(":/icons/app_icon.png") 设置的窗口图标是两套机制。
 // 只在 Windows 目标上编译，其他平台不引用本文件。
-IDI_ICON1 ICON "app.ico"
+IDI_ICON1 ICON "resources/icons/app.ico"

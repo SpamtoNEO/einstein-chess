@@ -1,4 +1,4 @@
-/// @file src/ui/gui/audio_player.cpp
+/// @file src/ui/gui/services/audio_player.cpp
 /// @brief 从内存解码音轨，用同一台设备混合配乐与音效。
 
 #include "audio_player.h"

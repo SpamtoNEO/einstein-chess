@@ -12,9 +12,9 @@
 #include <QVBoxLayout>
 #include <exception>
 
-#include "audio_player.h"
 #include "components/audio_actions.h"
 #include "dialogs/save_load_dialog.h"
+#include "services/audio_player.h"
 #include "storage/save_manager.h"
 #include "views/game_widget.h"
 #include "views/menu_widget.h"

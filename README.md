@@ -103,7 +103,7 @@ Qt 动态库的能力。
 ## 👥 作者
 
 - **Spamton NEO**：项目发起、设计取舍、规则与协议实现、测试与文档的定稿。
-- 应用图标和[对局美术素材](src/ui/gui/art)使用 AI 生成。
+- [应用图标](src/ui/gui/resources/icons/app_icon.png)和[对局美术素材](src/ui/gui/resources/art)使用 AI 生成。
 - 两首配乐使用 Lyria 生成。实录音效的作者见[音乐与音效](THIRD_PARTY_NOTICES.md#音乐与音效)。
 - 开发过程使用 AI 编程助手参与方案讨论、代码与注释起草、测试设计与代码审查；所有改动经作者
   审阅并在本地构建、跑完全部测试后合入，错误由作者负责。

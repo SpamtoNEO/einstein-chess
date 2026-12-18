@@ -8,11 +8,11 @@
 #include <memory>
 
 #include "ai/ai.h"
-#include "ai_worker.h"
 #include "components/board_widget.h"
 #include "core/game.h"
 #include "gui_fixture.h"
 #include "qt_wait.h"
+#include "services/ai_worker.h"
 #include "test_directory.h"
 #include "test_support.h"
 #include "views/game_widget.h"

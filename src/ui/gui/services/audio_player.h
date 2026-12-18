@@ -1,4 +1,4 @@
-/// @file src/ui/gui/audio_player.h
+/// @file src/ui/gui/services/audio_player.h
 /// @brief 管理 GUI 的循环配乐和一次性音效，播放位置由音频引擎推进。
 
 #pragma once

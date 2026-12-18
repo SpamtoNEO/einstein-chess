@@ -54,7 +54,8 @@ int main(int argc, char* argv[]) {
 
     for (const auto* path :
          {":/art/menu-board.png", ":/art/back.png", ":/art/play.png", ":/art/folder.png",
-          ":/art/cloth.png", ":/art/pieces.png", ":/art/awards.png", ":/art/dice.png"}) {
+          ":/art/cloth.png", ":/art/pieces.png", ":/art/awards.png", ":/art/dice.png",
+          ":/icons/app_icon.png", ":/icons/checkmark.png", ":/icons/chevron_down.png"}) {
         expect(!QPixmap(QString::fromLatin1(path)).isNull(), path);
     }
 

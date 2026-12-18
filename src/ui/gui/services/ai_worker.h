@@ -1,4 +1,4 @@
-/// @file src/ui/gui/ai_worker.h
+/// @file src/ui/gui/services/ai_worker.h
 /// @brief 电脑走子任务与工作线程的计算入口。
 
 #pragma once
