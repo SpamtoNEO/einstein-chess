@@ -19,8 +19,11 @@ void rename_slot(storage::SaveManager& manager, const std::string& name) {
     std::cout << "将“" << name << "”改为（回车取消）：";
     std::string next;
     if (std::getline(std::cin, next) && !next.empty()) {
-        manager.rename_save(name, next);
-        std::cout << "已重命名为“" << next << "”。\n";
+        const auto target = storage::normalize_save_name(next);
+        manager.rename_save(name, target);
+        std::cout << "已重命名为“" << target << "”。\n";
+    } else {
+        std::cout << "已取消重命名。\n";
     }
 }
 

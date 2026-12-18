@@ -269,18 +269,12 @@ void GameWidget::on_save_clicked() {
 
     [[maybe_unused]] const auto resume = pause_for_dialog();
 
-    // 对话框只收集名字，写库在调用方；kDefaultDbPath 是相对名，
-    // 工作目录已切到 exe 所在目录，存档就落在 exe 旁边。
-    // SaveLoadDialog 构造即打开数据库，必须与写库一起放进 try，否则异常会穿出事件循环。
+    // 构造对话框时就会读库，数据库打不开也要恢复暂停的对局。
     try {
-        SaveLoadDialog dialog(DialogMode::Save, this);
-        if (dialog.exec() != QDialog::Accepted) {
-            return;
+        SaveLoadDialog dialog(storage::SavedGame{game_, opponent_}, this);
+        if (dialog.exec() == QDialog::Accepted) {
+            toast_->show_message(QStringLiteral("游戏已保存"));
         }
-        std::string name = dialog.get_save_name();
-        storage::SaveManager save_manager(storage::kDefaultDbPath);
-        save_manager.save_game(name, game_, opponent_);
-        toast_->show_message(QStringLiteral("游戏已保存"));
     } catch (const std::exception& e) {
         PanelDialog::alert(this, QStringLiteral("保存失败"), QString::fromUtf8(e.what()));
     }

@@ -10,6 +10,7 @@
 #include <QStackedWidget>
 #include <QVBoxLayout>
 #include <exception>
+#include <optional>
 #include <utility>
 
 #include "ai/opponent.h"
@@ -110,7 +111,7 @@ MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio)
         // 对话框构造时就会打开数据库，所以整段（含构造）都在 try 内，
         // 避免异常穿出 Qt 事件循环把进程直接终止。
         try {
-            SaveLoadDialog dialog(DialogMode::Load, this);
+            SaveLoadDialog dialog(std::nullopt, this);
             if (dialog.exec() != QDialog::Accepted) {
                 return;
             }

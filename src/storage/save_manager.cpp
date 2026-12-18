@@ -16,19 +16,6 @@ namespace storage {
 namespace {
 
 constexpr int kSchemaVersion = 2;
-constexpr std::size_t kMaxNameBytes = 64;
-
-void check_name(const std::string& name) {
-    if (name.find_first_not_of(" \t\r\n") == std::string::npos) {
-        throw std::invalid_argument("存档名不能为空");
-    }
-    if (name.size() > kMaxNameBytes) {
-        throw std::invalid_argument("存档名过长，最多 " + std::to_string(kMaxNameBytes) + " 字节");
-    }
-    if (name.find_first_of("\r\n\0", 0, 3) != std::string::npos) {
-        throw std::invalid_argument("存档名不能包含换行或空字符");
-    }
-}
 
 void create_schema(Database& db) {
     Transaction transaction(db);
@@ -163,6 +150,8 @@ std::vector<core::MoveRecord> read_moves(Database& db, std::int64_t id, int coun
 }  // namespace
 
 SaveManager::SaveManager(std::string_view db_path) : db_(std::string(db_path)) {
+    // 与另一个窗口同时写库时短暂等候，避免让界面长期卡在锁上。
+    Statement(db_, "PRAGMA busy_timeout = 100").step();
     // SQLite 的外键开关属于连接，重新打开存档也要启用。
     Statement(db_, "PRAGMA foreign_keys = ON").step();
 }
@@ -198,9 +187,19 @@ void SaveManager::ensure_schema() {
     schema_checked_ = true;
 }
 
+bool SaveManager::try_create_save(const std::string& name, const core::Game& game,
+                                  const ai::PlayerConfig& opponent) {
+    return write_game(name, game, opponent, false);
+}
+
 void SaveManager::save_game(const std::string& name, const core::Game& game,
                             const ai::PlayerConfig& opponent) {
-    check_name(name);
+    write_game(name, game, opponent, true);
+}
+
+bool SaveManager::write_game(const std::string& name, const core::Game& game,
+                             const ai::PlayerConfig& opponent, bool allow_overwrite) {
+    const auto target = normalize_save_name(name);
     if (game.get_state().phase == core::Phase::LayOut || game.roll_count() > core::kMaxRollCount) {
         throw std::invalid_argument("布阵未完成或掷骰次数超限，无法存档");
     }
@@ -208,9 +207,23 @@ void SaveManager::save_game(const std::string& name, const core::Game& game,
     const auto config = detail::encode_opponent(opponent);
     ensure_schema();
     Transaction transaction(db_);
-    const auto id = write_header(db_, name, game, config);
+    // BEGIN IMMEDIATE 保证查重和写入之间没有其他写者。冲突时先退出事务，再由界面询问。
+    const auto exists = [&](const std::string& key) {
+        Statement existing(db_, "SELECT 1 FROM saves WHERE name = ?");
+        existing.bind(1, key);
+        return existing.step();
+    };
+    // 旧库可能同时有 "A" 和 " A "。用户选中后者时不能改写前者。
+    if (name != target && exists(name)) {
+        throw std::invalid_argument("旧存档名首尾有空格，请先在读取存档时重命名。");
+    }
+    if (!allow_overwrite && exists(target)) {
+        return false;
+    }
+    const auto id = write_header(db_, target, game, config);
     write_moves(db_, id, game.history());
     transaction.commit();
+    return true;
 }
 
 void SaveManager::save_snapshot(const std::string& name, const core::GameSnapshot& snapshot,
@@ -219,7 +232,8 @@ void SaveManager::save_snapshot(const std::string& name, const core::GameSnapsho
 }
 
 std::optional<SavedGame> SaveManager::load_game(const std::string& name) {
-    check_name(name);
+    // 操作既有槽位时按原名匹配，旧库可能同时有 "A" 和 " A "。
+    [[maybe_unused]] const auto ignored = normalize_save_name(name);
     ensure_schema();
     // 保持主查询在当前行，读取走子时两个查询使用同一份 SQLite 读快照。
     Statement header(db_, R"(
@@ -253,15 +267,15 @@ std::optional<SavedGame> SaveManager::load_game(const std::string& name) {
 }
 
 void SaveManager::rename_save(const std::string& name, const std::string& new_name) {
-    check_name(name);
-    check_name(new_name);
+    [[maybe_unused]] const auto ignored = normalize_save_name(name);
+    const auto target = normalize_save_name(new_name);
     ensure_schema();
     Statement rename(db_, R"(
         UPDATE saves SET name = ?1 WHERE name = ?2 AND
             NOT EXISTS(SELECT 1 FROM saves WHERE name = ?1 AND name != ?2)
         RETURNING id
     )");
-    rename.bind(1, new_name);
+    rename.bind(1, target);
     rename.bind(2, name);
     if (!rename.step()) {
         throw std::runtime_error("原存档不存在或新名称已被占用");
@@ -270,7 +284,7 @@ void SaveManager::rename_save(const std::string& name, const std::string& new_na
 }
 
 void SaveManager::delete_save(const std::string& name) {
-    check_name(name);
+    [[maybe_unused]] const auto ignored = normalize_save_name(name);
     ensure_schema();
     Statement remove(db_, "DELETE FROM saves WHERE name = ? RETURNING id");
     remove.bind(1, name);
@@ -285,7 +299,13 @@ std::vector<std::string> SaveManager::list_saves() {
     Statement rows(db_, "SELECT name FROM saves ORDER BY timestamp DESC, name ASC");
     std::vector<std::string> names;
     while (rows.step()) {
-        names.push_back(rows.column_text(0));
+        auto name = rows.column_text(0);
+        try {
+            [[maybe_unused]] const auto ignored = normalize_save_name(name);
+        } catch (const std::invalid_argument& error) {
+            throw std::runtime_error(std::string("存档列表损坏，") + error.what());
+        }
+        names.push_back(std::move(name));
     }
     return names;
 }

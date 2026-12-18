@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 
 #include "dialogs/save_load_dialog.h"
 #include "gui_fixture.h"
@@ -72,7 +73,7 @@ void check_buttons(ma_engine& engine, gui::AudioPlayer& audio) {
     roll->click();
     expect(peak(engine, 100) < 0.001f, "掷骰按钮不叠加普通按钮声");
 
-    gui::SaveLoadDialog dialog(gui::DialogMode::Load, &window);
+    gui::SaveLoadDialog dialog(std::nullopt, &window);
     dialog.show();
     auto* cancel = find_button(dialog, QStringLiteral("取消"));
     if (!cancel) {

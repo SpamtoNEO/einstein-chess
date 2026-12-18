@@ -14,7 +14,7 @@
 
 namespace storage {
 
-/// @brief 读档时已校验并重演完全部记录，可直接接着玩。
+/// @brief 一份对局和对应的电脑配置。读档时已经校验并重演完全部记录。
 struct SavedGame {
     core::Game game;
     ai::PlayerConfig opponent;
@@ -30,6 +30,10 @@ constexpr std::string_view kSceneSlot = "scene";
 /// GUI 自动现场快照的默认数据库文件名，与用户存档分开存放。
 constexpr std::string_view kDefaultSceneDbPath = "einstein_scene.db";
 
+/// @brief 去掉新存档名或改名输入两端的空格，保留中间的空格。
+/// @throws std::invalid_argument 名称为空、过长、含控制字符或不是有效的 UTF-8。
+[[nodiscard]] std::string normalize_save_name(std::string_view input);
+
 /// 存档管理器。构造时打开数据库，首次操作时建表或校验已有结构。
 class SaveManager {
 public:
@@ -37,7 +41,14 @@ public:
     /// @throws std::runtime_error 打开数据库或启用外键失败
     explicit SaveManager(std::string_view db_path);
 
-    /// @brief 保存从起点到当前的整局棋。同名覆盖保留原 ID，失败时旧档不变。
+    /// @brief 仅新建存档。返回 false 表示名称已被占用，原对局和历史均未修改。
+    /// @throws std::invalid_argument 存档名、局面或配置不合法。
+    /// @throws std::runtime_error 数据库操作失败。
+    [[nodiscard]] bool try_create_save(const std::string& name, const core::Game& game,
+                                       const ai::PlayerConfig& opponent);
+
+    /// @brief 保存整局棋，允许覆盖同名存档。仅用于已确认覆盖或约定自动覆盖的场景。
+    /// @note 覆盖时保留原 ID，失败时旧档不变。
     /// @throws std::invalid_argument 存档名、局面或配置不合法。
     /// @throws std::runtime_error 数据库操作失败。
     void save_game(const std::string& name, const core::Game& game,
@@ -61,6 +72,8 @@ public:
 
 private:
     void ensure_schema();
+    bool write_game(const std::string& name, const core::Game& game,
+                    const ai::PlayerConfig& opponent, bool allow_overwrite);
 
     Database db_;
     bool schema_checked_ = false;

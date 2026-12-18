@@ -21,6 +21,7 @@
 #include "components/board_widget.h"
 #include "core/game.h"
 #include "core/game_state.h"
+#include "core/rules.h"
 #include "core/types.h"
 #include "dialogs/save_load_dialog.h"
 #include "gui_fixture.h"
@@ -210,19 +211,12 @@ void check_help() {
 void check_empty_database() {
     const test_support::TestDirectory sandbox;
     // 存档对话框：空库提示、无选中项。
-    gui::SaveLoadDialog dialog(gui::DialogMode::Load);
+    gui::SaveLoadDialog dialog;
     QListWidget* list = dialog.findChild<QListWidget*>();
     expect(list != nullptr && list->count() == 0, "读档对话框初始列表为空");
     expect(!dialog.get_selected_name().has_value(), "空库时没有选中项");
     auto* read = find_button(dialog, "读取");
     expect(read && !read->isEnabled(), "空库时不能读取");
-    bool save_name_threw = false;
-    try {
-        [[maybe_unused]] const auto& ignored = dialog.get_save_name();
-    } catch (const std::logic_error&) {
-        save_name_threw = true;
-    }
-    expect(save_name_threw, "读档模式调用 get_save_name 违反契约");
     expect(has_label(dialog, QString::fromUtf8("没有任何存档")), "读档对话框提示空库");
 }
 
@@ -235,7 +229,7 @@ void save_sample_game() {
 void check_recent_save() {
     const test_support::TestDirectory sandbox;
     save_sample_game();
-    gui::SaveLoadDialog dialog(gui::DialogMode::Load);
+    gui::SaveLoadDialog dialog;
     QListWidget* list = dialog.findChild<QListWidget*>();
     expect(list != nullptr && list->count() == 1, "读档对话框列出存档");
     expect(list != nullptr && list->currentRow() == 0, "默认选中第一条");
@@ -249,7 +243,7 @@ void check_recent_save() {
 void check_save_management() {
     const test_support::TestDirectory sandbox;
     save_sample_game();
-    gui::SaveLoadDialog dialog(gui::DialogMode::Load);
+    gui::SaveLoadDialog dialog;
     dialog.show();
     auto* rename = find_button(dialog, "重命名");
     auto* remove = find_button(dialog, "删除");
@@ -345,10 +339,14 @@ void check_restore_history() {
            "沿用已掷骰点接着走第三手，只播放一次落子音效");
 }
 
+storage::SavedGame pending_game() {
+    return {core::Game::replay({make_ai_thinking_state(), {22, 0}}), ai::level_preset()};
+}
+
 void check_save_name() {
     const test_support::TestDirectory sandbox;
     save_sample_game();
-    gui::SaveLoadDialog dialog(gui::DialogMode::Save);
+    gui::SaveLoadDialog dialog(pending_game());
     QListWidget* list = dialog.findChild<QListWidget*>();
     QLineEdit* input = dialog.findChild<QLineEdit*>();
     expect(list != nullptr && list->count() == 1, "保存对话框列出现有槽位");
@@ -359,15 +357,49 @@ void check_save_name() {
         list->itemClicked(list->item(0));
         expect(input->text() == "alpha" && save && save->isEnabled(), "点已有记录回填名称");
     }
-    expect(has_label(dialog, QString::fromUtf8("同名将覆盖")), "保存对话框提示同名覆盖");
+    expect(has_label(dialog, QStringLiteral("同名需确认覆盖")), "保存对话框提示同名覆盖");
 
     if (input != nullptr) {
         input->setText("  my slot  ");
     }
-    expect(dialog.get_save_name() == "my slot", "槽位名去掉首尾空白");
-
     expect(QMetaObject::invokeMethod(&dialog, "on_confirm_clicked"), "保存确认槽可调用");
     expect(dialog.result() == QDialog::Accepted, "保存接受非空名称");
+    expect(storage::SaveManager(storage::kDefaultDbPath).load_game("my slot").has_value(),
+           "保存前去掉首尾空格，保留中间空格");
+}
+
+void check_legacy_names() {
+    const test_support::TestDirectory sandbox;
+    storage::SaveManager manager(storage::kDefaultDbPath);
+    const auto game = pending_game();
+    manager.save_game("A", game.game, game.opponent);
+    manager.save_snapshot("old", {make_ai_thinking_state(), {11, 0}}, game.opponent);
+    storage::Database db(std::string(storage::kDefaultDbPath));
+    storage::Statement(db, "UPDATE saves SET name=' A ' WHERE name='old'").step();
+
+    gui::SaveLoadDialog dialog(game);
+    dialog.show();
+    auto* list = dialog.findChild<QListWidget*>();
+    auto* save = find_button(dialog, "保存");
+    if (!list || !save || list->count() != 2) {
+        expect(false, "旧库中首尾有无空格的两个名字都可见");
+        return;
+    }
+    const auto old = list->findItems(" A ", Qt::MatchExactly);
+    if (old.isEmpty()) {
+        expect(false, "旧存档保留首尾空格");
+        return;
+    }
+    list->itemClicked(old.front());
+    check_prompt(*save, "重命名", "确定");
+    const auto padded = manager.load_game(" A ");
+    const auto plain = manager.load_game("A");
+    expect(dialog.isVisible() && padded && plain && padded->game.seed() == 11 &&
+               plain->game.seed() == 22,
+           "点选首尾有空格的旧存档不会改写同名新档");
+    manager.rename_save(" A ", "旧局");
+    manager.delete_save("旧局");
+    expect(manager.list_saves().size() == 1 && manager.load_game("A"), "旧名字可以精确改名和删除");
 }
 
 void check_overwrite_confirmation() {
@@ -377,7 +409,7 @@ void check_overwrite_confirmation() {
     storage::SaveManager manager(storage::kDefaultDbPath);
     manager.save_snapshot(name.toStdString(), {make_ai_thinking_state(), {}},
                           ai::PlayerConfig{ai::SearchKind::Random});
-    gui::SaveLoadDialog dialog(gui::DialogMode::Save);
+    gui::SaveLoadDialog dialog(pending_game());
     dialog.show();
     auto* input = dialog.findChild<QLineEdit*>();
     auto* save = find_button(dialog, "保存");
@@ -393,6 +425,38 @@ void check_overwrite_confirmation() {
     }
 }
 
+void check_late_conflict() {
+    const test_support::TestDirectory sandbox;
+    gui::SaveLoadDialog dialog(pending_game());
+    dialog.show();
+    auto* input = dialog.findChild<QLineEdit*>();
+    auto* save = find_button(dialog, "保存");
+    if (!input || !save) {
+        expect(false, "并发保存用例找到输入框和按钮");
+        return;
+    }
+
+    // 弹窗已经读取了空列表，此时另一个连接才保存同名对局。
+    storage::SaveManager other(storage::kDefaultDbPath);
+    auto old = core::Game::replay({make_ai_thinking_state(), {11, 0}});
+    const auto moves = core::rules::collect_legal_moves(old.get_state().rules_view());
+    old.make_move(moves[0].from, moves[0].to);
+    other.save_game("slot", old, ai::level_preset());
+    input->setText("　slot ");
+    check_prompt(*save, "覆盖存档", "取消");
+    const auto saved = other.load_game("slot");
+    expect(dialog.isVisible() && saved && saved->game.seed() == 11 &&
+               saved->game.history().size() == 1,
+           "取消覆盖保留弹窗、原种子和全部历史");
+    if (dialog.isVisible()) {
+        check_prompt(*save, "覆盖存档", "覆盖");
+        const auto replaced = other.load_game("slot");
+        expect(dialog.result() == QDialog::Accepted && replaced && replaced->game.seed() == 22 &&
+                   replaced->game.history().empty(),
+               "明确确认后才覆盖弹窗打开后出现的同名存档");
+    }
+}
+
 void check_broken_database() {
     const test_support::TestDirectory sandbox;
     save_sample_game();
@@ -403,7 +467,7 @@ void check_broken_database() {
     }
     bool constructor_threw = false;
     try {
-        gui::SaveLoadDialog dialog(gui::DialogMode::Load);
+        gui::SaveLoadDialog dialog;
     } catch (const std::runtime_error&) {
         constructor_threw = true;
     }
@@ -430,6 +494,8 @@ int main(int argc, char* argv[]) {
     check_restore_history();
     check_save_name();
     check_overwrite_confirmation();
+    check_legacy_names();
+    check_late_conflict();
     check_save_pause(false);
     check_save_pause(true);
     check_help();

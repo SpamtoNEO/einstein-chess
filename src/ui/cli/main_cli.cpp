@@ -39,7 +39,7 @@ void print_turn_help() {
               << "例如 0 2 1 2 表示从 (0,2) 向下走到 (1,2)。电脑走完后按回车继续。\n"
               << "等待掷骰或走子时都可以输入以下命令。\n"
               << "  help   查看走法，保留当前骰点\n"
-              << "  save   保存对局，名称留空用 autosave，同名直接覆盖\n"
+              << "  save   指定名称时同名需确认，直接回车快速保存并覆盖 autosave\n"
               << "  exit   返回主菜单，离开前请自行保存\n\n";
 }
 
@@ -68,18 +68,27 @@ bool read_line(std::string& line) {
 // 直接回车使用 autosave，局面、对手配置和随机流一起写入。返回 false 表示输入结束。
 bool save(storage::SaveManager& save_manager, const core::Game& game,
           const ai::PlayerConfig& opponent) {
-    std::cout << "请输入存档名 (直接回车默认名为 autosave) : ";
+    std::cout << "请输入存档名（直接回车将覆盖 autosave）：";
     std::string save_name;
     if (!read_line(save_name)) {
         return false;
     }
-    if (save_name.empty()) {
-        save_name = "autosave";
-    }
-    // 同名槽位会被覆盖（见 SaveManager::save_game）。写库失败不应该终止进程，
-    // 打印原因后继续对局，由玩家决定是否重试。
     try {
-        save_manager.save_game(save_name, game, opponent);
+        if (save_name.empty()) {
+            save_manager.save_game("autosave", game, opponent);
+        } else if (!save_manager.try_create_save(save_name, game, opponent)) {
+            const auto target = storage::normalize_save_name(save_name);
+            std::cout << "存档“" << target << "”已存在。输入 yes 确认覆盖，其余输入取消：";
+            std::string answer;
+            if (!read_line(answer)) {
+                return false;
+            }
+            if (answer != "yes") {
+                std::cout << "已取消保存。\n";
+                return true;
+            }
+            save_manager.save_game(target, game, opponent);
+        }
         std::cout << "存档成功\n";
     } catch (const std::exception& e) {
         std::cout << "存档失败: " << e.what() << "\n";

@@ -9,8 +9,8 @@
 #include <QString>
 #include <QVBoxLayout>
 #include <exception>
-#include <stdexcept>
 #include <string>
+#include <utility>
 
 #include "theme.h"
 
@@ -35,7 +35,7 @@ public:
     }
 
     QString name() const {
-        return input_->text().trimmed();
+        return input_->text();
     }
 
 private:
@@ -44,15 +44,13 @@ private:
 
 }  // namespace
 
-SaveLoadDialog::SaveLoadDialog(DialogMode mode, QWidget* parent)
-    : PanelDialog(
-          mode == DialogMode::Save ? QStringLiteral("保存游戏") : QStringLiteral("读取存档"), 412,
-          parent),
-      mode_(mode) {
+SaveLoadDialog::SaveLoadDialog(std::optional<storage::SavedGame> pending, QWidget* parent)
+    : PanelDialog(pending ? QStringLiteral("保存游戏") : QStringLiteral("读取存档"), 412, parent),
+      pending_(std::move(pending)) {
     summary_ = new QLabel;
     list_widget_ = new QListWidget(this);
     list_widget_->setFixedHeight(154);
-    if (mode_ == DialogMode::Save) {
+    if (pending_) {
         column_->addWidget(new QLabel(QStringLiteral("存档名称")));
         name_input_ = new QLineEdit(this);
         name_input_->setPlaceholderText(QStringLiteral("例如：绝地反击"));
@@ -62,11 +60,10 @@ SaveLoadDialog::SaveLoadDialog(DialogMode mode, QWidget* parent)
         add_management();
     }
     column_->addWidget(list_widget_);
-    auto* confirm_btn =
-        add_actions(mode_ == DialogMode::Save ? QStringLiteral("保存") : QStringLiteral("读取"));
+    auto* confirm_btn = add_actions(pending_ ? QStringLiteral("保存") : QStringLiteral("读取"));
     connect(confirm_btn, &QPushButton::clicked, this, &SaveLoadDialog::on_confirm_clicked);
     confirm_btn->setEnabled(false);
-    if (mode_ == DialogMode::Save) {
+    if (pending_) {
         connect(name_input_, &QLineEdit::textChanged, this, [confirm_btn](const QString& name) {
             confirm_btn->setEnabled(!name.trimmed().isEmpty());
         });
@@ -104,7 +101,7 @@ void SaveLoadDialog::refresh_list(const QString& selected) {
     list_widget_->clear();
     int row = 0;
     for (const auto& name : saves) {
-        const auto text = QString::fromStdString(name);
+        const auto text = QString::fromUtf8(name);
         if (text == selected) {
             row = list_widget_->count();
         }
@@ -112,8 +109,8 @@ void SaveLoadDialog::refresh_list(const QString& selected) {
         item->setToolTip(text);
     }
     list_widget_->setVisible(!saves.empty());
-    if (mode_ == DialogMode::Save) {
-        summary_->setText(QStringLiteral("已有存档（同名将覆盖）"));
+    if (pending_) {
+        summary_->setText(QStringLiteral("已有存档（同名需确认覆盖）"));
         summary_->setVisible(!saves.empty());
     } else {
         summary_->setText(saves.empty()
@@ -129,13 +126,14 @@ void SaveLoadDialog::rename_selected() {
     if (!name) {
         return;
     }
-    RenameDialog dialog(QString::fromStdString(*name), this);
+    RenameDialog dialog(QString::fromUtf8(*name), this);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
     try {
-        manager_.rename_save(*name, dialog.name().toStdString());
-        refresh_list(dialog.name());
+        const auto target = storage::normalize_save_name(dialog.name().toStdString());
+        manager_.rename_save(*name, target);
+        refresh_list(QString::fromUtf8(target));
     } catch (const std::exception& error) {
         PanelDialog::alert(this, QStringLiteral("重命名失败"), QString::fromUtf8(error.what()));
     }
@@ -147,7 +145,7 @@ void SaveLoadDialog::delete_selected() {
         return;
     }
     const auto message = QStringLiteral("确定删除“%1”和全部走子记录吗？\n删除后无法恢复。")
-                             .arg(QString::fromStdString(*name));
+                             .arg(QString::fromUtf8(*name));
     if (!PanelDialog::confirm(this, QStringLiteral("删除存档？"), message,
                               QStringLiteral("删除"))) {
         return;
@@ -161,37 +159,29 @@ void SaveLoadDialog::delete_selected() {
 }
 
 void SaveLoadDialog::on_confirm_clicked() {
-    if (mode_ == DialogMode::Save) {
-        const QString name = name_input_->text().trimmed();
-        if (name.isEmpty()) {
-            PanelDialog::alert(this, QStringLiteral("无法保存"),
-                               QStringLiteral("存档名不能为空。"));
-            return;
+    if (!pending_) {
+        if (list_widget_->currentItem()) {
+            accept();
         }
+        return;
+    }
 
-        if (!list_widget_->findItems(name, Qt::MatchExactly).isEmpty()) {
-            const auto message =
-                QStringLiteral("存档“%1”已存在。\n覆盖后将无法恢复原来的对局。").arg(name);
+    try {
+        const auto input = name_input_->text().toStdString();
+        if (!manager_.try_create_save(input, pending_->game, pending_->opponent)) {
+            const auto name = storage::normalize_save_name(input);
+            const auto message = QStringLiteral("存档“%1”已存在。\n覆盖后将无法恢复原来的对局。")
+                                     .arg(QString::fromUtf8(name));
             if (!PanelDialog::confirm(this, QStringLiteral("覆盖存档？"), message,
                                       QStringLiteral("覆盖"))) {
                 return;
             }
+            manager_.save_game(name, pending_->game, pending_->opponent);
         }
-    } else if (!list_widget_->currentItem()) {
-        PanelDialog::alert(this, QStringLiteral("无法读取"), QStringLiteral("请选择一个存档。"));
-        return;
+        accept();
+    } catch (const std::exception& error) {
+        PanelDialog::alert(this, QStringLiteral("保存失败"), QString::fromUtf8(error.what()));
     }
-    accept();
-}
-
-std::string SaveLoadDialog::get_save_name() const {
-    // Load 模式没有名称输入框，调用本方法属于契约违反；抛异常让错误尽早暴露，
-    // 而不是返回空串，把“模式不对”伪装成一个合法的存档名。
-    if (mode_ != DialogMode::Save || name_input_ == nullptr) {
-        throw std::logic_error("SaveLoadDialog::get_save_name() 只能在 Save 模式调用");
-    }
-    // 取名字时就地 trim，写库用的就是这份干净的字符串，列表项本身不改。
-    return name_input_->text().trimmed().toStdString();
 }
 
 std::optional<std::string> SaveLoadDialog::get_selected_name() const {

@@ -75,6 +75,7 @@ CLI 和 Botzone 直接等待选步结果。GUI 里，`GameWidget` 持有对局�
 
 走子历史归 `Game` 管理。搜索只复制 `GameState`，推演的分支不会带上整局历史。
 [存档模块](../src/storage/save_manager.cpp)在同一个 SQLite 事务中写入[对局起点和逐手记录](SAVE_FORMAT.md)，覆盖失败会回滚。
+手动保存时，查重和新建在同一写事务内完成。遇到重名先结束事务，界面取得玩家确认后才另开事务覆盖。
 CLI 和 GUI 在选定对手时就得到一份 [PlayerConfig](../src/ai/config.h)。对局、后台任务和存档共用这套参数。
 [对手配置校验](../src/ai/opponent.h)在存取时不读外部文件，开始或继续对局时才加载所需资源。
 

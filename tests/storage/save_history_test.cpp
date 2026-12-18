@@ -121,6 +121,44 @@ void check_management() {
     expect(integer(db, "SELECT id FROM saves") > last, "删除后不复用旧 ID");
 }
 
+void check_names() {
+    const test_support::TestDirectory sandbox;
+    storage::SaveManager manager(kPath);
+    const auto game = make_game(1);
+    manager.save_game("　 中文 存档　 ", game, ai::level_preset());
+    expect(manager.load_game("中文 存档").has_value(), "保存时去掉首尾空格，保留中间空格");
+    for (const std::string name : {"　", "a\tb", "a\x1b", "a\x7f", "\xc0\xaf", "\xed\xa0\x80"}) {
+        bool rejected = false;
+        try {
+            manager.save_game(name, game, ai::level_preset());
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        expect(rejected, "拒绝全空白、控制字符和无效 UTF-8");
+    }
+    const std::string full_name = std::string(60, 'x') + "🎲";
+    expect(manager.try_create_save(full_name, game, ai::level_preset()),
+           "四字节字符可以正好用完名称长度");
+    expect(!manager.try_create_save(full_name, make_game(2), ai::level_preset()),
+           "仅新建不会覆盖同名存档");
+    const auto kept = manager.load_game(full_name);
+    expect(kept && kept->game.history().size() == 1, "重名冲突不会写入任何新记录");
+    try {
+        manager.rename_save(full_name, full_name + "x");
+        expect(false, "改名不能超过 64 字节");
+    } catch (const std::invalid_argument&) {
+        expect(manager.load_game(full_name).has_value(), "名称过长时旧存档原样保留");
+    }
+    manager.save_game("slot", game, ai::level_preset());
+    manager.rename_save("slot", " 新名字　");
+    expect(manager.load_game("新名字").has_value(), "改名和保存使用相同的空白规则");
+
+    storage::Database db(kPath);
+    storage::Statement(db, "UPDATE saves SET name='a'||char(27) WHERE name='新名字'").step();
+    expect(failed([&] { [[maybe_unused]] const auto ignored = manager.list_saves(); }),
+           "列表不会把坏档中的控制字符交给界面");
+}
+
 void check_corruption() {
     const test_support::TestDirectory sandbox;
     storage::SaveManager manager(kPath);
@@ -175,6 +213,7 @@ void check_rollback() {
 int main() {
     check_resume();
     check_management();
+    check_names();
     check_corruption();
     check_rollback();
     return test_support::finish();
