@@ -95,8 +95,6 @@ GameWidget::GameWidget(QWidget* parent) : QWidget(parent), roll_timer_(this), ai
     exit_btn_ = new QPushButton(QStringLiteral("返回主页"), this);
     save_btn_->setMinimumHeight(36);
     exit_btn_->setMinimumHeight(36);
-    theme::set_variant(save_btn_, QStringLiteral("gameSecondary"));
-    theme::set_variant(exit_btn_, QStringLiteral("gameSecondary"));
     save_btn_->setMinimumWidth(76);
     exit_btn_->setMinimumWidth(92);
 
@@ -135,7 +133,7 @@ GameWidget::GameWidget(QWidget* parent) : QWidget(parent), roll_timer_(this), ai
     // 掷骰子是全局唯一主操作，放在骰子正下方，和它看的点数在一起。
     roll_btn_ = new QPushButton(QStringLiteral("掷骰子"), side_panel);
     roll_btn_->setMinimumHeight(44);
-    theme::set_variant(roll_btn_, QStringLiteral("gamePrimary"));
+    theme::set_variant(roll_btn_, QStringLiteral("primary"));
 
     side_layout->addWidget(dice_widget_);
     side_layout->addWidget(roll_btn_);

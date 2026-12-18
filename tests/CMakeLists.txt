@@ -177,6 +177,14 @@ if(EINSTEIN_BUILD_GUI)
                       ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
                       RESOURCE_LOCK qt_gui)
 
+    add_executable(test_gui_setup gui_setup_test.cpp)
+    add_dependencies(test_gui_setup einstein_endgame_table)
+    target_link_libraries(test_gui_setup PRIVATE einstein_gui_lib einstein_warnings)
+    einstein_add_test(gui_setup test_gui_setup
+                      TIMEOUT 60 LABEL gui
+                      ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+                      RESOURCE_LOCK qt_gui)
+
     # 存档对话框用例自行切换到独立目录，也支持手动启动。
     add_executable(test_gui_dialogs gui_dialogs_test.cpp)
     add_dependencies(test_gui_dialogs einstein_endgame_table)

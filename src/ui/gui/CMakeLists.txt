@@ -7,15 +7,17 @@ add_library(einstein_gui_lib STATIC
     main_window.cpp
 
     views/menu_widget.cpp
+    views/setup_widget.cpp
     views/game_widget.cpp
 
     components/board_art.cpp
     components/board_widget.cpp
+    components/setup_board.cpp
     components/dice_widget.cpp
     components/result_overlay.cpp
     components/toast_widget.cpp
 
-    dialogs/setup_dialog.cpp
+    dialogs/panel_dialog.cpp
     dialogs/opponent_dialog.cpp
     dialogs/save_load_dialog.cpp
 )

@@ -4,6 +4,10 @@
         <file>chevron_down.png</file>
         <file>checkmark.png</file>
         <file>app_icon.png</file>
+        <file>art/menu-board.png</file>
+        <file>art/play.png</file>
+        <file>art/folder.png</file>
+        <file>art/back.png</file>
         <file>art/cloth.png</file>
         <file>art/pieces.png</file>
         <file>art/dice.png</file>

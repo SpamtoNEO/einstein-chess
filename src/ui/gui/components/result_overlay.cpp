@@ -118,8 +118,7 @@ ResultOverlay::ResultOverlay(QWidget* parent) : QWidget(parent), animation_(this
     actions->setSpacing(12);
     exit_ = new QPushButton(QStringLiteral("返回主页"), card_);
     review_ = new QPushButton(QStringLiteral("查看棋盘"), card_);
-    theme::set_variant(exit_, QStringLiteral("gameSecondary"));
-    theme::set_variant(review_, QStringLiteral("gamePrimary"));
+    theme::set_variant(review_, QStringLiteral("primary"));
     for (auto* button : {exit_, review_}) {
         button->setMinimumSize(144, 44);
         actions->addWidget(button, 1);

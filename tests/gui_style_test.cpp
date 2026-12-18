@@ -3,7 +3,7 @@
 ///
 /// QSS 用像素字号时，Qt 把字体记成 pixelSize 有效、pointSize 为 -1；下拉列表的
 /// 弹出层继承这份字体后，QFont::setPointSize 会打印 "Point size <= 0 (-1)"。
-/// 这个警告只在展开候选列表时出现，启动、布阵对话框与对局页都看不到，
+/// 这个警告只在展开候选列表时出现，启动、布阵页与对局页都看不到，
 /// 因此必须有用例盯着它，避免样式表改回 px 后无人察觉。成因与修复见
 /// `#gui-combo-font-warning`。
 ///
@@ -21,9 +21,9 @@
 #include <QtGlobal>
 #include <iostream>
 
-#include "dialogs/setup_dialog.h"
 #include "qt_wait.h"
 #include "test_support.h"
+#include "views/setup_widget.h"
 
 using test_support::expect;
 
@@ -53,7 +53,8 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
 
     for (const auto* path :
-         {":/art/cloth.png", ":/art/pieces.png", ":/art/awards.png", ":/art/dice.png"}) {
+         {":/art/menu-board.png", ":/art/back.png", ":/art/play.png", ":/art/folder.png",
+          ":/art/cloth.png", ":/art/pieces.png", ":/art/awards.png", ":/art/dice.png"}) {
         expect(!QPixmap(QString::fromLatin1(path)).isNull(), path);
     }
 
@@ -67,12 +68,12 @@ int main(int argc, char* argv[]) {
 
     const QtMessageHandler previous_handler = qInstallMessageHandler(capture_message);
     {
-        gui::SetupDialog dialog;
+        gui::SetupWidget dialog;
         dialog.show();
         app.processEvents();
 
         auto* combo = dialog.findChild<QComboBox*>();
-        expect(combo != nullptr, "布阵对话框里有算法下拉框");
+        expect(combo != nullptr, "布阵页里有算法下拉框");
         if (combo != nullptr) {
             // 根因断言：像素字号的 pointSize() 是 -1，弹出层套用这份字体时才会告警。
             const QFont combo_font = combo->font();

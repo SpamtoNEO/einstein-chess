@@ -1,29 +1,17 @@
 /// @file tests/gui_dialogs_test.cpp
-/// @brief GUI 对话框回归：直接构造对话框、操作控件并调用私有槽。
-///
-/// 大部分路径不进入模态事件循环，因此可在 offscreen 平台稳定运行。覆盖布阵
-/// 对话框的默认编号、点击循环、换边清空与合法确认；存档对话框的列表读取、
-/// 默认选中、名称 trim 与确认路径；同名覆盖确认；以及保存期间暂停 AI 定时器、
-/// 确认或取消后按剩余时间恢复。
-///
-/// 注意：重复编号与空名称会弹出模态 QMessageBox，本用例刻意不触发这些分支，
-/// 避免测试进程卡在无人关闭的对话框上；同名覆盖确认与保存暂停用 QTimer 自动操作。
+/// @brief 存读档的列表、名称校验、覆盖确认与模态期间的电脑回合暂停。
 
 #include <QAbstractButton>
 #include <QApplication>
-#include <QComboBox>
 #include <QDialog>
-#include <QGridLayout>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QPushButton>
-#include <QRadioButton>
 #include <QString>
 #include <QTimer>
 #include <QWidget>
-#include <array>
 #include <stdexcept>
 #include <string>
 
@@ -32,7 +20,6 @@
 #include "core/game_state.h"
 #include "core/types.h"
 #include "dialogs/save_load_dialog.h"
-#include "dialogs/setup_dialog.h"
 #include "gui_fixture.h"
 #include "qt_wait.h"
 #include "storage/save_manager.h"
@@ -47,28 +34,6 @@ using test_support::has_label;
 using test_support::make_ai_thinking_state;
 
 namespace {
-
-/// @brief 取网格布局中 (x,y) 位置的按钮；越界或类型不符返回 nullptr。
-QPushButton* grid_button_at(QGridLayout* grid, int x, int y) {
-    if (grid == nullptr) {
-        return nullptr;
-    }
-    QLayoutItem* item = grid->itemAtPosition(x, y);
-    if (item == nullptr) {
-        return nullptr;
-    }
-    return qobject_cast<QPushButton*>(item->widget());
-}
-
-/// @brief 按文本查找单选按钮，避免依赖控件创建顺序。
-QRadioButton* find_radio(QWidget& root, const QString& needle) {
-    for (QRadioButton* radio : root.findChildren<QRadioButton*>()) {
-        if (radio->text().contains(needle)) {
-            return radio;
-        }
-    }
-    return nullptr;
-}
 
 /// @brief 下一个模态 QMessageBox 出现时点击指定标准按钮，避免测试卡在 exec()。
 void click_next_message_box(QMessageBox::StandardButton button) {
@@ -118,7 +83,7 @@ void check_save_pause(bool accept) {
             return;
         }
         auto* input = dialog->findChild<QLineEdit*>();
-        auto* confirm = find_button(*dialog, QStringLiteral("确认"));
+        auto* confirm = find_button(*dialog, QStringLiteral("保存"));
         expect(input && confirm, "保存对话框有名称输入框和确认按钮");
         if (!input || !confirm) {
             dialog->reject();
@@ -151,82 +116,14 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     const test_support::TestDirectory sandbox;
 
-    // 布阵对话框：红方默认、编号 1~6 按区域顺序铺满、默认档位为 kDefaultLevel。
-    {
-        gui::SetupDialog dialog;
-        expect(dialog.get_selected_side() == 1, "布阵默认红方");
-        expect(dialog.get_opponent().level() == ai::kDefaultLevel, "布阵默认档位为默认档");
-
-        const std::array<int, 6> expected{1, 2, 3, 4, 5, 6};
-        expect(dialog.get_layout() == expected, "布阵按区域顺序填 1~6");
-
-        QGridLayout* grid = dialog.findChild<QGridLayout*>();
-        expect(grid != nullptr, "布阵对话框有网格布局");
-        QPushButton* red_first = grid_button_at(grid, 0, 0);
-        QPushButton* red_last = grid_button_at(grid, 2, 0);
-        QPushButton* inactive = grid_button_at(grid, 2, 2);
-        expect(red_first != nullptr && red_first->text() == "1", "红方 (0,0) 显示编号 1");
-        expect(red_last != nullptr && red_last->text() == "6", "红方 (2,0) 显示编号 6");
-        expect(inactive != nullptr && !inactive->isEnabled() && inactive->text().isEmpty(),
-               "非活动格禁用且为空");
-    }
-
-    // 点击活动格只让该格在 1~6 循环；点击非活动格被忽略。
-    {
-        gui::SetupDialog dialog;
-        QGridLayout* grid = dialog.findChild<QGridLayout*>();
-        expect(QMetaObject::invokeMethod(&dialog, "on_grid_clicked", Q_ARG(int, 0), Q_ARG(int, 0)),
-               "布阵点击槽可调用");
-
-        const std::array<int, 6> after_first{2, 2, 3, 4, 5, 6};
-        expect(dialog.get_layout() == after_first, "点击后编号 1 循环到 2");
-
-        QPushButton* button = grid_button_at(grid, 0, 0);
-        expect(button != nullptr && button->text() == "2", "被点击的按钮显示新编号");
-
-        const std::array<int, 6> before_inactive = dialog.get_layout();
-        expect(QMetaObject::invokeMethod(&dialog, "on_grid_clicked", Q_ARG(int, 2), Q_ARG(int, 2)),
-               "非活动格槽可调用");
-        expect(dialog.get_layout() == before_inactive, "活动区外的点击被忽略");
-    }
-
-    // 换到蓝方：旧编号清空，蓝方区域重新铺 1~6，红方按钮全部禁用。
-    {
-        gui::SetupDialog dialog;
-        QRadioButton* blue = find_radio(dialog, QString::fromUtf8("蓝方"));
-        expect(blue != nullptr, "布阵对话框有蓝方单选");
-        if (blue != nullptr) {
-            blue->setChecked(true);
-        }
-
-        expect(dialog.get_selected_side() == 2, "切换到蓝方");
-        const std::array<int, 6> expected{1, 2, 3, 4, 5, 6};
-        expect(dialog.get_layout() == expected, "换方后编号重置");
-
-        QGridLayout* grid = dialog.findChild<QGridLayout*>();
-        QPushButton* blue_first = grid_button_at(grid, 4, 4);
-        QPushButton* red_cell = grid_button_at(grid, 0, 0);
-        expect(blue_first != nullptr && blue_first->text() == "1", "蓝方 (4,4) 显示编号 1");
-        expect(red_cell != nullptr && !red_cell->isEnabled(), "红方区域被禁用");
-
-        expect(QMetaObject::invokeMethod(&dialog, "on_grid_clicked", Q_ARG(int, 4), Q_ARG(int, 4)),
-               "蓝方网格点击槽可调用");
-        expect(dialog.get_layout()[0] == 2, "蓝方点击后编号 1 循环到 2");
-    }
-
-    // 合法编号确认后对话框返回 Accepted。
-    {
-        gui::SetupDialog dialog;
-        expect(QMetaObject::invokeMethod(&dialog, "on_confirm_clicked"), "布阵确认槽可调用");
-        expect(dialog.result() == QDialog::Accepted, "合法布阵被接受");
-    }
-
     // 存档对话框：空库提示、无选中项。
     {
         gui::SaveLoadDialog dialog(gui::DialogMode::Load);
         QListWidget* list = dialog.findChild<QListWidget*>();
         expect(list != nullptr && list->count() == 0, "读档对话框初始列表为空");
         expect(!dialog.get_selected_name().has_value(), "空库时没有选中项");
+        auto* read = find_button(dialog, "读取");
+        expect(read && !read->isEnabled(), "空库时不能读取");
         bool save_name_threw = false;
         try {
             [[maybe_unused]] const auto& ignored = dialog.get_save_name();
@@ -261,6 +158,12 @@ int main(int argc, char* argv[]) {
         QLineEdit* input = dialog.findChild<QLineEdit*>();
         expect(list != nullptr && list->count() == 1, "保存对话框列出现有槽位");
         expect(input != nullptr, "保存对话框有名称输入框");
+        auto* save = find_button(dialog, "保存");
+        expect(save && !save->isEnabled(), "空名称不能确认保存");
+        if (list && list->count() && input) {
+            list->itemClicked(list->item(0));
+            expect(input->text() == "alpha" && save && save->isEnabled(), "点已有记录回填名称");
+        }
         expect(has_label(dialog, QString::fromUtf8("同名将覆盖")), "保存对话框提示同名覆盖");
 
         if (input != nullptr) {

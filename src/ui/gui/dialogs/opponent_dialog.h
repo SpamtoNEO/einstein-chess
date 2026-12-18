@@ -5,16 +5,16 @@
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QDialog>
 #include <QLabel>
 #include <QLineEdit>
 
 #include "ai/opponent.h"
+#include "panel_dialog.h"
 
 namespace gui {
 
 /// @brief 只显示和校验当前算法会用到的参数。
-class OpponentDialog : public QDialog {
+class OpponentDialog : public PanelDialog {
     Q_OBJECT
 public:
     /// @brief 从已有对手开始编辑，应用前不修改原配置。

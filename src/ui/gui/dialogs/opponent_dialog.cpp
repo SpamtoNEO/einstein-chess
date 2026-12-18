@@ -58,17 +58,8 @@ void show_row(QWidget* field, bool visible) {
 }  // namespace
 
 OpponentDialog::OpponentDialog(const ai::Opponent& original, QWidget* parent)
-    : QDialog(parent), opponent_(original) {
-    setWindowTitle(QStringLiteral("自定义对手"));
-    setObjectName(QStringLiteral("opponentDialog"));
-    setFixedWidth(416);
-    auto* column = new QVBoxLayout(this);
-    column->setContentsMargins(24, 20, 24, 20);
-    column->setSpacing(10);
-    auto* title = new QLabel(windowTitle());
-    title->setObjectName(QStringLiteral("opponentTitle"));
-    column->addWidget(title);
-
+    : PanelDialog(QStringLiteral("自定义对手"), 444, parent), opponent_(original) {
+    setObjectName("opponentDialog");
     const auto& config = original.config();
     algorithm_ = new QComboBox;
     algorithm_->setObjectName(QStringLiteral("algorithm"));
@@ -77,30 +68,30 @@ OpponentDialog::OpponentDialog(const ai::Opponent& original, QWidget* parent)
                             static_cast<int>(kind));
     }
     algorithm_->setCurrentIndex(algorithm_->findData(static_cast<int>(config.search)));
-    add_row(*column, new QLabel(QStringLiteral("搜索算法")), algorithm_);
+    add_row(*column_, new QLabel(QStringLiteral("搜索算法")), algorithm_);
 
     evaluation_ = new QComboBox;
     evaluation_->setObjectName(QStringLiteral("evaluation"));
     evaluation_->addItem(QStringLiteral("竞速表"), static_cast<int>(ai::EvalKind::Race));
     evaluation_->addItem(QStringLiteral("n-tuple"), static_cast<int>(ai::EvalKind::Ntuple));
     evaluation_->setCurrentIndex(evaluation_->findData(static_cast<int>(config.eval)));
-    add_row(*column, new QLabel(QStringLiteral("评估方法")), evaluation_);
+    add_row(*column_, new QLabel(QStringLiteral("评估方法")), evaluation_);
 
     path_ = new QLineEdit(QString::fromStdString(config.weights_path));
     path_->setObjectName(QStringLiteral("weightsPath"));
     path_->setPlaceholderText(QStringLiteral("留空使用默认权重"));
     auto* browse = new QPushButton(QStringLiteral("浏览…"));
     browse->setAutoDefault(false);
-    add_row(*column, new QLabel(QStringLiteral("权重文件")), path_, browse);
+    add_row(*column_, new QLabel(QStringLiteral("权重文件")), path_, browse);
     endgame_ = new QCheckBox(QStringLiteral("使用四子残局表"));
     endgame_->setChecked(config.use_endgame_table);
     endgame_->setObjectName(QStringLiteral("useEndgame"));
-    add_row(*column, new QLabel(QStringLiteral("残局")), endgame_);
+    add_row(*column_, new QLabel(QStringLiteral("残局")), endgame_);
 
     const auto& search = config.expectiminimax;
-    depth_ = number_row(*column, QStringLiteral("最大深度"), QStringLiteral("maxDepth"),
+    depth_ = number_row(*column_, QStringLiteral("最大深度"), QStringLiteral("maxDepth"),
                         QString::number(search.max_depth), QStringLiteral("层"));
-    nodes_ = number_row(*column, QStringLiteral("节点预算"), QStringLiteral("nodeBudget"),
+    nodes_ = number_row(*column_, QStringLiteral("节点预算"), QStringLiteral("nodeBudget"),
                         QString::number(search.node_budget), QStringLiteral("个节点"));
     timed_ = new QCheckBox(QStringLiteral("每步限时"));
     timed_->setObjectName(QStringLiteral("timed"));
@@ -109,25 +100,25 @@ OpponentDialog::OpponentDialog(const ai::Opponent& original, QWidget* parent)
                                         : ai::kBotzoneConfig.expectiminimax.time_budget_ms;
     milliseconds_ = new QLineEdit(QString::number(ms));
     milliseconds_->setObjectName(QStringLiteral("timeBudget"));
-    add_row(*column, timed_, milliseconds_, unit(QStringLiteral("毫秒")));
-    minimum_ = number_row(*column, QStringLiteral("起始深度"), QStringLiteral("minDepth"),
+    add_row(*column_, timed_, milliseconds_, unit(QStringLiteral("毫秒")));
+    minimum_ = number_row(*column_, QStringLiteral("起始深度"), QStringLiteral("minDepth"),
                           QString::number(search.min_depth), QStringLiteral("层"));
 
     const auto mcts = config.search == ai::SearchKind::Mcts
                           ? config.mcts
                           : ai::custom_defaults(ai::SearchKind::Mcts).mcts;
-    playouts_ = number_row(*column, QStringLiteral("模拟次数"), QStringLiteral("playouts"),
+    playouts_ = number_row(*column_, QStringLiteral("模拟次数"), QStringLiteral("playouts"),
                            QString::number(mcts.playouts), QStringLiteral("次"));
     exploration_ =
-        number_row(*column, QStringLiteral("探索系数"), QStringLiteral("exploration"),
+        number_row(*column_, QStringLiteral("探索系数"), QStringLiteral("exploration"),
                    QString::number(mcts.exploration, 'g', QLocale::FloatingPointShortest),
                    QStringLiteral("大于 0"));
-    leaf_depth_ = number_row(*column, QStringLiteral("叶节点补搜"), QStringLiteral("leafDepth"),
+    leaf_depth_ = number_row(*column_, QStringLiteral("叶节点补搜"), QStringLiteral("leafDepth"),
                              QString::number(mcts.leaf_search_depth), QStringLiteral("层"));
     const auto graph = config.search == ai::SearchKind::Graph
                            ? config.graph
                            : ai::custom_defaults(ai::SearchKind::Graph).graph;
-    graph_nodes_ = number_row(*column, QStringLiteral("节点上限"), QStringLiteral("graphNodes"),
+    graph_nodes_ = number_row(*column_, QStringLiteral("节点上限"), QStringLiteral("graphNodes"),
                               QString::number(graph.max_nodes), QStringLiteral("个节点"));
 
     hint_ = new QLabel;
@@ -137,7 +128,7 @@ OpponentDialog::OpponentDialog(const ai::Opponent& original, QWidget* parent)
     for (auto* label : {hint_, error_}) {
         label->setTextFormat(Qt::PlainText);
         label->setWordWrap(true);
-        column->addWidget(label);
+        column_->addWidget(label);
     }
 
     auto* buttons = new QHBoxLayout;
@@ -147,7 +138,7 @@ OpponentDialog::OpponentDialog(const ai::Opponent& original, QWidget* parent)
     theme::set_variant(apply_button, QStringLiteral("primary"));
     buttons->addWidget(cancel, 1);
     buttons->addWidget(apply_button, 1);
-    column->addLayout(buttons);
+    column_->addLayout(buttons);
 
     connect(browse, &QPushButton::clicked, this, [this]() {
         const auto file =

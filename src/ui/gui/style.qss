@@ -1,26 +1,22 @@
 /* 爱因斯坦棋 · 界面样式
-   红蓝标识阵营，琥珀色提示主要操作。自绘棋盘与结算用色见 theme.h。
-   variant 选择器配合 gui::theme::set_variant() 使用。 */
+   红蓝标识阵营，琥珀色提示主要操作。自绘棋盘与结算用色见 theme.h。 */
 
-/* ==========================================================================
-   窗口与页面底色
-   （只给具体容器上色，不写 QWidget { ... }：那会把输入框、滚动区视口、
-     下拉弹窗一并刷成深色，以后每加一个控件都要还债。）
-   ========================================================================== */
-
-#appRoot, QDialog {
-    background-color: #0F1319;
+#appRoot, QMessageBox, QFileDialog {
+    background-color: #191B20;
 }
 
-#gamePage {
+#gamePage, #setupPage, #menuBackground {
     background: #121519 url(:/art/cloth.png) repeat;
 }
 
-/* 菜单页：以标题上方为圆心的暗色径向渐变，比纯色多一层纵深 */
-#menuBackground {
-    background: qradialgradient(cx:0.5, cy:0.22, radius:1.15,
-                                fx:0.5, fy:0.22,
-                                stop:0 #19212D, stop:1 #0C0F14);
+#dialogShade {
+    background-color: rgba(4, 6, 9, 145);
+}
+
+QFrame#dialogPanel {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #302E2D, stop:0.6 #1D1E22);
+    border: 1px solid #AC9E83;
+    border-radius: 15px;
 }
 
 QFrame#sidePanel {
@@ -43,7 +39,7 @@ QFrame#sidePanel {
 
 QLabel {
     background: transparent;
-    color: #E7EDF5;
+    color: #FFF5E4;
 }
 
 /* 对局页顶部的状态文案：页面里最大的一行字 */
@@ -98,125 +94,87 @@ QLabel#emptyHistory {
     font-size: 15px;
 }
 
-/* 菜单页标题与副标题 */
+/* 主页与布阵 */
 QLabel#menuTitle {
-    color: #E7EDF5;
-    font-size: 44px;
+    font-size: 52px;
     font-weight: 700;
 }
 
 QLabel#menuSubtitle {
-    color: #7C8AA3;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-QLabel#menuVersion {
-    color: #4E5868;
-    font-size: 11px;
-}
-
-/* 标题下方的一小段琥珀色短横线，作为视觉锚点 */
-QFrame#menuRule {
-    background-color: #E0A84E;
-    border: none;
-    border-radius: 1px;
-}
-
-/* ==========================================================================
-   按钮：一个基底 + 三种变体
-   ========================================================================== */
-
-/* 基底按“次要按钮”造型：有底、有描边、不抢眼 */
-QPushButton {
-    background-color: #1D2531;
-    color: #E7EDF5;
-    border: 1px solid #2B3547;
-    border-radius: 8px;
-    padding: 8px 18px;
+    color: #F0C278;
     font-size: 13px;
     font-weight: 600;
 }
 
-QPushButton:hover {
-    background-color: #27303F;
-    border-color: #3A465C;
+QLabel#menuVersion {
+    color: #B0B0B3;
+    font-size: 12px;
 }
 
-QPushButton:pressed {
-    background-color: #171D27;
-}
-
-QPushButton:disabled {
-    background-color: #171D27;
-    color: #4E5868;
-    border-color: #202835;
-}
-
-/* 主操作：整局唯一需要强调的按钮，用琥珀实心 */
-QPushButton[variant="primary"] {
-    background-color: #E0A84E;
-    color: #1A1206;
+QFrame#menuRule {
+    background-color: #B18E57;
     border: none;
-    padding: 11px 20px;
+}
+
+QLabel#setupTitle {
+    font-size: 20px;
+    font-weight: 600;
+    border-left: 1px solid #77736D;
+    padding-left: 17px;
+}
+
+QFrame#setupDivider {
+    border: none;
+    background-color: #49494C;
+}
+
+QLabel#setupProgress {
     font-size: 14px;
 }
 
-QPushButton[variant="primary"]:hover {
-    background-color: #EFBB69;
-}
-
-QPushButton[variant="primary"]:pressed {
-    background-color: #C08F3D;
-}
-
-QPushButton[variant="primary"]:disabled {
-    background-color: #202835;
-    color: #4E5868;
-    /* 主按钮常态没有描边，禁用后补一条，避免整块糊成一条空白栏 */
-    border: 1px solid #262E3C;
-}
-
-/* 导航类操作：只留描边，视觉上退到主操作之后 */
-QPushButton[variant="ghost"] {
-    background-color: transparent;
-    color: #93A1B6;
-    border: 1px solid #2B3547;
-}
-
-QPushButton[variant="ghost"]:hover {
-    background-color: #1D2531;
-    color: #E7EDF5;
-}
-
-QPushButton[variant="ghost"]:pressed {
-    background-color: #161C26;
-    color: #E7EDF5;
-}
-
-QPushButton[variant="ghost"]:disabled {
-    color: #4E5868;
-    border-color: #242D3B;
-}
-
-/* 对局页的导航和结算按钮 */
-QPushButton[variant="gameSecondary"] {
+QPushButton {
     color: #FFF5E4;
     background: #222327;
     border: 1px solid #92887A;
+    border-radius: 8px;
+    padding: 8px 18px;
     font-size: 15px;
+    font-weight: 600;
 }
 
-QPushButton[variant="gameSecondary"]:hover {
+QPushButton[variant="side"] {
+    padding: 6px;
+    font-size: 14px;
+    background: #17181C;
+    border: 1px solid #5D5A56;
+}
+
+QPushButton[variant="side"]:checked {
+    background: #3D3324;
+    border-color: #FFBF57;
+}
+
+QPushButton[variant="link"] {
+    background: transparent;
+    border: none;
+    padding: 6px 2px;
+    font-size: 14px;
+}
+
+QPushButton[variant="link"]:hover, QPushButton#editOpponent {
+    color: #FFCC79;
+}
+
+QPushButton:hover {
     background: #353435;
     border-color: #E6D1AC;
 }
 
-QPushButton[variant="gameSecondary"]:pressed {
+QPushButton:pressed {
     background: #131417;
 }
 
-QPushButton[variant="gamePrimary"] {
+QPushButton[variant="primary"] {
     padding: 11px 20px;
     color: #2D1D08;
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #FFD16F, stop:1 #E99B2A);
@@ -224,24 +182,28 @@ QPushButton[variant="gamePrimary"] {
     font-size: 16px;
 }
 
-QPushButton[variant="gamePrimary"]:hover {
+QPushButton[variant="primary"]:hover {
     background: #FFD179;
 }
 
-QPushButton[variant="gamePrimary"]:pressed {
+QPushButton[variant="primary"]:pressed {
     background: #DA8F27;
 }
 
-QPushButton[variant="gameSecondary"]:disabled {
+QPushButton:disabled {
     color: #A29F9B;
     background: #292A2F;
     border-color: #555457;
 }
 
-QPushButton[variant="gamePrimary"]:disabled {
+QPushButton[variant="primary"]:disabled {
     color: #D1C6B8;
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #57534F, stop:1 #363330);
     border: 1px solid #7B7369;
+}
+
+QPushButton:focus {
+    border-color: #FFFAF1;
 }
 
 #resultCard QPushButton:focus {
@@ -249,71 +211,31 @@ QPushButton[variant="gamePrimary"]:disabled {
     border: 2px solid #FFFAF1;
 }
 
-/* 布阵对话框的棋盘格：红/蓝活动区，以及退到背景里的非活动格 */
-QPushButton[variant="cellRed"],
-QPushButton[variant="cellBlue"],
-QPushButton[variant="cellDisabled"] {
-    border-radius: 6px;
-    font-size: 20px;
-    font-weight: 700;
-    padding: 0px;
-}
-
-QPushButton[variant="cellRed"] {
-    background-color: #E05A4E;
-    color: #FFFFFF;
-    border: 1px solid #F0786C;
-}
-
-QPushButton[variant="cellRed"]:hover {
-    background-color: #EC6C60;
-}
-
-QPushButton[variant="cellBlue"] {
-    background-color: #4E93DC;
-    color: #FFFFFF;
-    border: 1px solid #74AEEB;
-}
-
-QPushButton[variant="cellBlue"]:hover {
-    background-color: #63A4E8;
-}
-
-QPushButton[variant="cellDisabled"] {
-    background-color: #171D27;
-    color: transparent;
-    border: 1px solid #202835;
-}
-
-/* ==========================================================================
-   表单控件：输入框、下拉框、单选
-   ========================================================================== */
-
 QLineEdit {
-    background-color: #1D2531;
-    color: #E7EDF5;
-    border: 1px solid #2B3547;
+    background-color: #131519;
+    color: #F5F0E8;
+    border: 1px solid #514F4E;
     border-radius: 8px;
     padding: 8px 12px;
-    font-size: 13px;
-    selection-background-color: #E0A84E;
+    font-size: 14px;
+    selection-background-color: #FFBE57;
     selection-color: #1A1206;
 }
 
 QLineEdit:focus {
-    border-color: #E0A84E;
+    border-color: #FFBE57;
 }
 
-/* 自定义对手 */
-QLabel#opponentTitle {
-    color: #E7EDF5;
-    font-size: 19px;
+/* 弹窗与自定义对手 */
+QLabel#dialogTitle {
+    color: #F5F0E8;
+    font-size: 22px;
     font-weight: 600;
     padding-bottom: 4px;
 }
 
 QLabel#parameterUnit, QLabel#opponentHint {
-    color: #ABBACF;
+    color: #BBBCC0;
     font-size: 13px;
 }
 
@@ -323,7 +245,7 @@ QLabel#opponentError {
 }
 
 QDialog#opponentDialog QCheckBox {
-    color: #E7EDF5;
+    color: #F5F0E8;
     spacing: 7px;
 }
 
@@ -333,50 +255,46 @@ QDialog#opponentDialog QCheckBox::indicator {
     height: 14px;
     border: 1px solid #93A1B6;
     border-radius: 4px;
-    background-color: #27303F;
+    background-color: #343438;
 }
 
 QDialog#opponentDialog QCheckBox::indicator:checked {
-    border-color: #E7EDF5;
-    background-color: #E7EDF5;
+    border-color: #F5F0E8;
+    background-color: #F5F0E8;
     image: url(:/checkmark.png);
 }
 
 QDialog#opponentDialog QCheckBox::indicator:hover,
 QDialog#opponentDialog QCheckBox::indicator:focus {
-    border-color: #E0A84E;
+    border-color: #FFBE57;
 }
 
 QDialog#opponentDialog QLineEdit:disabled {
-    color: #93A1B6;
+    color: #A8A7A4;
     background-color: #171D27;
-}
-
-QPushButton#editOpponent {
-    padding: 8px 12px;
 }
 
 /* 下拉框：字号必须用 pt。写成 px 时，弹出列表会套用一个 pointSize 为 -1
    的字体，Qt 会打印 QFont::setPointSize 警告。 */
 QComboBox {
-    background-color: #1D2531;
-    color: #E7EDF5;
-    border: 1px solid #2B3547;
+    background-color: #131519;
+    color: #F5F0E8;
+    border: 1px solid #514F4E;
     border-radius: 8px;
     padding: 8px 12px;
     font-size: 10.5pt;
-    min-width: 160px;
+    min-width: 146px;
 }
 
 QComboBox:hover {
-    border-color: #3A465C;
+    border-color: #918673;
 }
 
 QComboBox::drop-down {
     subcontrol-origin: padding;
     subcontrol-position: center right;
     width: 26px;
-    border-left: 1px solid #2B3547;
+    border-left: 1px solid #514F4E;
 }
 
 QComboBox::down-arrow {
@@ -386,13 +304,13 @@ QComboBox::down-arrow {
 }
 
 QComboBox QAbstractItemView {
-    background-color: #1D2531;
-    color: #E7EDF5;
-    border: 1px solid #2B3547;
+    background-color: #131519;
+    color: #F5F0E8;
+    border: 1px solid #514F4E;
     border-radius: 8px;
     outline: none;
     padding: 4px;
-    selection-background-color: #E0A84E;
+    selection-background-color: #FFBE57;
     selection-color: #1A1206;
 }
 
@@ -403,36 +321,13 @@ QComboBox QAbstractItemView::item {
 }
 
 QComboBox QAbstractItemView::item:hover {
-    background-color: #27303F;
-    color: #E7EDF5;
+    background-color: #343438;
+    color: #F5F0E8;
 }
 
 QComboBox QAbstractItemView::item:selected {
-    background-color: #E0A84E;
+    background-color: #FFBE57;
     color: #1A1206;
-}
-
-QRadioButton {
-    color: #E7EDF5;
-    font-size: 13px;
-    spacing: 8px;
-}
-
-QRadioButton::indicator {
-    width: 16px;
-    height: 16px;
-    border-radius: 8px;
-    border: 2px solid #2B3547;
-    background: #1D2531;
-}
-
-QRadioButton::indicator:hover {
-    border-color: #3A465C;
-}
-
-QRadioButton::indicator:checked {
-    border-color: #E0A84E;
-    background: #E0A84E;
 }
 
 /* ==========================================================================
@@ -440,26 +335,28 @@ QRadioButton::indicator:checked {
    ========================================================================== */
 
 QListWidget {
-    background-color: #1D2531;
-    color: #E7EDF5;
-    border: 1px solid #2B3547;
+    background-color: #131519;
+    color: #F5F0E8;
+    border: 1px solid #514F4E;
     border-radius: 8px;
     padding: 4px;
     outline: none;
 }
 
 QListWidget::item {
-    padding: 8px 10px;
+    padding: 9px 10px;
+    border: 1px solid transparent;
     border-radius: 6px;
 }
 
 QListWidget::item:hover {
-    background-color: #27303F;
+    background-color: #343438;
 }
 
 QListWidget::item:selected {
-    background-color: #E0A84E;
-    color: #1A1206;
+    background-color: #393228;
+    border: 1px solid #FFCE7D;
+    color: #FFF5E4;
 }
 
 /* 走子记录：更紧凑的行距，行与行之间用一条极淡的分隔线 */
@@ -473,6 +370,7 @@ QListWidget#historyList {
 
 QListWidget#historyList::item {
     padding: 7px 4px;
+    border: none;
     border-bottom: 1px solid #25272C;
     border-radius: 0px;
 }
@@ -482,8 +380,9 @@ QListWidget#historyList::item:hover {
 }
 
 QListWidget#historyList::item:selected {
-    background-color: #27303F;
-    color: #E7EDF5;
+    border: none;
+    background-color: #343438;
+    color: #F5F0E8;
 }
 
 /* ==========================================================================
@@ -497,13 +396,13 @@ QScrollBar:vertical {
 }
 
 QScrollBar::handle:vertical {
-    background: #2B3547;
+    background: #514F4E;
     border-radius: 3px;
     min-height: 28px;
 }
 
 QScrollBar::handle:vertical:hover {
-    background: #3A465C;
+    background: #918673;
 }
 
 QScrollBar::add-line:vertical,
@@ -521,9 +420,9 @@ QScrollBar::sub-page:vertical {
    ========================================================================== */
 
 QLabel#toast {
-    background-color: #27303F;
-    color: #E7EDF5;
-    border: 1px solid #3A465C;
+    background-color: #343438;
+    color: #F5F0E8;
+    border: 1px solid #918673;
     padding: 10px 20px;
     border-radius: 9px;
     font-size: 14px;

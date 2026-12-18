@@ -13,17 +13,17 @@
 
 #include "ai/ntuple.h"
 #include "dialogs/opponent_dialog.h"
-#include "dialogs/setup_dialog.h"
 #include "gui_fixture.h"
 #include "test_directory.h"
 #include "test_support.h"
+#include "views/setup_widget.h"
 
 using test_support::expect;
 
 namespace {
 
 template <typename T>
-T* field(QWidget& dialog, const QString& name) {
+T* field(QWidget& dialog, const QString& name = {}) {
     auto* input = dialog.findChild<T*>(name);
     if (!input) {
         throw std::runtime_error("未找到控件 " + name.toStdString());
@@ -141,12 +141,14 @@ void check_fields() {
 }
 
 void check_setup() {
-    gui::SetupDialog setup;
+    gui::SetupWidget setup;
     setup.show();
-    auto* menu = setup.findChild<QComboBox*>();
+    auto* menu = field<QComboBox>(setup);
     auto* edit = field<QPushButton>(setup, "editOpponent");
     auto* hint = field<QLabel>(setup, "opponentHint");
-    const auto layout = setup.get_layout();
+    auto* board = field<gui::SetupBoard>(setup);
+    board->fill_default();
+    const auto layout = board->pieces();
     expect(setup.get_opponent().level() == ai::kDefaultLevel, "开局选中默认对手");
     for (const auto& preset : ai::kLevelPresets) {
         menu->setCurrentIndex(menu->findData(static_cast<int>(preset.level)));
@@ -187,7 +189,7 @@ void check_setup() {
            "切回预设后移除自定义参数");
     menu->setCurrentIndex(custom);
     const auto choice = setup.get_opponent();
-    expect(choice.config().graph.max_nodes == 321 && layout == setup.get_layout(),
+    expect(choice.config().graph.max_nodes == 321 && layout == board->pieces(),
            "取消编辑或短暂切换预设后仍保留自定义和原布阵");
 }
 

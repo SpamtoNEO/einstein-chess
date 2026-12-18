@@ -6,6 +6,7 @@
 
 #include "save_load_dialog.h"
 
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
@@ -19,37 +20,29 @@
 
 namespace gui {
 
-SaveLoadDialog::SaveLoadDialog(DialogMode mode, QWidget* parent) : QDialog(parent), mode_(mode) {
-    // 标题与下方提示语都随模式切换，其余控件复用。
-    setWindowTitle(mode == DialogMode::Save ? QStringLiteral("保存游戏")
-                                            : QStringLiteral("读取存档"));
-    setFixedSize(400, 300);
-
-    auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(24, 22, 24, 20);
-    layout->setSpacing(10);
-
+SaveLoadDialog::SaveLoadDialog(DialogMode mode, QWidget* parent)
+    : PanelDialog(
+          mode == DialogMode::Save ? QStringLiteral("保存游戏") : QStringLiteral("读取存档"), 412,
+          parent),
+      mode_(mode) {
     // 临时对象只为拿一次列表；数据库打不开时异常从构造函数抛给调用方，
     // 因此调用方必须把“构造 + exec”整体放进 try。
     storage::SaveManager save_manager(storage::kDefaultDbPath);
     const auto saves = save_manager.list_saves();
 
     if (mode_ == DialogMode::Save) {
-        // 保存模式：名称输入框在上，列表在下，列表只作参考。
-        layout->addWidget(new QLabel(QStringLiteral("请输入存档名称：")));
+        // 点已有存档名可以回填输入框，覆盖仍需二次确认。
+        column_->addWidget(new QLabel(QStringLiteral("存档名称")));
         name_input_ = new QLineEdit(this);
         name_input_->setPlaceholderText(QStringLiteral("例如：绝地反击"));
-        layout->addWidget(name_input_);
+        column_->addWidget(name_input_);
 
         // 明确告知同名会被覆盖，避免玩家以为产生了第二个副本。
-        layout->addWidget(new QLabel(QStringLiteral("已有存档（同名将覆盖）：")));
-    } else {
-        // 读取模式：没有输入框，空库与非空库给不同提示语，避免出现空白列表让人困惑。
-        if (saves.empty()) {
-            layout->addWidget(new QLabel(QStringLiteral("当前没有任何存档。")));
-        } else {
-            layout->addWidget(new QLabel(QStringLiteral("请选择要读取的存档：")));
+        if (!saves.empty()) {
+            column_->addWidget(new QLabel(QStringLiteral("已有存档（同名将覆盖）")));
         }
+    } else if (saves.empty()) {
+        column_->addWidget(new QLabel(QStringLiteral("当前没有任何存档。")));
     }
 
     // 列表内容原样来自数据库，顺序是最近保存在前（list_saves 按时间倒序）。
@@ -57,15 +50,33 @@ SaveLoadDialog::SaveLoadDialog(DialogMode mode, QWidget* parent) : QDialog(paren
     for (const auto& name : saves) {
         list_widget_->addItem(QString::fromStdString(name));
     }
-    layout->addWidget(list_widget_);
+    list_widget_->setFixedHeight(154);
+    list_widget_->setVisible(!saves.empty());
+    column_->addWidget(list_widget_);
 
-    auto* confirm_btn = new QPushButton(QStringLiteral("确认"), this);
-    confirm_btn->setMinimumHeight(42);
+    auto* actions = new QHBoxLayout;
+    auto* cancel = new QPushButton(QStringLiteral("取消"));
+    auto* confirm_btn = new QPushButton(mode_ == DialogMode::Save ? QStringLiteral("保存")
+                                                                  : QStringLiteral("读取"));
+    confirm_btn->setDefault(true);
     theme::set_variant(confirm_btn, QStringLiteral("primary"));
-    layout->addWidget(confirm_btn);
-
+    actions->addWidget(cancel, 1);
+    actions->addWidget(confirm_btn, 1);
+    column_->addLayout(actions);
+    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
     connect(confirm_btn, &QPushButton::clicked, this, &SaveLoadDialog::on_confirm_clicked);
-
+    confirm_btn->setEnabled(false);
+    if (mode_ == DialogMode::Save) {
+        connect(name_input_, &QLineEdit::textChanged, this, [confirm_btn](const QString& name) {
+            confirm_btn->setEnabled(!name.trimmed().isEmpty());
+        });
+        connect(list_widget_, &QListWidget::itemClicked, this,
+                [this](QListWidgetItem* item) { name_input_->setText(item->text()); });
+        name_input_->setFocus();
+    } else {
+        connect(list_widget_, &QListWidget::currentRowChanged, this,
+                [confirm_btn](int row) { confirm_btn->setEnabled(row >= 0); });
+    }
     // 读取模式预选第一行（即最近一条），省掉一次点击；空库时保持无选中。
     if (mode_ == DialogMode::Load && !saves.empty()) {
         list_widget_->setCurrentRow(0);
@@ -94,7 +105,7 @@ void SaveLoadDialog::on_confirm_clicked() {
         }
         accept();
     } else {
-        // 空库时列表没有任何项，这里就是唯一的拦截点。
+        // 同步确认时再次检查当前选择。
         if (!list_widget_->currentItem()) {
             QMessageBox::warning(this, QStringLiteral("错误"), QStringLiteral("请选择一个存档"));
             return;

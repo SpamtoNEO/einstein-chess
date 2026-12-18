@@ -43,7 +43,7 @@ public:
     /// @brief 开新局：重置对局状态，提交双方布阵后刷新界面。
     /// @param human_side 人类的阵营，另一阵营自动交给 AI
     /// @param human_layout 人类布阵，下标 0~5 对应 Board::setup_custom 的落位顺序
-    /// @param opponent 布阵对话框选定的对手，整局保持不变
+    /// @param opponent 布阵页选定的对手，整局保持不变
     void start_new_game(core::Side human_side, const core::Board::Layout& human_layout,
                         ai::Opponent opponent);
     /// @brief 用存档快照覆盖当前对局；若快照停在 AI 回合会立刻把回合交给 AI。

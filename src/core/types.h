@@ -13,8 +13,6 @@
 namespace core {
 
 /// @brief 棋盘坐标。
-/// @warning 改动 x/y 的语义必须同步修改 BoardWidget 的坐标换算与 SetupDialog 的区域判断，
-///          否则点击位置与棋子落点会错位。
 struct Pos {
     std::size_t x{};  ///< 行号，合法范围 [0, Board::kSize)
     std::size_t y{};  ///< 列号，合法范围 [0, Board::kSize)

@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include <QPushButton>
 #include <QWidget>
 
 namespace gui {
@@ -20,14 +19,10 @@ public:
     explicit MenuWidget(QWidget* parent = nullptr);
 
 signals:
-    /// @brief 用户点了“开始新游戏”；接收方负责弹布阵对话框并切到对局页。
+    /// @brief 用户点了“开始新游戏”；接收方负责切换到布阵页。
     void start_game_clicked();
     /// @brief 用户点了“读取存档”；接收方负责弹存档列表并载入选中的记录。
     void load_game_clicked();
-
-private:
-    QPushButton* start_btn_ = nullptr;  ///< 开始新游戏，沿用 style.qss 的蓝色主按钮配色
-    QPushButton* load_btn_ = nullptr;   ///< 读取存档，单独压成灰底以弱化视觉权重
 };
 
 }  // namespace gui
