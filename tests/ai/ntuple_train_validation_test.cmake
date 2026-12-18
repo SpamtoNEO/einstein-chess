@@ -2,7 +2,7 @@
 include("${CMAKE_CURRENT_LIST_DIR}/../support/test_directory.cmake")
 
 file(MAKE_DIRECTORY "${work}/data")
-set(bundled "${work}/data/ntuple_einstein_v3.bin")
+set(bundled "${work}/data/ntuple_einstein.bin")
 file(WRITE "${bundled}" "original model")
 
 function(run_case name expected)

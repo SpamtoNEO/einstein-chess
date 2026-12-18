@@ -13,6 +13,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -26,8 +27,9 @@ namespace ai::detail {
 
 namespace {
 
-constexpr std::array<char, 8> kMagic = {'E', 'N', 'T', 'U', 'P', 'L', 'E', '2'};
+constexpr std::string_view kMagic = "EINTUPLE";
 constexpr std::uint32_t kVersion = 3;
+constexpr char kDefaultWeightsPath[] = "data/ntuple_einstein.bin";
 
 // 把二维坐标转成棋盘线性下标；布局只依赖 Board::kSize。
 constexpr std::uint8_t cell_index(int x, int y) {
@@ -177,13 +179,12 @@ NtupleWeights NtupleWeights::load(const std::string& path) {
         throw std::runtime_error("n-tuple 权重文件过短: " + path);
     }
 
-    std::size_t offset = 0;
-    for (const char expected : kMagic) {
-        if (bytes[offset] != static_cast<std::uint8_t>(expected)) {
-            throw std::runtime_error("n-tuple 权重文件 magic 不符: " + path);
-        }
-        ++offset;
+    // 旧权重也用独立的 version 字段，文件标识只用于辨认类型。
+    const std::string_view magic(reinterpret_cast<const char*>(bytes.data()), kMagic.size());
+    if (magic != kMagic && magic != "ENTUPLE2") {
+        throw std::runtime_error("n-tuple 权重文件 magic 不符: " + path);
     }
+    std::size_t offset = kMagic.size();
     const std::uint32_t version = read_u32(bytes, offset);
     const std::uint32_t tuple_count = read_u32(bytes, offset);
     const std::uint32_t tuple_size = read_u32(bytes, offset);
@@ -250,9 +251,7 @@ void NtupleWeights::save(const std::string& path) const {
     }
 
     std::vector<std::uint8_t> bytes;
-    bytes.reserve(kMagic.size() + 5U * sizeof(std::uint32_t) +
-                  kNtupleTupleCount * kNtupleTupleSize + kNtupleWeightCount * sizeof(float) +
-                  sizeof(std::uint64_t));
+    bytes.reserve(kWeightFileSize);
     for (const char byte : kMagic) {
         bytes.push_back(static_cast<std::uint8_t>(byte));
     }
@@ -377,19 +376,14 @@ std::string default_ntuple_weights_path() {
         return env;
     }
 
-    const std::array<std::string, 4> candidates = {
-        "data/ntuple_einstein_v3.bin",
-        "../data/ntuple_einstein_v3.bin",
-        "../../data/ntuple_einstein_v3.bin",
-        "../../../data/ntuple_einstein_v3.bin",
-    };
-    for (const std::string& candidate : candidates) {
+    for (const char* prefix : {"", "../", "../../", "../../../"}) {
+        const std::string candidate = std::string(prefix) + kDefaultWeightsPath;
         std::ifstream input(candidate, std::ios::binary);
         if (input) {
             return candidate;
         }
     }
-    return candidates.front();
+    return kDefaultWeightsPath;
 }
 
 const NtupleWeights& cached_ntuple_weights(const std::string& path) {

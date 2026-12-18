@@ -41,6 +41,15 @@ void write_bytes(const char* path, const std::vector<std::uint8_t>& bytes) {
                  static_cast<std::streamsize>(bytes.size()));
 }
 
+// 改动测试数据后重算校验和，确保加载器确实检查了目标字段。
+void update_checksum(std::vector<std::uint8_t>& bytes) {
+    const std::size_t payload_size = bytes.size() - sizeof(std::uint64_t);
+    const std::uint64_t checksum = ai::detail::fnv1a64(bytes.data(), payload_size);
+    for (std::size_t i = 0; i < sizeof(checksum); ++i) {
+        bytes[payload_size + i] = static_cast<std::uint8_t>(checksum >> (8 * i));
+    }
+}
+
 bool load_throws(const char* path) {
     try {
         [[maybe_unused]] const ai::detail::NtupleWeights& ignored =
@@ -93,10 +102,7 @@ void check_nonfinite_weights(const std::vector<std::uint8_t>& valid_bytes) {
     const std::size_t weight_offset = payload_size - ai::detail::kNtupleWeightCount * sizeof(float);
     const float nan_weight = std::nanf("");
     std::memcpy(nan_bytes.data() + weight_offset, &nan_weight, sizeof(float));
-    const std::uint64_t checksum = ai::detail::fnv1a64(nan_bytes.data(), payload_size);
-    for (std::size_t i = 0; i < sizeof(std::uint64_t); ++i) {
-        nan_bytes[payload_size + i] = static_cast<std::uint8_t>(checksum >> (8 * i));
-    }
+    update_checksum(nan_bytes);
     write_bytes(kNtuplePath, nan_bytes);
     expect(load_throws(kNtuplePath), "n-tuple 加载拒绝校验和正确但含 NaN 的权重");
     write_bytes(kNtuplePath, valid_bytes);
@@ -129,6 +135,24 @@ void check_move_replay(const core::GameState& state) {
            "期望搜索 + n-tuple 着法合法");
 }
 
+void check_weight_header(const std::vector<std::uint8_t>& valid_bytes) {
+    constexpr std::size_t kMagicSize = 8;
+    expect(std::memcmp(valid_bytes.data(), "EINTUPLE", kMagicSize) == 0,
+           "新权重使用无版本号的标识");
+
+    auto legacy = valid_bytes;
+    std::memcpy(legacy.data(), "ENTUPLE2", kMagicSize);
+    update_checksum(legacy);
+    write_bytes(kNtuplePath, legacy);
+    expect(!load_throws(kNtuplePath), "旧标识下的同版权重仍可加载");
+
+    legacy[kMagicSize] ^= 1U;
+    update_checksum(legacy);
+    write_bytes(kNtuplePath, legacy);
+    expect(load_throws(kNtuplePath), "旧标识不能绕过格式版本检查");
+    write_bytes(kNtuplePath, valid_bytes);
+}
+
 void check_corrupt_files(const std::vector<std::uint8_t>& valid_bytes) {
     std::vector<std::uint8_t> corrupt = valid_bytes;
     corrupt.back() ^= 0xFFU;
@@ -137,6 +161,7 @@ void check_corrupt_files(const std::vector<std::uint8_t>& valid_bytes) {
 
     corrupt = valid_bytes;
     corrupt.front() ^= 0xFFU;
+    update_checksum(corrupt);
     write_bytes(kNtuplePath, corrupt);
     expect(load_throws(kNtuplePath), "n-tuple magic 损坏被拒绝");
 
@@ -169,6 +194,7 @@ void search_cases::check_ntuple_weights() {
     put_piece(state, {4, 4}, core::Side::Blue, 1);
 
     check_weight_values(state, valid_bytes);
+    check_weight_header(valid_bytes);
     check_nonfinite_weights(valid_bytes);
     check_move_replay(state);
     check_corrupt_files(valid_bytes);

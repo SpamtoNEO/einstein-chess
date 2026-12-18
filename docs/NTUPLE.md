@@ -82,7 +82,7 @@ cmake --build build --target einstein_train_ntuple --parallel 8
 
 | 字段 | 长度 | 说明 |
 | ---- | ---: | ---- |
-| magic | 8 字节 | `ENTUPLE2` |
+| magic | 8 字节 | `EINTUPLE` |
 | version | 4 字节 | 当前为 3 |
 | tuple_count | 4 字节 | 8 |
 | tuple_size | 4 字节 | 4 |
@@ -92,13 +92,14 @@ cmake --build build --target einstein_train_ntuple --parallel 8
 | 权重 | 228488 × 4 字节 | `float32`，行主序 |
 | checksum | 8 字节 | 前面对全部字节的标准 FNV-1a 64 位哈希（偏移基 `14695981039346656037`、质数 `1099511628211`） |
 
-[加载器](../src/ai/ntuple.cpp)分别检查文件标识和版本号。`ENTUPLE2` 末尾的数字不代表版本字段。
+新文件统一写入 `EINTUPLE`，格式版本只由 `version` 字段表示。
+[加载器](../src/ai/ntuple.cpp)也接受使用旧标识 `ENTUPLE2` 的第 3 版权重。
 头部计数、文件长度、校验和及每组格子的位置和顺序都必须匹配，权重必须是有限数。
 加载失败会抛出异常。程序按文件路径和最后修改时间复用已加载的权重。
 
 默认路径由 `ai::detail::default_ntuple_weights_path()` 决定：先看环境变量
 `EINSTEIN_NTUPLE_WEIGHTS`，否则按当前工作目录依次尝试 `data/`、`../data/`、`../../data/`、
-`../../../data/` 下的 `ntuple_einstein_v3.bin`。GUI 启动时会把工作目录切到可执行文件目录，CLI
+`../../../data/` 下的 `ntuple_einstein.bin`。GUI 启动时会把工作目录切到可执行文件目录，CLI
 与 `einstein_match` 则沿用调用者的工作目录；需要换权重时设置环境变量或在
 `ai::PlayerConfig::weights_path` 里指定路径。
 
@@ -108,8 +109,8 @@ cmake --build build --target einstein_train_ntuple --parallel 8
 ## 7. 配置与测量
 
 GUI 和 CLI 在[自定义对手](USAGE.md#自定义对手)中选择 n-tuple 评估。
-[存档](SAVE_FORMAT.md)记录显式选择的绝对路径，留空时在续玩时重新查找默认权重。
-同一路径下的权重内容若有变化，电脑走法也可能改变。
+[存档](SAVE_FORMAT.md)记录显式选择的绝对路径，权重改名后仍需在原路径保留一份才能续玩。
+留空时自动查找默认权重。权重内容若有变化，电脑走法也可能改变。
 配对赛可用 `--search-a mcts --eval-a ntuple` 或 `--search-a search --eval-a ntuple`。
 
 按[配对比赛](MATCH.md)的协议比较权重时，固定搜索算法、预算、种子与布阵，换色后按组统计。

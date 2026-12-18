@@ -42,7 +42,7 @@ cmake --build build --target einstein_gui --parallel 8
 
 换电脑演示时保留程序旁的 `data/` 目录，另备编译器运行库，图形界面还需 Qt。
 Windows 和 Linux 从可执行文件旁查表，其他本地平台从工作目录查表。
-[仓库中的权重](../data/ntuple_einstein_v3.bin)不会自动复制。若要在仓库外演示 n-tuple，还需按[权重查找规则](NTUPLE.md#6-权重文件)另行放置。
+[仓库中的权重](../data/ntuple_einstein.bin)不会自动复制。若要在仓库外演示 n-tuple，还需按[权重查找规则](NTUPLE.md#6-权重文件)另行放置。
 Botzone 需要把表上传到用户存储空间，设置见[协议说明](BOTZONE.md)。
 
 ## 无 GUI 构建
