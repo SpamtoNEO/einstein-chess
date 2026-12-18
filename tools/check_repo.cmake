@@ -61,7 +61,7 @@ function(check_links path text)
 endfunction()
 
 foreach(path IN LISTS files)
-    if(path MATCHES "^third_party/" OR path MATCHES "\\.(png|jpg|jpeg|gif|ico|db|exe|dll|bin)$")
+    if(path MATCHES "^third_party/" OR path MATCHES "\\.(png|jpg|jpeg|gif|ico|mp3|wav|db|exe|dll|bin)$")
         continue()
     endif()
     set(file "${root}/${path}")
