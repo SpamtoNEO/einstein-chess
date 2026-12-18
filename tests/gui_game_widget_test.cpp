@@ -76,11 +76,32 @@ core::GameState winning_state() {
         {{core::Pos{3, 4}, core::Side::Red, 3}, {core::Pos{4, 0}, core::Side::Blue, 1}}, 3);
 }
 
+void check_computer_capture() {
+    // 蓝方只剩一枚棋子，唯一走法是进角吃掉红 2。
+    auto state = test_support::make_thinking_state(core::Side::Blue, 1);
+    test_support::put_piece(state, {1, 0}, core::Side::Blue, 1);
+    test_support::put_piece(state, {0, 0}, core::Side::Red, 2);
+    gui::GameWidget widget;
+    widget.set_action_delays(0, 0, 0);
+    auto* history = widget.findChild<QListWidget*>("historyList");
+    int captures = 0;
+    QObject::connect(&widget, &gui::GameWidget::piece_moved,
+                     [&](bool captured, bool won) { captures += captured && !won; });
+    widget.load_game_state(state, ai::Level::Random, {});
+    test_support::expect(
+        history &&
+            test_support::wait_until([&] { return history->count() == 1; }, 3000, "电脑吃子") &&
+            history->item(0)->text().contains(QStringLiteral("电脑 B1 (1,0)→(0,0) 吃 R2")),
+        "电脑落子保留走子方和落子前的目标棋子");
+    test_support::expect(captures == 1, "电脑吃子只通知一次，不触发玩家获胜音效");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     const test_support::TestDirectory sandbox;
+    check_computer_capture();
 
     gui::GameWidget widget;
     int moves = 0;

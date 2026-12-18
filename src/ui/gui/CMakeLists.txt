@@ -16,6 +16,7 @@ add_library(einstein_gui_lib STATIC
     components/board_widget.cpp
     components/setup_board.cpp
     components/dice_widget.cpp
+    components/move_history.cpp
     components/result_overlay.cpp
     components/toast_widget.cpp
 

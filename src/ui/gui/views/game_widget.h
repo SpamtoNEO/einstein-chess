@@ -4,7 +4,6 @@
 #pragma once
 
 #include <QLabel>
-#include <QListWidget>
 #include <QPushButton>
 #include <QString>
 #include <QThread>
@@ -23,8 +22,11 @@
 #include "services/ai_worker.h"
 #include "storage/save_manager.h"
 
+class QHBoxLayout;
+
 namespace gui {
 
+class MoveHistory;
 class ResultOverlay;
 
 /// @brief 对局主界面，左侧棋盘，右侧骰子与历史记录，顶部提示当前回合。
@@ -90,6 +92,9 @@ private slots:
     void on_save_clicked();
 
 private:
+    QHBoxLayout* make_toolbar(const AudioActions& audio);
+    QWidget* make_side_panel();
+
     /// @brief 接管准备好的对局，重置界面并按当前行棋方安排下一步。
     void enter_game(core::Game&& game, ai::Opponent opponent);
 
@@ -124,17 +129,13 @@ private:
     void start_ai_search();
     /// @brief 结果到达、展示结束、保存关闭三个条件都满足时才处理本手。
     void finish_ai_turn();
-    /// @brief 落子后刷新棋盘、保存现场，再展示胜负或安排下一回合。
-    void after_move(bool captured);
+    /// @brief 走子失败时返回原因，成功时统一记录、刷新并安排下一回合。
+    [[nodiscard]] std::optional<QString> try_move(core::Move move);
     /// @brief 用悬浮 Toast 提示一句，到期自动消失。
     /// @param msg 提示正文
     void show_message(const QString& msg);
     /// @brief 若轮到电脑就安排回合，读入已掷骰的局面时直接开始搜索。
     void trigger_ai_if_needed();
-    /// @brief 向历史列表追加一行并滚动到底部。
-    /// @param text 形如“你 R3 (0,1)→(1,1) 吃 B3”的一行文本，由 format_move 生成
-    /// @param is_player 人类的一手用亮色，电脑的一手用次色，扫一眼就能分清回合归属
-    void add_history_log(const QString& text, bool is_player);
     /// @brief 把当前局面、档位与随机流写进现场快照；失败只告警一次，不打断对局。
     /// @note 布阵阶段的局面会被 save_game 拒绝，这里当作“暂无可用快照”直接跳过。
     void snapshot_scene() noexcept;
@@ -150,21 +151,19 @@ private:
     /// @return 从本回合合法走法中筛选出的落点，含己方棋子所在格
     std::vector<core::Pos> get_reachable_positions(core::Pos from) const;
 
-    core::Game game_;                        ///< 唯一的对局对象，所有规则进出的门
-    ai::Opponent opponent_;                  ///< 本局对手，开新局或读档时替换
-    bool game_aborted_{false};               ///< true 时对局因电脑回合异常而中止，禁止继续操作
-    QString abort_reason_;                   ///< 中止原因，仅在 game_aborted_ 为 true 时有效
-    BoardWidget* board_widget_ = nullptr;    ///< 棋盘绘制者，也是 cell_clicked 的来源
-    DiceWidget* dice_widget_ = nullptr;      ///< 骰子点数展示，nullopt 表示未掷
-    QLabel* status_label_ = nullptr;         ///< 顶部状态文案
-    QLabel* turn_pill_ = nullptr;            ///< 回合徽标，常驻显示“你 / 电脑”，颜色随状态变
-    ToastWidget* toast_ = nullptr;           ///< 悬浮提示，构造末尾创建并先隐藏
-    ResultOverlay* result_ = nullptr;        ///< 本局最后一手落定后才显示
-    QPushButton* roll_btn_ = nullptr;        ///< 掷骰子，可用性完全由 update_ui() 决定
-    QPushButton* exit_btn_ = nullptr;        ///< 返回主页，任何时候都可用
-    QPushButton* save_btn_ = nullptr;        ///< 保存；未开局/中止时禁用，其余时刻可点
-    QLabel* empty_history_ = nullptr;        ///< 尚无走子记录时显示
-    QListWidget* history_list_ = nullptr;    ///< 走子历史，按发生顺序追加
+    core::Game game_;                      ///< 唯一的对局对象，所有规则进出的门
+    ai::Opponent opponent_;                ///< 本局对手，开新局或读档时替换
+    bool game_aborted_{false};             ///< true 时对局因电脑回合异常而中止，禁止继续操作
+    QString abort_reason_;                 ///< 中止原因，仅在 game_aborted_ 为 true 时有效
+    BoardWidget* board_widget_ = nullptr;  ///< 棋盘绘制者，也是 cell_clicked 的来源
+    DiceWidget* dice_widget_ = nullptr;    ///< 骰子点数展示，nullopt 表示未掷
+    QLabel* status_label_ = nullptr;       ///< 顶部状态文案
+    QLabel* turn_pill_ = nullptr;          ///< 回合徽标，常驻显示“你 / 电脑”，颜色随状态变
+    ToastWidget* toast_ = nullptr;         ///< 悬浮提示，构造末尾创建并先隐藏
+    ResultOverlay* result_ = nullptr;      ///< 本局最后一手落定后才显示
+    QPushButton* roll_btn_ = nullptr;      ///< 掷骰子，可用性完全由 update_ui() 决定
+    QPushButton* save_btn_ = nullptr;      ///< 保存；未开局/中止时禁用，其余时刻可点
+    MoveHistory* history_ = nullptr;
     std::optional<core::Pos> selected_pos_;  ///< 人类已选起点；nullopt 表示未选
 
     QThread ai_thread_;

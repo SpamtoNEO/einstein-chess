@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "ai/ai.h"
+#include "components/move_history.h"
 #include "components/result_overlay.h"
 #include "core/rules.h"
 #include "dialogs/panel_dialog.h"
@@ -33,38 +34,6 @@
 #include "theme.h"
 
 namespace gui {
-
-namespace {
-
-/// @brief 把一次走子格式化成历史列表的一行，例如 `你 R3 (1,2)→(2,3) 吃 B5`。
-/// @param actor 行动方文案（“你”或“电脑”）
-/// @param before 走子之前的局面快照：落子后棋盘上就查不到被吃的棋子了
-/// @param from 起点
-/// @param to 终点
-QString format_move(const QString& actor, const core::GameState& before, core::Pos from,
-                    core::Pos to) {
-    const auto moving = before.board.at(from);
-    const auto captured = before.board.at(to);
-    // 规则允许吃己方棋子，所以“吃”后面可能是己方编号，这里不区分敌我。
-    QString line =
-        QStringLiteral("%1 %2%3 (%4,%5)→(%6,%7)")
-            .arg(actor)
-            .arg(moving.side == core::Side::Red ? QStringLiteral("R") : QStringLiteral("B"))
-            .arg(moving.id)
-            .arg(static_cast<int>(from.x))
-            .arg(static_cast<int>(from.y))
-            .arg(static_cast<int>(to.x))
-            .arg(static_cast<int>(to.y));
-    if (captured.side != core::Side::None) {
-        line +=
-            QStringLiteral(" 吃 %1%2")
-                .arg(captured.side == core::Side::Red ? QStringLiteral("R") : QStringLiteral("B"))
-                .arg(captured.id);
-    }
-    return line;
-}
-
-}  // namespace
 
 GameWidget::GameWidget(QWidget* parent, const AudioActions& audio)
     : QWidget(parent), roll_timer_(this), ai_timer_(this) {
@@ -80,87 +49,20 @@ GameWidget::GameWidget(QWidget* parent, const AudioActions& audio)
     main_layout->setContentsMargins(20, 16, 20, 20);
     main_layout->setSpacing(16);
 
-    // 顶栏左边提示回合，右边放声音开关、保存和返回主页。
-    auto* top_layout = new QHBoxLayout();
-    top_layout->setSpacing(12);
+    main_layout->addLayout(make_toolbar(audio));
 
-    turn_pill_ = new QLabel(QStringLiteral("—"), this);
-    turn_pill_->setObjectName("turnPill");
-    turn_pill_->setAlignment(Qt::AlignCenter);
-
-    // 对应 style.qss 里的 QLabel#statusLabel。
-    status_label_ = new QLabel(QStringLiteral("等待开始游戏…"), this);
-    status_label_->setObjectName("statusLabel");
-
-    save_btn_ = new QPushButton(QStringLiteral("保存"), this);
-    exit_btn_ = new QPushButton(QStringLiteral("返回主页"), this);
-    save_btn_->setMinimumHeight(36);
-    exit_btn_->setMinimumHeight(36);
-    save_btn_->setMinimumWidth(76);
-    exit_btn_->setMinimumWidth(92);
-
-    top_layout->addWidget(turn_pill_);
-    top_layout->addWidget(status_label_);
-    top_layout->addStretch();
-    audio.add_to(*top_layout);
-    top_layout->addWidget(save_btn_);
-    top_layout->addWidget(exit_btn_);
-    main_layout->addLayout(top_layout);
-
-    // ---- 正文：左侧棋盘，右侧一条固定宽度的信息面板 ----
-    auto* content_layout = new QHBoxLayout();
+    auto* content_layout = new QHBoxLayout;
     content_layout->setSpacing(16);
-
     board_widget_ = new BoardWidget(this);
-    dice_widget_ = new DiceWidget(this);
-    history_list_ = new QListWidget(this);
-    history_list_->setObjectName("historyList");
-    // 空提示放在视口上，不占用行号，也不参与记录计数。
-    auto* empty_layout = new QVBoxLayout(history_list_->viewport());
-    empty_history_ = new QLabel(QStringLiteral("暂无记录"), history_list_->viewport());
-    empty_history_->setObjectName("emptyHistory");
-    empty_layout->addWidget(empty_history_, 0, Qt::AlignCenter);
-
-    // 面板用 QFrame 而不是裸 QWidget：QFrame 能可靠地吃到 QSS 的背景与描边。
-    auto* side_panel = new QFrame(this);
-    side_panel->setObjectName("sidePanel");
-    side_panel->setFixedWidth(248);
-    auto* side_layout = new QVBoxLayout(side_panel);
-    side_layout->setContentsMargins(16, 16, 16, 16);
-    side_layout->setSpacing(12);
-
-    auto* history_title = new QLabel(QStringLiteral("对局记录"), side_panel);
-    history_title->setObjectName("sectionLabel");
-
-    // 掷骰子是全局唯一主操作，放在骰子正下方，和它看的点数在一起。
-    roll_btn_ = new QPushButton(QStringLiteral("掷骰子"), side_panel);
-    roll_btn_->setProperty("hasOwnSound", true);
-    roll_btn_->setMinimumHeight(44);
-    theme::set_variant(roll_btn_, QStringLiteral("primary"));
-
-    side_layout->addWidget(dice_widget_);
-    side_layout->addWidget(roll_btn_);
-    side_layout->addSpacing(6);
-    side_layout->addWidget(history_title);
-    side_layout->addWidget(history_list_, 1);
-
     content_layout->addWidget(board_widget_, 1);
-    content_layout->addWidget(side_panel);
+    content_layout->addWidget(make_side_panel());
     main_layout->addLayout(content_layout, 1);
-
-    connect(roll_btn_, &QPushButton::clicked, this, &GameWidget::on_roll_dice_clicked);
-    connect(exit_btn_, &QPushButton::clicked, this, &GameWidget::on_exit_clicked);
-    connect(save_btn_, &QPushButton::clicked, this, &GameWidget::on_save_clicked);
     connect(board_widget_, &BoardWidget::cell_clicked, this, &GameWidget::on_cell_clicked);
 
     roll_timer_.setSingleShot(true);
     ai_timer_.setSingleShot(true);
     connect(&roll_timer_, &QTimer::timeout, this, &GameWidget::on_roll_dice_timeout);
     connect(&ai_timer_, &QTimer::timeout, this, &GameWidget::handle_ai_turn);
-
-    // 初始禁用；之后每次都由 update_ui() 按阶段重判。
-    roll_btn_->setEnabled(false);
-    save_btn_->setEnabled(false);
 
     // 临时提示只占自身大小，结算层覆盖整个对局页。
     toast_ = new ToastWidget(this);
@@ -181,6 +83,65 @@ GameWidget::~GameWidget() {
     cancel_pending_actions();
     ai_thread_.quit();
     ai_thread_.wait();
+}
+
+QHBoxLayout* GameWidget::make_toolbar(const AudioActions& audio) {
+    auto* top_layout = new QHBoxLayout();
+    top_layout->setSpacing(12);
+
+    turn_pill_ = new QLabel(QStringLiteral("—"), this);
+    turn_pill_->setObjectName("turnPill");
+    turn_pill_->setAlignment(Qt::AlignCenter);
+
+    status_label_ = new QLabel(QStringLiteral("等待开始游戏…"), this);
+    status_label_->setObjectName("statusLabel");
+
+    save_btn_ = new QPushButton(QStringLiteral("保存"), this);
+    auto* exit_button = new QPushButton(QStringLiteral("返回主页"), this);
+    save_btn_->setMinimumHeight(36);
+    exit_button->setMinimumHeight(36);
+    save_btn_->setMinimumWidth(76);
+    exit_button->setMinimumWidth(92);
+
+    top_layout->addWidget(turn_pill_);
+    top_layout->addWidget(status_label_);
+    top_layout->addStretch();
+    audio.add_to(*top_layout);
+    top_layout->addWidget(save_btn_);
+    top_layout->addWidget(exit_button);
+    save_btn_->setEnabled(false);
+    connect(exit_button, &QPushButton::clicked, this, &GameWidget::on_exit_clicked);
+    connect(save_btn_, &QPushButton::clicked, this, &GameWidget::on_save_clicked);
+    return top_layout;
+}
+
+QWidget* GameWidget::make_side_panel() {
+    auto* side_panel = new QFrame(this);
+    side_panel->setObjectName("sidePanel");
+    side_panel->setFixedWidth(248);
+    auto* side_layout = new QVBoxLayout(side_panel);
+    side_layout->setContentsMargins(16, 16, 16, 16);
+    side_layout->setSpacing(12);
+
+    dice_widget_ = new DiceWidget(side_panel);
+    history_ = new MoveHistory(side_panel);
+    auto* history_title = new QLabel(QStringLiteral("对局记录"), side_panel);
+    history_title->setObjectName("sectionLabel");
+
+    roll_btn_ = new QPushButton(QStringLiteral("掷骰子"), side_panel);
+    roll_btn_->setProperty("hasOwnSound", true);
+    roll_btn_->setMinimumHeight(44);
+    theme::set_variant(roll_btn_, QStringLiteral("primary"));
+
+    side_layout->addWidget(dice_widget_);
+    side_layout->addWidget(roll_btn_);
+    side_layout->addSpacing(6);
+    side_layout->addWidget(history_title);
+    side_layout->addWidget(history_, 1);
+
+    roll_btn_->setEnabled(false);
+    connect(roll_btn_, &QPushButton::clicked, this, &GameWidget::on_roll_dice_clicked);
+    return side_panel;
 }
 
 void GameWidget::start_new_game(core::Side human_side, const core::Board::Layout& human_layout,
@@ -214,8 +175,7 @@ void GameWidget::enter_game(core::Game&& game, ai::Opponent opponent) {
     game_aborted_ = false;
     abort_reason_.clear();
     selected_pos_.reset();
-    history_list_->clear();
-    empty_history_->show();
+    history_->clear_moves();
     toast_->hide_now();
     update_ui();
     snapshot_scene();
@@ -320,17 +280,6 @@ void GameWidget::show_message(const QString& msg) {
     toast_->show_message(msg);
 }
 
-void GameWidget::add_history_log(const QString& text, bool is_player) {
-    // 序号由列表长度推出：双方交替落子，序号自然连续，不需要额外计数器。
-    const QString line =
-        QStringLiteral("%1  %2").arg(history_list_->count() + 1, 2, 10, QLatin1Char('0')).arg(text);
-    empty_history_->hide();
-    auto* item = new QListWidgetItem(line, history_list_);
-    // 人类一手亮、电脑一手暗：不必逐行读“你/电脑”也能分清回合归属。
-    item->setForeground(theme::color(is_player ? theme::kTextHi : theme::kTextMid));
-    history_list_->scrollToBottom();
-}
-
 bool GameWidget::can_player_move() const {
     const auto& state = game_.get_state();
     return !game_aborted_ && state.phase == core::Phase::Thinking &&
@@ -341,8 +290,7 @@ void GameWidget::on_cell_clicked(core::Pos pos) {
     if (!can_player_move()) {
         return;
     }
-    // 保留落子前的棋盘，历史记录需要知道被吃的是哪枚棋子。
-    const auto state = game_.get_state();
+    const auto& state = game_.get_state();
     // 格宽取整后可能剩下几像素，点击边缘留白时不能访问棋盘。
     if (pos.x >= core::Board::kSize || pos.y >= core::Board::kSize) {
         return;
@@ -369,26 +317,29 @@ void GameWidget::on_cell_clicked(core::Pos pos) {
     }
 
     // 允许吃己方棋子。先尝试落子，只有走法不合法时才把点击解释为改选。
-    const auto from = *selected_pos_;
-    try {
-        game_.make_move(from, pos);
-    } catch (const std::exception& e) {
+    if (const auto error = try_move({*selected_pos_, pos})) {
         if (can_select) {
             selected_pos_ = pos;
         } else {
             selected_pos_.reset();
-            show_message(QStringLiteral("移动失败: ") + QString::fromUtf8(e.what()));
+            show_message(QStringLiteral("移动失败: ") + *error);
         }
         update_ui();
-        return;
+    }
+}
+
+std::optional<QString> GameWidget::try_move(core::Move move) {
+    // 按值保留落子前的棋盘，走子后目标格里已经是另一枚棋子。
+    const auto before = game_.get_state();
+    try {
+        game_.make_move(move.from, move.to);
+    } catch (const std::exception& error) {
+        return QString::fromUtf8(error.what());
     }
 
     selected_pos_.reset();
-    add_history_log(format_move(QStringLiteral("你"), state, from, pos), true);
-    after_move(state.board.at(pos).side != core::Side::None);
-}
-
-void GameWidget::after_move(bool captured) {
+    history_->append_move(before, move);
+    const bool captured = before.board.at(move.to).side != core::Side::None;
     const auto& state = game_.get_state();
     emit piece_moved(captured, state.winner == state.player1_side);
     update_ui();
@@ -397,9 +348,10 @@ void GameWidget::after_move(bool captured) {
     if (state.phase == core::Phase::GameOver) {
         toast_->hide_now();
         result_->show_result(state);
-        return;
+    } else {
+        trigger_ai_if_needed();
     }
-    trigger_ai_if_needed();
+    return std::nullopt;
 }
 
 void GameWidget::trigger_ai_if_needed() {
@@ -532,19 +484,9 @@ void GameWidget::finish_ai_turn() {
         abort_game(QStringLiteral("电脑走子失败: %1").arg(*error));
         return;
     }
-    const auto move = std::get<core::Move>(result);
-    try {
-        // 落子前算好日志（落子后读不到被吃的棋子），但先不写列表，避免失败时留下假记录。
-        const auto& before = game_.get_state();
-        const auto captured = before.board.at(move.to).side != core::Side::None;
-        const QString log = format_move(QStringLiteral("电脑"), before, move.from, move.to);
-
-        game_.make_move(move.from, move.to);
-        add_history_log(log, false);
-        after_move(captured);
-    } catch (const std::exception& e) {
-        qDebug() << "AI 异常:" << e.what();
-        abort_game(QStringLiteral("电脑走子失败: %1").arg(QString::fromUtf8(e.what())));
+    if (const auto error = try_move(std::get<core::Move>(result))) {
+        qDebug() << "AI 异常:" << *error;
+        abort_game(QStringLiteral("电脑走子失败: %1").arg(*error));
     }
 }
 
