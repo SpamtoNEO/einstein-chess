@@ -47,8 +47,9 @@ void draw_shield(QPainter& painter, const QPixmap& shield, double split) {
 QPointF flight_offset(QPointF velocity, double spin, double seconds) {
     constexpr double kStep = 1.0 / 120.0;
     constexpr double kGravity = 1250.0;  // 逻辑像素 / 秒²，屏幕向下为正
-    constexpr double kEdgeDrag = 0.001;  // 合并空气密度、阻力系数、面积和质量，单位为逻辑像素的倒数
-    constexpr double kFaceDrag = 0.007;
+    // 两个系数都合并了空气密度、阻力系数、面积和质量，单位为逻辑像素的倒数。
+    constexpr double kEdgeDrag = 0.0015;
+    constexpr double kFaceDrag = 0.0105;
     QPointF offset;
     for (double t = 0; t < seconds; t += kStep) {
         const double dt = std::min(kStep, seconds - t);
@@ -69,14 +70,15 @@ void draw_confetti(QPainter& painter, int elapsed_ms) {
         return;
     }
     // 每帧用同一种子还原发射参数，不消耗对局的随机数。
+    constexpr double kLaunchScale = 0.5;
     const double seconds = elapsed_ms / 1000.0;
     QRandomGenerator burst(1);
     painter.setPen(Qt::NoPen);
     painter.setOpacity(std::min(1.0, (kFlightMs - elapsed_ms) / 400.0));
     for (int i = 0; i < 36; ++i) {
         const int side = i % 2 == 0 ? -1 : 1;
-        const double vx = side * burst.bounded(270, 960);
-        const double vy = -burst.bounded(480, 1260);
+        const double vx = side * burst.bounded(270, 960) * kLaunchScale;
+        const double vy = -burst.bounded(480, 1260) * kLaunchScale;
         const double spin = burst.bounded(6, 16);
         const double width = 5 * std::abs(std::cos(spin * seconds));
         const int length = burst.bounded(6, 13);
