@@ -86,7 +86,7 @@ inline const auto kBotzoneConfig = [] {
     return config;
 }();
 
-/// @brief 默认布阵：己方第 i 个初始格放 `layout[i]` 号棋子。
+/// @brief 电脑各档位共用的固定布阵，按己方初始格的顺序排列棋子编号。
 /// @note `{1,2,5,6,3,4}` 与 `{6,5,2,1,4,3}` 在规则下完全等价：把棋子号码映射为 7-k、
 ///       同时把骰面映射为 7-d，"骰到几走几、死了找左右邻居"的选子规则逐条对应，
 ///       因此两者是同一个布阵的两种写法。
@@ -170,12 +170,12 @@ private:
 
 /// @brief 按搜索/评估组合选择一步走法。
 /// @param state 当前对局状态，只读
-/// @param config 组合配置；`Random` 只能与 `Race` 组合
+/// @param config 通过 is_valid_player_config() 校验的算法与评估配置。
 /// @param cache 可选的对局缓存。留空时每次决策独立，重放固定节点预算时应留空。
 /// @param cancelled 本次请求的取消标志，可留空。调用方须保持它有效至决策结束。
 /// @return 一步合法走法
 /// @throws SearchCancelled 检测到调用方取消
-/// @throws std::invalid_argument 组合非法、阶段不对或没有合法着法
+/// @throws std::invalid_argument 局面或配置非法、阶段不对或没有合法着法。
 /// @throws std::runtime_error 所需的四子表或 n-tuple 权重缺失、格式不符或校验失败
 [[nodiscard]] core::Move decide_move(const core::GameState& state, const PlayerConfig& config,
                                      SearchCache* cache = nullptr,

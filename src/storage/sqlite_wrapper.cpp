@@ -16,8 +16,7 @@ namespace storage {
 
 namespace {
 
-// 统一检查 sqlite3_bind_* 的返回码。绑定失败通常意味着参数下标越界、内存
-// 不足或语句已失效；不在这里暴露，错误会拖到 step 阶段并伪装成别的故障。
+// 绑定时立即报告出错的参数操作，避免到执行语句时才发现数据不完整。
 void check_bind(int rc, sqlite3_stmt* stmt) {
     if (rc != SQLITE_OK) {
         throw std::runtime_error("绑定参数失败: " +

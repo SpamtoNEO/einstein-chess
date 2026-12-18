@@ -48,7 +48,7 @@ struct Options {
     std::uint32_t seed = benchmark::kDefaultSeed;  ///< 基准种子
     LayoutSource layouts_a;                        ///< A 方布阵来源
     LayoutSource layouts_b;                        ///< B 方布阵来源
-    std::string start_from;                        ///< 起始局面文件；空表示从空盘开
+    std::string start_from;                        ///< 起始局面文件，留空时按双方布阵来源开局
     int max_plies = benchmark::kDefaultMaxPlies;   ///< 单局手数上限
     std::string csv_path;                          ///< 逐局 CSV 输出路径
     std::vector<std::string> report_paths;         ///< 报告模式读入的 CSV

@@ -74,10 +74,10 @@ public:
     /// @brief 可写权重，供离线训练器更新。
     [[nodiscard]] std::vector<float>& weights() noexcept;
 
-    /// @brief 计算当前行棋方视角的胜率。
+    /// @brief 从指定阵营的视角估计胜率。
     /// @param state 当前对局状态
-    /// @param perspective 评估视角的一方；与行棋方不同则返回 1 - v
-    /// @return [0, 1] 的胜率；无行棋方时返回 0.5，终局返回 0/1
+    /// @param perspective 评估视角。与当前行棋方相反时取互补概率。
+    /// @return 终局先按胜者返回 0 或 1。非终局缺少行棋方或评估视角时返回 0.5。
     [[nodiscard]] double value(const core::GameState& state, core::Side perspective) const;
 
     /// @brief 当前行棋方视角下，8 个 tuple 的查找表下标。

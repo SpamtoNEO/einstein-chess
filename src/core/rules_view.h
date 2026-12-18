@@ -11,7 +11,7 @@
 namespace core::rules {
 
 /// @brief 单步规则只依赖棋盘、行棋方与当前骰点，不依赖阶段/胜者/布阵标志。
-/// @note 引用成员只在下述对象存活期间有效；调用方负责生命周期。
+/// @note 棋盘由调用方持有，行棋方和骰点是构造视图时的值。
 struct RulesView {
     const Board& board;       ///< 只读棋盘
     Side side;                ///< 当前行棋方

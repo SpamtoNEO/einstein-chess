@@ -84,8 +84,8 @@ QWidget* setup_guide() {
     auto* page = new QWidget;
     auto* grid = help_grid(page);
     add_entry(*grid, QStringLiteral("直接开局"),
-              QStringLiteral("点“开始新游戏”，选阵营和对手。棋盘留空，点“按默认布阵开局”。红方从左"
-                             "上角先走，蓝方从右下角后走。"));
+              QStringLiteral("选好阵营和对手，留空棋盘，点“按默认布阵开局”。你的棋子按 1 到 6 "
+                             "排列，电脑使用固定布阵。红方从左上角先走，蓝方从右下角后走。"));
     add_entry(
         *grid, QStringLiteral("放棋"),
         QStringLiteral("点三角区的加号，按 1 到 6 "

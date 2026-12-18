@@ -44,12 +44,10 @@ Game::Game(std::uint32_t seed) : gen_(seed), seed_(seed) {
 }
 
 void Game::prepare_new_game(Side player1_side) {
-    // 发起方必须是实际可下棋的一方；允许 None 会让后续 submit_layout 把
-    // 所有提交都记到 player2_ready，游戏永远停在 LayOut。
+    // 发起方决定双方就绪标志的归属，须在重置旧局前校验。
     if (!is_playable_side(player1_side)) {
         throw std::invalid_argument("player1_side 必须是红方或蓝方");
     }
-    // 校验通过后再重置，失败时保留旧局（强异常保证）。
     game_state_ = GameState{};
     game_state_.player1_side = player1_side;
     game_state_.phase = Phase::LayOut;
@@ -81,7 +79,7 @@ void Game::submit_layout(Side side, const Board::Layout& layout) {
     // setup_custom 内部会校验 side 与排列合法性，非法时抛异常且不修改状态。
     game_state_.board.setup_custom(side, layout);
 
-    // 按"是否是我方"记录就绪标志，而不是按红蓝——AI 永远站在另一侧。
+    // 就绪标志按发起方和另一方区分，与执红或执蓝无关。
     if (side == game_state_.player1_side) {
         game_state_.player1_ready = true;
     } else {
@@ -237,16 +235,14 @@ RngState Game::rng_state() const noexcept {
 }
 
 void Game::restore_rng_state(RngState rng) {
-    // 已掷次数来自存档，必须先挡住离谱的值：重放是线性开销，手改出的
-    // 十亿次会让读档卡死。
+    // 恢复随机流的开销与掷骰次数成正比，先检查上限再改动当前状态。
     if (rng.rolls > kMaxRollCount) {
         throw std::invalid_argument("已掷次数超出 0.." + std::to_string(kMaxRollCount));
     }
     seed_ = rng.seed;
     roll_count_ = rng.rolls;
     gen_ = std::mt19937(rng.seed);
-    // std::uniform_int_distribution 可能消耗 1 或 2 个引擎输出，discard(rolls)
-    // 并不等于掷 rolls 次；这里按同一 draw_dice 重放，才能得到存档时的骰序位置。
+    // 一次掷骰可能消耗多个随机数。按掷骰次数重放，才能从存档位置继续。
     for (std::uint64_t i = 0; i < rng.rolls; ++i) {
         [[maybe_unused]] const int ignored = draw_dice();
     }
@@ -254,8 +250,7 @@ void Game::restore_rng_state(RngState rng) {
 }
 
 void Game::check_both_ready() {
-    // 只有布阵阶段才允许由"双方就绪"触发开局。否则 GameOver 之后再次提交
-    // 会把阶段改回 ThrowingDice，让已经结束的对局复活。
+    // 只有布阵阶段允许双方就绪触发开局。
     if (game_state_.phase != Phase::LayOut) {
         return;
     }

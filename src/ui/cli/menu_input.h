@@ -17,7 +17,7 @@ namespace cli {
 /// @brief 解析菜单里以 1 开始的编号。
 /// @param text 待解析的整行文本
 /// @param count 菜单项总数，由调用方按当前菜单传入
-/// @return 落在 1..count 内返回编号，否则返回 `std::nullopt`；空行由调用方处理
+/// @return 输入单个有效编号时返回该编号。空行和其他无效输入都返回 std::nullopt。
 /// @note 返回的是用户看到的编号而不是下标，调用方按 `编号 - 1` 取下标。
 [[nodiscard]] inline std::optional<int> menu_number(std::string_view text, int count) {
     const auto values = parse::integers<1>(text);

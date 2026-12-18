@@ -46,7 +46,7 @@ public:
     [[nodiscard]] Piece& at(const Pos& p);
 
     /// @brief 指定阵营的某个编号棋子是否还在场上。
-    /// @note 全盘扫描 25 格；空格编号为 0，因此 id=0 只在 side 为 None 时可能匹配。
+    /// @note 只查红蓝棋子。合法棋盘上编号 0 表示空格，查询空格不会命中。
     [[nodiscard]] bool has_piece(Side side, int id) const;
 
     /// @brief 定位指定阵营、指定编号棋子的坐标。
@@ -62,7 +62,7 @@ public:
 
     /// @brief 某方的初始区坐标表（按布阵落位顺序排列）。
     /// @param side 必须是红方或蓝方
-    /// @throws std::invalid_argument side 为 Side::None
+    /// @throws std::invalid_argument side 不是红方或蓝方。
     [[nodiscard]] static const std::array<Pos, kPiecesPerSide>& start_positions(Side side);
 
     /// @brief 查询某格在该方初始区中的落位序号。

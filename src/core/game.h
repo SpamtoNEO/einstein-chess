@@ -39,7 +39,7 @@ struct MoveRecord {
     Piece captured{};  ///< 空格用 Side::None 表示，允许吃己方棋子。
 };
 
-/// @brief 每走一步，所有棋子到目标角的曼哈顿距离之和至少减一。
+/// @brief 所有棋子到目标角的曼哈顿距离之和每手至少减一。按每枚棋子都在最远角取保守上界。
 inline constexpr std::size_t kMaxMoves = 2 * Board::kPiecesPerSide * 2 * (Board::kSize - 1);
 
 /// @brief 对局门面：持有当前局面、骰子随机流和已走的棋。
@@ -66,7 +66,7 @@ public:
 
     /// @brief 提交某一方的布阵结果。
     /// @param layout 1~6 的排列，语义见 Board::setup_custom
-    /// @throws std::logic_error 不在 LayOut 阶段、该方已提交过布阵
+    /// @throws std::logic_error 未指定发起方、已离开布阵阶段或该方已提交过布阵。
     /// @throws std::invalid_argument side 不是红蓝，或 layout 不是 1~6 的排列
     /// @note 双方都就绪后自动进入 ThrowingDice
     void submit_layout(Side side, const Board::Layout& layout);
@@ -90,7 +90,7 @@ public:
     [[nodiscard]] const GameSnapshot& start() const noexcept;
     /// @brief 从起点至今已成功落子的记录，按发生顺序排列。
     [[nodiscard]] const std::vector<MoveRecord>& history() const noexcept;
-    /// @brief 起点之后新掷出、尚未落子的骰点。
+    /// @brief 起点之后新掷出、尚未落子的骰点。起点自带的点数不在此重复记录。
     [[nodiscard]] std::optional<int> pending_dice() const noexcept;
 
     /// @brief 掷骰子并进入对应方的走子阶段。
@@ -103,14 +103,14 @@ public:
     /// @throws std::invalid_argument 走法非法（原因来自 rules::check_move）
     void make_move(Pos from, Pos to);
 
-    /// @brief 只读访问当前状态快照；引用生命周期与 Game 对象一致。
+    /// @brief 借用当前局面。引用随对局更新，若要保留落子前的状态，请复制返回值。
     [[nodiscard]] const GameState& get_state() const;
 
     /// @brief 本局骰子随机源使用的种子。
     /// @note 存档记录该值，读档端用“同一种子 + 已掷次数”还原骰序
     [[nodiscard]] std::uint32_t seed() const noexcept;
 
-    /// @brief 本局自构造以来掷骰的次数。
+    /// @brief 当前随机流已经掷骰的次数。开新局时清零，恢复随机流时采用存档中的计数。
     /// @note 读档端在还原种子后按该次数重放掷骰，得到与存档时相同的下一掷
     [[nodiscard]] std::uint64_t roll_count() const noexcept;
 

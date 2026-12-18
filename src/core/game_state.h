@@ -40,7 +40,8 @@ struct GameState {
         return static_cast<int>(phase);
     }
 
-    /// @brief 构造单步规则视图；不包含阶段、胜者与布阵标志。
+    /// @brief 借用当前棋盘，复制行棋方与骰点。局面改变后应重新取得视图。
+    /// @note 视图不能比原棋盘活得更久，勿保留从临时局面取得的视图。
     [[nodiscard]] rules::RulesView rules_view() const noexcept {
         return {board, current_side, current_dice};
     }

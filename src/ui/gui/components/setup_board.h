@@ -21,7 +21,7 @@ public:
 
     /// @brief 把所有棋子收回棋托。
     void clear();
-    /// @brief 按编号递增的顺序填入空位。空盘时得到默认布阵。
+    /// @brief 按编号递增顺序补齐空位，空盘时依次摆放 1 到 6 号。
     void fill_remaining();
 
     /// @brief 数组下标对应 start_positions，未摆的格子记为 0。

@@ -66,7 +66,7 @@ std::uint64_t hash_state(const core::GameState& state) {
 
 namespace detail {
 
-// 每个决策点一个独立引擎：输入只由种子与局面决定，因此决策与调用次数、调用顺序无关。
+// 每次从局面和本线程的种子重建引擎，抽签序列不受上一手消耗的随机数影响。
 std::mt19937 make_engine(const core::GameState& state) {
     const std::uint64_t mixed = hash_state(state) ^ g_seed;
     return std::mt19937(static_cast<std::uint32_t>(mixed ^ (mixed >> 32)));

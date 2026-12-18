@@ -165,7 +165,7 @@ RaceCodes RaceCodes::after(const core::Board& board, const core::Move& move) con
            distance_to_goal(move.to, moving.side) - distance_to_goal(move.from, moving.side));
     const auto& captured = board.at(move.to);
     if (captured.side != core::Side::None) {
-        // 被吃的棋子这一位要清零，吃己方棋子时两次更新落在同一个下标上。
+        // 自吃时，移动和吃子都更新己方编码，两个棋子各占一位。
         adjust(captured, -(distance_to_goal(move.to, captured.side) + 1));
     }
     return next;

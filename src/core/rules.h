@@ -133,11 +133,11 @@ private:
 /// @note 调用方已确认该格有可选棋子。按骰点选子请用 collect_legal_moves。
 [[nodiscard]] LegalMoveList collect_moves_from(Side side, Pos from);
 
-/// @brief 执行一步已经校验过的走子：落点被覆盖（即吃子），起点清空。
+/// @brief 校验并执行一步走子。落点原有的棋子会被吃掉，起点清空。
 /// @param board 要被修改的棋盘
 /// @param view 当前回合视图；`view.board` 必须引用同一个 `board`
 /// @param move 待执行的着法
-/// @throws std::invalid_argument check_move 判定非法时抛出，what() 为中文原因
+/// @throws std::invalid_argument 视图引用了另一块棋盘，或 check_move 判定走法非法。
 /// @note 只改棋盘；换手、判胜、清骰由 core::apply_move_and_settle 负责。
 void apply_move(Board& board, const RulesView& view, const Move& move);
 

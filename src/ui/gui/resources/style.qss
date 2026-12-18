@@ -46,7 +46,7 @@ QLabel {
     color: #FFF5E4;
 }
 
-/* 对局页顶部的状态文案：页面里最大的一行字 */
+/* 对局页顶部的状态文案 */
 QLabel#statusLabel {
     color: #FFF5E4;
     font-size: 19px;
