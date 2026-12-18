@@ -364,12 +364,16 @@ std::string default_ntuple_weights_path() {
 #pragma warning(push)
 #pragma warning(disable : 4996)
 #endif
+#ifdef _WIN32
+    const wchar_t* env = _wgetenv(L"EINSTEIN_NTUPLE_WEIGHTS");
+#else
     const char* env = std::getenv("EINSTEIN_NTUPLE_WEIGHTS");
+#endif
 #ifdef _MSC_VER
 #pragma warning(pop)
 #endif
     if (env != nullptr && env[0] != '\0') {
-        return env;
+        return std::filesystem::path(env).u8string();
     }
 
     for (const char* prefix : {"", "../", "../../", "../../../"}) {

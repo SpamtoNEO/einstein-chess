@@ -118,6 +118,25 @@ expect_contains(bad-max-plies "${MATCH_STDERR}" "--max-plies")
 run_match_tool(bad-weights 2 --weights-a nope.bin --param-a depth=2 --param-b depth=2 --games 2)
 expect_contains(bad-weights "${MATCH_STDERR}" "权重")
 
+# 让命令行、权重加载器和 CSV 读写都经过同一组非 ASCII 路径。
+set(model "评估 权重 ♞.bin")
+configure_file("${CMAKE_CURRENT_LIST_DIR}/../../data/ntuple_einstein.bin" "${work}/${model}" COPYONLY)
+string(ASCII 239 187 191 bom)
+file(WRITE "${work}/布阵 ♞.txt" "${bom}1-2-3-4-5-6\r\n")
+run_match_tool(weight-path 0 --games 2 --a search --param-a depth=1 --eval-a ntuple --weights-a "${model}"
+    --b random --layouts-a "file:布阵 ♞.txt" --csv "结果 ♞.csv")
+run_match_tool(csv-path 0 --report "结果 ♞.csv")
+expect_contains(csv-path "${MATCH_STDOUT}" "+ntuple")
+file(READ "${work}/结果 ♞.csv" unicode_csv)
+file(WRITE "${work}/带标记.csv" "${bom}${unicode_csv}")
+run_match_tool(csv-bom 0 --report "带标记.csv")
+set(ENV{EINSTEIN_NTUPLE_WEIGHTS} "${work}/${model}")
+run_match_tool(weight-env 0 --games 2 --param-a depth=1 --eval-a ntuple --b random)
+expect_contains(weight-env "${MATCH_STDOUT}" "+ntuple")
+unset(ENV{EINSTEIN_NTUPLE_WEIGHTS})
+run_match_tool(missing-path 2 --eval-a ntuple --weights-a "不存在 ♞.bin")
+expect_contains(missing-path "${MATCH_STDERR}" "不存在 ♞.bin")
+
 # 8) 配置中应记录时间预算。是否真的用完预算取决于当次搜索。
 run_match_tool(bad-time-budget 2 --param-a time_budget_ms=-1 --games 2)
 expect_contains(bad-time-budget "${MATCH_STDERR}" "超出范围")
@@ -176,8 +195,8 @@ expect_contains(limit "${MATCH_STDERR}" "不一致")
 
 # 起点数量相同仍可能是两个不同局面，不能只比较数量。
 foreach(die IN ITEMS 1 2)
-    file(WRITE "${work}/start.txt" "red;.,.,.,.,.,.,.,.,.,.,.,.,b6,.,.,.,.,.,r1,.,.,.,.,.,.;${die}\n")
-    run_match_tool(start 0 ${quick} --seed ${die} --start-from start.txt --csv start${die}.csv)
+    file(WRITE "${work}/起点 ♞.txt" "${bom}red;.,.,.,.,.,.,.,.,.,.,.,.,b6,.,.,.,.,.,r1,.,.,.,.,.,.;${die}\r\n")
+    run_match_tool(start 0 ${quick} --seed ${die} --start-from "起点 ♞.txt" --csv start${die}.csv)
 endforeach()
 run_match_tool(start-roundtrip 0 --report start1.csv)
 run_match_tool(start-conflict 1 --report start1.csv start2.csv)

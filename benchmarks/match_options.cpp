@@ -7,6 +7,7 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -19,6 +20,7 @@
 #include <utility>
 
 #include "ai/ntuple.h"
+#include "match_text.h"
 #include "parse/args.h"
 #include "parse/integer.h"
 #include "start_position.h"
@@ -123,18 +125,14 @@ constexpr std::size_t kAllLayouts = 720;
             return true;
         }
         case LayoutKind::File: {
-            std::ifstream in(source.path);
+            std::ifstream in(std::filesystem::u8path(source.path));
             if (!in) {
                 error = "无法读取布阵文件: " + source.path;
                 return false;
             }
             std::string line;
-            int line_number = 0;
-            while (std::getline(in, line)) {
-                ++line_number;
-                if (line_number == 1 && line.size() >= 3 && line.substr(0, 3) == "\xEF\xBB\xBF") {
-                    line.erase(0, 3);  // 去掉 UTF-8 BOM，记事本保存的文件常带
-                }
+            std::size_t line_number = 0;
+            while (read_match_line(in, line, line_number)) {
                 if (line.empty() || line[0] == '#') {
                     continue;
                 }
@@ -145,6 +143,10 @@ constexpr std::size_t kAllLayouts = 720;
                     return false;
                 }
                 layouts.push_back(layout);
+            }
+            if (in.bad()) {
+                error = "读取布阵文件失败: " + source.path;
+                return false;
             }
             if (layouts.empty()) {
                 error = "布阵文件没有有效布阵: " + source.path;
@@ -350,24 +352,25 @@ inline constexpr std::array<ParamSpec, 9> kParamSpecs{{
 
 /// @brief 校验一方的权重输入。
 /// @param config 该方配置
-/// @param weights_text 命令行给的权重路径；空表示用默认权重
+/// @param[in,out] path 命令行给的权重路径。选用 n-tuple 且未指定文件时填入本批的默认路径
 /// @param side 出错信息里的方位名（"A" 或 "B"）
 /// @param error 失败原因
 /// @return 给了权重就必须用 n-tuple 评估；用 n-tuple 时必须能找到权重文件。
 /// @note 校验时尚未把权重路径写入配置，因此直接读取命令行选项。
-[[nodiscard]] bool check_weights(const ai::PlayerConfig& config, const std::string& weights_text,
+[[nodiscard]] bool check_weights(const ai::PlayerConfig& config, std::string& path,
                                  std::string_view side, std::string& error) {
     if (config.eval != ai::EvalKind::Ntuple) {
-        if (!weights_text.empty()) {
+        if (!path.empty()) {
             error = std::string(side) + " 方给了权重文件，但评估不是 ntuple";
             return false;
         }
         return true;
     }
-    const std::string path =
-        weights_text.empty() ? ai::detail::default_ntuple_weights_path() : weights_text;
+    if (path.empty()) {
+        path = ai::detail::default_ntuple_weights_path();
+    }
     std::error_code ignored;
-    if (!std::filesystem::exists(std::filesystem::u8path(path), ignored)) {
+    if (!std::filesystem::is_regular_file(std::filesystem::u8path(path), ignored)) {
         error = std::string(side) + " 方找不到 ntuple 权重文件: " + path;
         return false;
     }

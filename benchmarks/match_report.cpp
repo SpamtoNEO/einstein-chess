@@ -7,6 +7,8 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <cstddef>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -22,6 +24,7 @@
 
 #include "ai/fnv1a.h"
 #include "ai/ntuple.h"
+#include "match_text.h"
 #include "parse/integer.h"
 #include "start_position.h"
 
@@ -249,7 +252,7 @@ constexpr std::string_view kCsvHeader =
 /// @note 同时写 layout id 与布阵字面值：id 依赖来源顺序，字面值让 CSV 自解释，
 ///       即使两个分片用了不同来源也能看懂。
 void write_csv(const std::string& path, const std::string& spec, const std::vector<Row>& rows) {
-    std::ofstream out(path);
+    std::ofstream out(std::filesystem::u8path(path));
     if (!out) {
         throw std::runtime_error("无法写入 CSV 文件: " + path);
     }
@@ -437,19 +440,15 @@ bool report_csv(const std::vector<std::string>& paths) {
     std::set<std::uint32_t> ai_seeds;
     std::set<std::uint32_t> dice_seeds;
     for (const auto& path : paths) {
-        std::ifstream input(path);
+        std::ifstream input(std::filesystem::u8path(path));
         if (!input) {
             throw std::runtime_error("无法读取 CSV 文件: " + path);
         }
-        int line_number = 0;
+        std::size_t line_number = 0;
         const auto next_line = [&]() {
-            ++line_number;
             std::string line;
-            if (!std::getline(input, line)) {
+            if (!read_match_line(input, line, line_number)) {
                 throw std::runtime_error("CSV 未读完，文件可能被截断");
-            }
-            if (!line.empty() && line.back() == '\r') {
-                line.pop_back();
             }
             return line;
         };

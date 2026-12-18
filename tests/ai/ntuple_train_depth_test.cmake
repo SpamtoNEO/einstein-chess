@@ -2,7 +2,7 @@
 include("${CMAKE_CURRENT_LIST_DIR}/../support/test_directory.cmake")
 
 foreach(depth 1 2)
-    set(output "${work}/depth_${depth}.bin")
+    set(output "${work}/训练 ♞/深度 ${depth}.bin")
     execute_process(
         COMMAND "${EXE}"
                 --games 2

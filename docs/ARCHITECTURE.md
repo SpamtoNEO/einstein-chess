@@ -102,7 +102,9 @@ CLI 和 GUI 在选定对手时就得到一份 [PlayerConfig](../src/ai/config.h)
 
 ## 输入与异常处理
 
-- `src/parse` 只依赖标准库。`parse::Args` 负责拆分命令行选项，各程序自行检查取值。菜单编号从 1 开始，输入错误由 CLI 提示重试。
+- `src/parse` 只依赖标准库。[命令行入口](../src/parse/console_main.cpp)在 Windows 上接收宽字符参数，
+  转为 UTF-8 后交给 CLI、配对赛、训练器和打表工具各自的 `run_console()`。其他平台沿用启动参数。
+  `parse::Args` 负责拆分选项，各程序自行检查取值。菜单编号从 1 开始，输入错误由 CLI 提示重试。
 - 参数非法通常抛 `std::invalid_argument`，操作时序错误抛 `std::logic_error`，坐标越界抛 `std::out_of_range`。
   存档损坏或读写失败通常抛 `std::runtime_error`。
 - 界面提示可以纠正的错误。电脑无法继续走棋时，GUI 停止推进并保留现场，CLI 返回主菜单。

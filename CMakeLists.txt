@@ -21,9 +21,14 @@ else()
         "$<$<CONFIG:Debug>:-Og;-g>" $<$<NOT:$<CONFIG:Debug>>:-O2>)
 endif()
 
-# 静态库与纯头文件的参数解析模块。
+# 参数解析器只需头文件。使用文件路径的命令行程序还共用一个 UTF-8 入口。
 add_library(einstein_parse INTERFACE)
 target_include_directories(einstein_parse INTERFACE ${PROJECT_SOURCE_DIR}/src)
+add_library(einstein_console OBJECT src/parse/console_main.cpp)
+target_link_libraries(einstein_console PUBLIC einstein_parse PRIVATE einstein_warnings)
+if(MINGW)
+    target_link_options(einstein_console INTERFACE -municode)
+endif()
 add_subdirectory(third_party/sqlite)
 add_subdirectory(src/core)
 add_subdirectory(src/ai)

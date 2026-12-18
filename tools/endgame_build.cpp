@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -15,6 +16,7 @@
 #include "ai/endgame.h"
 #include "ai/fnv1a.h"
 #include "core/rules.h"
+#include "parse/console_main.h"
 
 namespace {
 
@@ -292,7 +294,7 @@ Table Builder::build() {
 void write_table(const Table& table, const char* path) {
     std::ofstream out;
     out.exceptions(std::ios::badbit | std::ios::failbit);
-    out.open(path, std::ios::binary);
+    out.open(std::filesystem::u8path(path), std::ios::binary);
     ai::detail::Fnv1a64 checksum;
     auto write = [&](const void* data, std::size_t size) {
         checksum.update(data, size);
@@ -318,7 +320,7 @@ void write_table(const Table& table, const char* path) {
 
 }  // namespace
 
-int main(int argc, char** argv) {
+int run_console(int argc, char** argv) {
     if (argc != 2) {
         std::cerr << "用法: einstein_build_endgame <输出文件>\n";
         return 2;

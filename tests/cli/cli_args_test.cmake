@@ -49,4 +49,16 @@ if(NOT result STREQUAL "1" OR NOT stderr MATCHES "存档" OR stdout MATCHES "请
     message(FATAL_ERROR "目录不能当作存档文件，打开失败时应以 1 退出\n${stdout}\n${stderr}")
 endif()
 
+# 路径中包含系统代码页未必能表示的字符，SQLite 应收到原文件名。
+set(database "测试 对局 ♞.db")
+execute_process(
+    COMMAND "${EXE}" --db "${database}"
+    WORKING_DIRECTORY "${work}"
+    INPUT_FILE "${CMAKE_CURRENT_LIST_DIR}/data/eof_input.txt"
+    OUTPUT_VARIABLE stdout ERROR_VARIABLE stderr RESULT_VARIABLE result
+    TIMEOUT 20 ENCODING UTF-8)
+if(NOT result STREQUAL "0" OR NOT EXISTS "${work}/${database}")
+    message(FATAL_ERROR "无法用原名创建存档库 (${result})\n${stdout}\n${stderr}")
+endif()
+
 clean_test_directory()

@@ -31,6 +31,7 @@
 #include "core/types.h"
 #include "ntuple_training.h"
 #include "parse/args.h"
+#include "parse/console_main.h"
 
 namespace {
 
@@ -369,46 +370,47 @@ void generate_samples(const Options& options, std::vector<Sample>& train,
 
 }  // namespace
 
-int main(int argc, char** argv) {
-    const std::optional<Options> parsed = parse_options(argc, argv);
-    if (!parsed) {
-        return 2;
-    }
-    if (parsed->help) {
-        print_usage();
-        return 0;
-    }
-    const Options& options = *parsed;
-
-    if (options.output.empty()) {
-        std::cerr << "参数错误: 必须用 --output 指定一个尚不存在的权重输出路径；"
-                     "训练不会覆盖已有文件\n";
-        return 2;
-    }
-
-    // 新路径也可能设置错误码。检查链接本身，避免把失效的链接当作可用文件名。
-    std::error_code output_error;
-    const std::filesystem::file_status output_status =
-        std::filesystem::symlink_status(options.output, output_error);
-    if (output_error && output_status.type() != std::filesystem::file_type::not_found) {
-        std::cerr << "参数错误: 无法检查 --output 路径 " << options.output << ": "
-                  << output_error.message() << "\n";
-        return 2;
-    }
-    if (std::filesystem::exists(output_status)) {
-        std::cerr << "参数错误: --output 指定的路径已存在: " << options.output
-                  << "；请指定一个新的输出路径，训练不会覆盖已有文件\n";
-        return 2;
-    }
-
-    // 局号 0 固定归验证集：只训练 1 局或每局都做验证时，训练集一定是空的。
-    if (options.games == 1 || options.validation_every == 1) {
-        std::cerr << "参数错误: 没有训练样本：--games 1 或 --validation-every 1 会把所有"
-                     "对局都分给验证集\n";
-        return 2;
-    }
-
+int run_console(int argc, char** argv) {
     try {
+        const std::optional<Options> parsed = parse_options(argc, argv);
+        if (!parsed) {
+            return 2;
+        }
+        if (parsed->help) {
+            print_usage();
+            return 0;
+        }
+        const Options& options = *parsed;
+
+        if (options.output.empty()) {
+            std::cerr << "参数错误: 必须用 --output 指定一个尚不存在的权重输出路径；"
+                         "训练不会覆盖已有文件\n";
+            return 2;
+        }
+
+        // 新路径也可能设置错误码。检查链接本身，避免把失效的链接当作可用文件名。
+        const auto output = std::filesystem::u8path(options.output);
+        std::error_code output_error;
+        const std::filesystem::file_status output_status =
+            std::filesystem::symlink_status(output, output_error);
+        if (output_error && output_status.type() != std::filesystem::file_type::not_found) {
+            std::cerr << "参数错误: 无法检查 --output 路径 " << options.output << ": "
+                      << output_error.message() << "\n";
+            return 2;
+        }
+        if (std::filesystem::exists(output_status)) {
+            std::cerr << "参数错误: --output 指定的路径已存在: " << options.output
+                      << "；请指定一个新的输出路径，训练不会覆盖已有文件\n";
+            return 2;
+        }
+
+        // 局号 0 固定归验证集：只训练 1 局或每局都做验证时，训练集一定是空的。
+        if (options.games == 1 || options.validation_every == 1) {
+            std::cerr << "参数错误: 没有训练样本：--games 1 或 --validation-every 1 会把所有"
+                         "对局都分给验证集\n";
+            return 2;
+        }
+
         std::vector<Sample> train;
         std::vector<Sample> validation;
         generate_samples(options, train, validation);
@@ -425,7 +427,6 @@ int main(int argc, char** argv) {
                       << result.loss << "，验证准确率 " << result.accuracy << "\n";
         }
 
-        const std::filesystem::path output(options.output);
         if (output.has_parent_path()) {
             std::filesystem::create_directories(output.parent_path());
         }

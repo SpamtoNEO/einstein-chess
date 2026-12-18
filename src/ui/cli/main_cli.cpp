@@ -20,6 +20,7 @@
 #include "core/rules.h"
 #include "core/types.h"
 #include "opponent_menu.h"
+#include "parse/console_main.h"
 #include "parse/integer.h"
 #include "save_menu.h"
 #include "storage/save_manager.h"
@@ -260,7 +261,7 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager,
 
 }  // namespace
 
-int main(int argc, char* argv[]) {
+int run_console(int argc, char* argv[]) {
     cli::setup_console();
     std::cout << "=== 爱因斯坦棋 (CLI) ===\n";
 

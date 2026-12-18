@@ -9,4 +9,4 @@ target_link_libraries(einstein_match_support PUBLIC einstein_ai einstein_core ei
     PRIVATE einstein_warnings)
 
 add_executable(einstein_match ai_match.cpp)
-target_link_libraries(einstein_match PRIVATE einstein_match_support einstein_warnings)
+target_link_libraries(einstein_match PRIVATE einstein_match_support einstein_console einstein_warnings)

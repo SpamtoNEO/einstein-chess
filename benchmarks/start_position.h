@@ -23,6 +23,7 @@
 #include "core/game.h"
 #include "core/game_state.h"
 #include "core/types.h"
+#include "match_text.h"
 
 namespace benchmark {
 
@@ -162,19 +163,14 @@ namespace benchmark {
 /// @return 成功返回 true
 [[nodiscard]] inline bool load_starts(const std::string& path, std::vector<core::GameState>& states,
                                       std::string& error) {
-    // 用 filesystem::path 构造：MSVC 窄字符流按 ANSI 解释路径，非 ASCII 路径会打不开。
-    std::ifstream input{std::filesystem::path(path)};
+    std::ifstream input{std::filesystem::u8path(path)};
     if (!input) {
         error = "无法读取起始局面文件: " + path;
         return false;
     }
     std::string line;
-    int line_number = 0;
-    while (std::getline(input, line)) {
-        ++line_number;
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
+    std::size_t line_number = 0;
+    while (read_match_line(input, line, line_number)) {
         if (line.empty() || line[0] == '#') {
             continue;
         }
@@ -185,6 +181,10 @@ namespace benchmark {
             return false;
         }
         states.push_back(state);
+    }
+    if (input.bad()) {
+        error = "读取起始局面文件失败: " + path;
+        return false;
     }
     if (states.empty()) {
         error = "起始局面文件里没有任何局面: " + path;
