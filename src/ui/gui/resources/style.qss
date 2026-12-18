@@ -160,19 +160,20 @@ QPushButton[variant="side"]:checked {
 
 QPushButton[variant="link"] {
     background: transparent;
-    border: none;
-    padding: 6px 2px;
+    border: 1px solid transparent;
+    padding: 5px 1px;
     font-size: 14px;
 }
 
 QPushButton#windowMode {
-    padding: 4px 2px 4px 14px;
+    padding: 3px 1px 3px 14px;
     border-left: 1px solid #77736D;
     border-radius: 0;
 }
 
 QPushButton[variant="link"]:hover, QPushButton#completeLayout {
     color: #FFCC79;
+    background: transparent;
 }
 
 QPushButton:hover {
@@ -286,7 +287,7 @@ QLabel#presetMark[variant="selected"] {
                               stop:0 #FFBF57,stop:0.64 #FFBF57,stop:0.75 transparent);
 }
 
-QPushButton:focus {
+QPushButton:focus, QPushButton[variant="link"]:focus, QPushButton#windowMode:focus {
     border-color: #FFFAF1;
 }
 
@@ -306,7 +307,7 @@ QLineEdit, QPlainTextEdit {
     selection-color: #1A1206;
 }
 
-QLineEdit:focus {
+QLineEdit:focus, QComboBox:focus {
     border-color: #FFBE57;
 }
 
@@ -516,6 +517,13 @@ QScrollBar::sub-page:vertical {
 /* ==========================================================================
    悬浮提示
    ========================================================================== */
+
+QToolTip {
+    color: #FFF5E4;
+    background-color: #26282E;
+    border: 1px solid #918673;
+    padding: 4px 8px;
+}
 
 QLabel#toast {
     background-color: #343438;

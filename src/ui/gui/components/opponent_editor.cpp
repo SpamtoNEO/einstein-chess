@@ -28,6 +28,9 @@ void add_row(QVBoxLayout& column, QWidget* label, QWidget* field, QWidget* tail 
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(8);
     label->setFixedWidth(88);
+    if (auto* title = qobject_cast<QLabel*>(label)) {
+        title->setBuddy(field);
+    }
     layout->addWidget(label);
     layout->addWidget(field, 1);
     if (tail) {
@@ -102,6 +105,7 @@ OpponentEditor::OpponentEditor(const ai::PlayerConfig& config, QWidget* parent) 
                                         : ai::kBotzoneConfig.expectiminimax.time_budget_ms;
     milliseconds_ = new QLineEdit(QString::number(ms));
     milliseconds_->setObjectName(QStringLiteral("timeBudget"));
+    milliseconds_->setAccessibleName(QStringLiteral("每步限时（毫秒）"));
     add_row(*column, timed_, milliseconds_, unit(QStringLiteral("毫秒")));
     minimum_ = number_row(*column, QStringLiteral("起始深度"), QStringLiteral("minDepth"),
                           QString::number(search.min_depth), QStringLiteral("层"));

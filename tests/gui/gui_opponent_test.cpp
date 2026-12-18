@@ -278,6 +278,16 @@ void check_setup() {
     expect(!start->isEnabled() && nodes->text().toInt() > ai::kMaxGraphNodes,
            "切回来保留未完成的编辑和校验提示");
     nodes->setText("321");
+    bool back = false;
+    QObject::connect(&setup, &gui::SetupWidget::back_requested, [&] { back = true; });
+    nodes->setFocus();
+    QApplication::processEvents();
+    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(nodes, &escape);
+    expect(!back && !nodes->hasFocus() && nodes->text() == "321" && board->pieces() == layout,
+           "在输入框按 Esc 保留参数和布阵");
+    QApplication::sendEvent(&setup, &escape);
+    expect(back, "结束输入后 Esc 仍可返回主页");
     select_mode(setup, "预设");
     field<QPushButton>(setup, "random")->click();
     select_mode(setup, "自定义");
@@ -291,6 +301,7 @@ void check_setup() {
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    test_support::apply_gui_theme(app);
     const test_support::TestDirectory sandbox;
     check_budget();
     check_fields();

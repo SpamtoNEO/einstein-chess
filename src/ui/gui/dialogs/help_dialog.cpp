@@ -96,8 +96,9 @@ QWidget* setup_guide() {
     add_entry(
         *grid, QStringLiteral("摆完开局"),
         QStringLiteral("“补齐剩余”按编号填满空位。摆满后点“开始对局”。想重来，点“收回全部”。"));
-    add_entry(*grid, QStringLiteral("取消选择"),
-              QStringLiteral("按 Esc 取消选中的棋子。没有选中棋子时，按 Esc 返回主页。"));
+    add_entry(
+        *grid, QStringLiteral("取消选择"),
+        QStringLiteral("按 Esc 先退出输入框，再取消选中的棋子。没有选中棋子时，按 Esc 返回主页。"));
     return page;
 }
 

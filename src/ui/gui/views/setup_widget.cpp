@@ -9,6 +9,7 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QStackedWidget>
@@ -226,7 +227,9 @@ void SetupWidget::begin_setup() {
 
 void SetupWidget::keyPressEvent(QKeyEvent* event) {
     if (event->key() == Qt::Key_Escape) {
-        if (!board_->cancel_selection()) {
+        if (qobject_cast<QLineEdit*>(focusWidget())) {
+            setFocus(Qt::OtherFocusReason);
+        } else if (!board_->cancel_selection()) {
             emit back_requested();
         }
         return;
