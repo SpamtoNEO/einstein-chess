@@ -157,8 +157,12 @@ void GameWidget::load_game_state(const core::GameState& state, ai::PlayerConfig 
     core::Game next(rng.seed);
     next.load_game(state);
     next.restore_rng_state(rng);
-    enter_game(std::move(next), std::move(opponent));
-    if (state.phase != core::Phase::GameOver &&
+    load_game(std::move(next), std::move(opponent));
+}
+
+void GameWidget::load_game(core::Game game, ai::PlayerConfig opponent) {
+    enter_game(std::move(game), std::move(opponent));
+    if (game_.get_state().phase != core::Phase::GameOver &&
         opponent_.search == ai::SearchKind::Expectiminimax &&
         opponent_.expectiminimax.time_budget_ms > 0) {
         toast_->show_message(QStringLiteral("本局使用限时搜索，电脑走法可能改变"));
@@ -197,8 +201,8 @@ void GameWidget::snapshot_scene() noexcept {
         if (!scene_save_) {
             scene_save_.emplace(storage::kDefaultSceneDbPath);
         }
-        scene_save_->save_game(std::string(storage::kSceneSlot), game_.get_state(), opponent_,
-                               game_.rng_state());
+        scene_save_->save_snapshot(std::string(storage::kSceneSlot),
+                                   {game_.get_state(), game_.rng_state()}, opponent_);
     } catch (const std::exception& error) {
         // 快照是排查辅助，写不进去不能打断对局；只提示一次，避免刷屏。
         if (!scene_warned_) {
@@ -275,7 +279,7 @@ void GameWidget::on_save_clicked() {
         }
         std::string name = dialog.get_save_name();
         storage::SaveManager save_manager(storage::kDefaultDbPath);
-        save_manager.save_game(name, game_.get_state(), opponent_, game_.rng_state());
+        save_manager.save_game(name, game_, opponent_);
         toast_->show_message(QStringLiteral("游戏已保存"));
     } catch (const std::exception& e) {
         PanelDialog::alert(this, QStringLiteral("保存失败"), QString::fromUtf8(e.what()));

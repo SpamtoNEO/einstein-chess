@@ -60,8 +60,8 @@ int main(int argc, char* argv[]) {
         state.player2_ready = true;
 
         // 对手配置与随机流都写进存档：读档后 CLI 会按存档恢复，不依赖命令行参数。
-        manager.save_game(ai_win ? "ai_endgame" : "endgame", state,
-                          ai::PlayerConfig{ai::SearchKind::Random}, core::RngState{42u, 0u});
+        manager.save_snapshot(ai_win ? "ai_endgame" : "endgame", {state, {42u, 0u}},
+                              ai::PlayerConfig{ai::SearchKind::Random});
         std::cout << (ai_win ? "已写入电脑终局存档: " : "已写入终局存档: ") << argv[1] << "\n";
         return 0;
     } catch (const std::exception& error) {

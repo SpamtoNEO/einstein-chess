@@ -50,10 +50,9 @@ public:
     /// @param opponent 布阵页选定的对手，整局保持不变
     void start_new_game(core::Side human_side, const core::Board::Layout& human_layout,
                         ai::PlayerConfig opponent);
-    /// @brief 用存档快照覆盖当前对局；若快照停在 AI 回合会立刻把回合交给 AI。
-    /// @param state 从 SaveManager 读出的完整状态
-    /// @param opponent 存档记录的对手
-    /// @param rng 存档记录的种子和已掷次数
+    /// @brief 接管已重演的存档，若轮到电脑则自动继续。
+    void load_game(core::Game game, ai::PlayerConfig opponent);
+    /// @brief 从单独的现场或测试局面开始，之前没有可显示的记录。
     void load_game_state(const core::GameState& state, ai::PlayerConfig opponent,
                          core::RngState rng);
     /// @brief 打开走棋帮助，关闭后从原局面继续。

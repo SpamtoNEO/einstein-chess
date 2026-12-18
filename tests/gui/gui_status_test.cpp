@@ -129,9 +129,9 @@ void check_scene_snapshot() {
 
     storage::SaveManager manager(storage::kDefaultSceneDbPath);
     const auto saved = manager.load_game(std::string(storage::kSceneSlot));
-    expect(saved && saved->state.phase == core::Phase::ThrowingDice &&
+    expect(saved && saved->game.get_state().phase == core::Phase::ThrowingDice &&
                ai::same_strategy(saved->opponent, ai::level_preset(ai::Level::Search)) &&
-               saved->rng.rolls == 0,
+               saved->game.roll_count() == 0,
            "开局现场快照记录待掷骰阶段、对手配置和零次掷骰");
 
     auto* roll = find_button(widget, QStringLiteral("掷骰子"));
@@ -143,10 +143,11 @@ void check_scene_snapshot() {
                                      3000, "开局首次掷骰完成"),
             "开局首次掷骰成功");
         const auto updated = manager.load_game(std::string(storage::kSceneSlot));
-        expect(saved && updated && updated->rng.seed == saved->rng.seed &&
-                   updated->rng.rolls == 1 && updated->state.current_dice.has_value() &&
-                   updated->state.phase == core::Phase::Thinking &&
-                   updated->state.current_side == updated->state.player1_side,
+        expect(saved && updated && updated->game.seed() == saved->game.seed() &&
+                   updated->game.roll_count() == 1 &&
+                   updated->game.get_state().current_dice.has_value() &&
+                   updated->game.get_state().phase == core::Phase::Thinking &&
+                   updated->game.get_state().current_side == updated->game.get_state().player1_side,
                "同一快照槽位更新为原种子的第一次掷骰和待走子局面");
     }
 }

@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 // 只前向声明，不包含 <sqlite3.h>：否则会把三方头文件泄漏给所有依赖 storage
@@ -41,6 +42,21 @@ private:
     sqlite3* db_ = nullptr;
 };
 
+/// @brief 多次写库必须一起成功。离开作用域时，未提交的写入自动回滚。
+class Transaction {
+public:
+    explicit Transaction(Database& db);
+    ~Transaction();
+    Transaction(const Transaction&) = delete;
+    Transaction& operator=(const Transaction&) = delete;
+
+    void commit();
+
+private:
+    Database& db_;
+    bool committed_ = false;
+};
+
 /// @brief 预编译语句，持有 sqlite3_stmt 的所有权，析构自动 finalize。
 class Statement {
 public:
@@ -56,7 +72,8 @@ public:
     Statement& operator=(Statement&& other) noexcept;
 
     /// 绑定参数。index 是 1-based（SQLite 约定：占位符 ? 从 1 开始编号）。
-    void bind(int index, int value);
+    void bind(int index, std::int64_t value);
+    void bind_null(int index);
     /// 字符串按值拷贝进语句（SQLITE_TRANSIENT），调用方无需保证其生命周期。
     void bind(int index, const std::string& value);
 
@@ -65,8 +82,12 @@ public:
     /// @throws std::runtime_error 执行出错
     bool step();
 
-    /// 读取结果列。col 是 0-based（与 bind 的 1-based 规则相反）。
-    /// column_text 遇到 SQL NULL 时返回空串。
+    /// @brief 复用已执行完毕的语句，下一轮重新绑定所有参数。
+    void reset();
+
+    /// 读取结果列。列号从 0 开始，类型不符或整数越界时抛出异常。
+    bool is_null(int col) const;
+    std::int64_t column_int64(int col) const;
     int column_int(int col) const;
     std::string column_text(int col) const;
 

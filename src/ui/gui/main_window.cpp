@@ -10,6 +10,7 @@
 #include <QStackedWidget>
 #include <QVBoxLayout>
 #include <exception>
+#include <utility>
 
 #include "ai/opponent.h"
 #include "components/window_actions.h"
@@ -119,13 +120,13 @@ MainWindow::MainWindow(QWidget* parent, AudioPlayer* audio)
             }
             // 每次新建：数据库连接的生命周期就锁在这个 lambda 里。
             storage::SaveManager save_manager(storage::kDefaultDbPath);
-            const auto saved = save_manager.load_game(*name);
+            auto saved = save_manager.load_game(*name);
 
             if (saved) {
-                if (saved->state.phase != core::Phase::GameOver) {
+                if (saved->game.get_state().phase != core::Phase::GameOver) {
                     ai::prepare_opponent(saved->opponent);
                 }
-                game->load_game_state(saved->state, saved->opponent, saved->rng);
+                game->load_game(std::move(saved->game), std::move(saved->opponent));
                 pages->setCurrentWidget(game);
             } else {
                 // 记录可能在对话框打开后已被删除，所以查不到不算异常。

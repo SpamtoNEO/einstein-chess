@@ -66,8 +66,8 @@ bool read_line(std::string& line) {
 }
 
 // 直接回车使用 autosave，局面、对手配置和随机流一起写入。返回 false 表示输入结束。
-bool save(storage::SaveManager& save_manager, const core::GameState& state,
-          const ai::PlayerConfig& opponent, core::RngState rng) {
+bool save(storage::SaveManager& save_manager, const core::Game& game,
+          const ai::PlayerConfig& opponent) {
     std::cout << "请输入存档名 (直接回车默认名为 autosave) : ";
     std::string save_name;
     if (!read_line(save_name)) {
@@ -79,7 +79,7 @@ bool save(storage::SaveManager& save_manager, const core::GameState& state,
     // 同名槽位会被覆盖（见 SaveManager::save_game）。写库失败不应该终止进程，
     // 打印原因后继续对局，由玩家决定是否重试。
     try {
-        save_manager.save_game(save_name, state, opponent, rng);
+        save_manager.save_game(save_name, game, opponent);
         std::cout << "存档成功\n";
     } catch (const std::exception& e) {
         std::cout << "存档失败: " << e.what() << "\n";
@@ -122,7 +122,7 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager,
                     continue;
                 }
                 if (pause == "save") {
-                    if (!save(save_manager, state, opponent, game.rng_state())) {
+                    if (!save(save_manager, game, opponent)) {
                         return;
                     }
                     // 回到循环开头重新提示掷骰。
@@ -167,7 +167,7 @@ void game_loop(core::Game& game, storage::SaveManager& save_manager,
                     continue;
                 }
                 if (move_input == "save") {
-                    if (!save(save_manager, state, opponent, game.rng_state())) {
+                    if (!save(save_manager, game, opponent)) {
                         return;
                     }
                     continue;
@@ -301,13 +301,6 @@ int main(int argc, char* argv[]) {
             break;
         }
 
-        // 每轮新建一个 Game 对象承载当前对局：
-        // 无论走"读档"还是"新局"，后续逻辑都只操作这个实例。
-        // 骰子与 AI 两个随机源必须同时按同一种子重置：只播种一个，另一侧仍会
-        // 随上一局的状态漂移，同种子也就复现不出同一局。新局统一用 Game 的种子
-        // 播种 AI，这样开局的同一条打印就能复现两侧。
-        core::Game game = options->seed ? core::Game(*options->seed) : core::Game();
-        ai::set_random_seed(game.seed());
         if (choice_str == "2") {
             // 列存档只依赖数据库；表结构损坏、被锁或 IO 失败都不应终止进程，
             // 打印原因后回到主菜单，玩家仍可开新局或退出。
@@ -345,19 +338,15 @@ int main(int argc, char* argv[]) {
             // 打印具体原因后回主菜单，不能把异常吞成一句"无效的选择"。
             try {
                 const auto& slot = saves[static_cast<std::size_t>(*save_number - 1)];
-                const auto saved = save_manager->load_game(slot);
+                auto saved = save_manager->load_game(slot);
                 if (saved) {
-                    if (saved->state.phase != core::Phase::GameOver) {
+                    if (saved->game.get_state().phase != core::Phase::GameOver) {
                         ai::prepare_opponent(saved->opponent);
                     }
-                    game.load_game(saved->state);
-                    // 随机流来自存档：只有还原种子与已掷次数，续玩才会走出与存档前
-                    // 相同的骰序；AI 的随机源用同一个种子重新播种。
-                    game.restore_rng_state(saved->rng);
-                    ai::set_random_seed(saved->rng.seed);
+                    ai::set_random_seed(saved->game.seed());
                     std::cout << "已开始游戏 (电脑对手: " << ai::opponent_name(saved->opponent)
                               << "; 在你的回合输入 save 可以存档, 输入 exit 可以退出)\n\n";
-                    game_loop(game, *save_manager, saved->opponent);
+                    game_loop(saved->game, *save_manager, saved->opponent);
                 } else {
                     std::cout << "该存档槽位没有数据。\n";
                 }
@@ -374,6 +363,9 @@ int main(int argc, char* argv[]) {
             continue;
         }
 
+        // 新局的骰子与 AI 共用种子，读档则使用存档中已经还原的对局。
+        core::Game game = options->seed ? core::Game(*options->seed) : core::Game();
+        ai::set_random_seed(game.seed());
         std::cout << "已开始游戏 (你的回合可输入 help 查看走法、save 存档、exit 返回主菜单)\n\n";
 
         const auto opponent = cli::choose_opponent();

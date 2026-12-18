@@ -43,6 +43,7 @@ add_dependencies(test_botzone_protocol einstein_endgame_table)
 add_script_test(botzone botzone_process 30 einstein_botzone botzone_process)
 
 add_cpp_test(storage save_format 60 einstein_storage)
+add_cpp_test(storage save_history 60 einstein_storage)
 add_cpp_test(storage storage_roundtrip 60 einstein_storage)
 add_cpp_test(storage storage_bind 30 einstein_storage)
 

@@ -120,7 +120,8 @@ void check_save_pause(bool accept) {
     expect(opened, "点击保存后弹出对话框");
     const auto saved = storage::SaveManager(storage::kDefaultDbPath).load_game("paused");
     if (accept) {
-        expect(saved && test_support::same_state(saved->state, thinking), "保存的是暂停时的局面");
+        expect(saved && test_support::same_state(saved->game.get_state(), thinking),
+               "保存的是暂停时的局面");
         expect(saved && saved->opponent.search == ai::SearchKind::Graph &&
                    saved->opponent.graph.max_nodes == 31 && !saved->opponent.endgame_enabled(),
                "后台选步时存档也保留自定义参数");
@@ -226,8 +227,8 @@ void check_empty_database() {
 
 void save_sample_game() {
     storage::SaveManager manager(storage::kDefaultDbPath);
-    manager.save_game("alpha", make_ai_thinking_state(), ai::level_preset(ai::Level::Search),
-                      core::RngState{});
+    manager.save_snapshot("alpha", {make_ai_thinking_state(), {}},
+                          ai::level_preset(ai::Level::Search));
 }
 
 void check_recent_save() {
@@ -274,8 +275,8 @@ void check_overwrite_confirmation() {
     // 连续回车不能误覆盖，取消后可以在原窗口继续编辑。
     const QString name(60, QLatin1Char('W'));
     storage::SaveManager manager(storage::kDefaultDbPath);
-    manager.save_game(name.toStdString(), make_ai_thinking_state(),
-                      ai::PlayerConfig{ai::SearchKind::Random}, core::RngState{});
+    manager.save_snapshot(name.toStdString(), {make_ai_thinking_state(), {}},
+                          ai::PlayerConfig{ai::SearchKind::Random});
     gui::SaveLoadDialog dialog(gui::DialogMode::Save);
     dialog.show();
     auto* input = dialog.findChild<QLineEdit*>();

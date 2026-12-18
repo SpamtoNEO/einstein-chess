@@ -1,9 +1,7 @@
 /// @file tests/cli/make_broken_save_db.cpp
 /// @brief 测试辅助程序：创建一个 saves 表结构损坏的存档库。
 ///
-/// SaveManager 构造时执行 CREATE TABLE IF NOT EXISTS saves(...)，不会修复已存在的
-/// 残缺表；这里提前建只有一列 x 的 saves 表，随后 list_saves() 查询 name/timestamp
-/// 就会失败。cli_broken_db 用例借此验证列存档失败只打印原因并回主菜单。
+/// 用缺列的旧表检查 CLI 能否报告错误并返回菜单，避免误报空存档库。
 /// 本程序只由 tests/cli/cli_broken_db_test.cmake 调用，不注册为 CTest 用例。
 
 #include <sqlite3.h>
