@@ -21,7 +21,7 @@ PlayerConfig custom_defaults(SearchKind search) {
 }
 
 void validate_opponent(const PlayerConfig& config) {
-    if (!is_valid_player_config(config) || config.mcts.playouts > kMaxMctsPlayouts) {
+    if (!is_valid_player_config(config)) {
         throw std::invalid_argument("对手的算法或参数不合法");
     }
     const auto control = [](unsigned char ch) { return ch < 0x20 || ch == 0x7f; };

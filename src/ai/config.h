@@ -117,7 +117,7 @@ inline constexpr long long kMaxNodeBudget = 1'000'000'000LL;
 inline constexpr long long kMaxTimeBudgetMs = 86'400'000LL;
 /// 图搜索实际能展开的节点上限。
 inline constexpr int kMaxGraphNodes = 2'000'000;
-/// 用于开局和配对比赛的单手模拟次数上限。
+/// 每次决策的模拟次数上限。
 inline constexpr int kMaxMctsPlayouts = 1'000'000;
 /// 蒙特卡洛树搜索的叶节点最多补搜的手数。
 inline constexpr int kMaxLeafSearchDepth = 8;
@@ -148,8 +148,8 @@ struct PlayerConfig {
 
 /// @brief 判断组合是否受支持。
 /// @param config 待检查的组合
-/// @return 搜索/评估值合法、期望搜索的深度与预算自洽，且基线决策者只与 `Race` 组合时返回 true
-[[nodiscard]] constexpr bool is_valid_player_config(const PlayerConfig& config) noexcept {
+/// @return 各算法参数均在允许范围内，且搜索与评估可以搭配时返回 true
+[[nodiscard]] inline bool is_valid_player_config(const PlayerConfig& config) noexcept {
     if (!is_valid_search_kind(config.search) || !is_valid_eval_kind(config.eval)) {
         return false;
     }
@@ -164,9 +164,9 @@ struct PlayerConfig {
         return false;
     }
     // 拒绝无穷和 NaN，保证 UCT 使用正的有限探索系数。
-    if (config.mcts.playouts < 1 || config.mcts.leaf_search_depth < 0 ||
-        config.mcts.leaf_search_depth > kMaxLeafSearchDepth || !(config.mcts.exploration > 0.0) ||
-        !std::isfinite(config.mcts.exploration)) {
+    if (config.mcts.playouts < 1 || config.mcts.playouts > kMaxMctsPlayouts ||
+        config.mcts.leaf_search_depth < 0 || config.mcts.leaf_search_depth > kMaxLeafSearchDepth ||
+        !(config.mcts.exploration > 0.0) || !std::isfinite(config.mcts.exploration)) {
         return false;
     }
     if (config.graph.max_nodes < 1 || config.graph.max_nodes > kMaxGraphNodes) {

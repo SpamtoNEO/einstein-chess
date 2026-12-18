@@ -80,6 +80,10 @@ void check_search_parameters() {
     expect(ai::is_valid_player_config(config), "默认 MCTS 参数合法");
     config.mcts.playouts = 0;
     expect(!ai::is_valid_player_config(config), "playouts 为 0 的组合被拒绝");
+    config.mcts.playouts = ai::kMaxMctsPlayouts;
+    expect(ai::is_valid_player_config(config), "允许恰好达到模拟次数上限");
+    ++config.mcts.playouts;
+    expect(!ai::is_valid_player_config(config), "拒绝超过上限的模拟次数");
     config.mcts = ai::MctsConfig{};
     config.mcts.leaf_search_depth = -1;
     expect(!ai::is_valid_player_config(config), "叶搜索深度为负的组合被拒绝");
@@ -95,6 +99,10 @@ void check_search_parameters() {
     expect(ai::is_valid_player_config(config), "默认 Graph 参数合法");
     config.graph.max_nodes = 0;
     expect(!ai::is_valid_player_config(config), "图节点数为 0 的组合被拒绝");
+    config.graph.max_nodes = ai::kMaxGraphNodes;
+    expect(ai::is_valid_player_config(config), "允许恰好达到图节点上限");
+    ++config.graph.max_nodes;
+    expect(!ai::is_valid_player_config(config), "拒绝超过上限的图节点数");
 }
 
 void check_preset_metadata() {
