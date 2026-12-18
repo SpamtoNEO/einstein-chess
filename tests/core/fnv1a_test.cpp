@@ -1,7 +1,5 @@
 /// @file tests/core/fnv1a_test.cpp
 /// @brief 标准 FNV-1a 64 位的已知向量与流式调用测试。
-///
-/// 这里只验证哈希算法本身；AI 播种、图去重与权重校验的集成由各自用例覆盖。
 
 #include "ai/fnv1a.h"
 

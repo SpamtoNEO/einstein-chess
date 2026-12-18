@@ -28,7 +28,7 @@ using test_support::make_ai_thinking_state;
 
 namespace {
 
-/// @brief 控制结果的送达顺序，确保同一份存档连读两次时连合法的旧走法也会被丢弃。
+// 连续读入同一局面后，旧任务的走法仍然合法。控制送达顺序，单独检验任务身份。
 void check_stale_reply(const core::GameState& thinking) {
     using gui::AiResult;
     using gui::AiTask;
@@ -99,9 +99,7 @@ void check_resume_ai(const core::GameState& thinking) {
 }
 
 void check_ai_error_recovery(const core::GameState& thinking) {
-    // 用合法局面 + 非法算法触发 decide_move 的异常。不能用缺子或已满足胜利
-    // 条件的快照：load_game_state 会先做局面校验，这类数据在入口就被拒绝，
-    // 测不到工作线程的异常传递。非法枚举值能通过局面校验。
+    // 局面校验先于搜索。用合法局面和无效算法，才能测到工作线程传回的异常。
     gui::GameWidget widget;
     widget.set_action_delays(1, 1, 1);
     widget.resize(900, 700);
@@ -128,7 +126,6 @@ void check_ai_error_recovery(const core::GameState& thinking) {
     expect(roll != nullptr && !roll->isEnabled(), "中止态禁用掷骰按钮");
     expect(save != nullptr && !save->isEnabled(), "中止态禁用保存按钮");
 
-    // 中止态必须能被下一次读档清除，否则玩家只能重启程序。
     widget.load_game_state(thinking, ai::level_preset(), core::RngState{});
     expect(test_support::wait_until([&] { return history != nullptr && history->count() == 1; },
                                     3000, "中止后读档能继续完成回合"),
@@ -202,7 +199,7 @@ void check_cancel_old_timer(const core::GameState& thinking) {
     expect(test_support::wait_until([&] { return history != nullptr && history->count() == 1; },
                                     3000, "新局中 AI 正常走一手"),
            "新局中 AI 只走一手");
-    // 新局里 AI 只有第一手（红方）该动，之后轮到人类蓝方；再等一个窗口确认没有第二手。
+    // 新局轮到人类后继续处理事件，检查旧回调有没有多走一手。
     expect(test_support::expect_remains_false(
                [&] { return history != nullptr && history->count() > 1; }, 250,
                "同一人类回合内出现第二次 AI 落子"),
@@ -210,8 +207,7 @@ void check_cancel_old_timer(const core::GameState& thinking) {
 }
 
 void check_exit_to_menu(const core::GameState& thinking) {
-    // 返回主页必须停掉已经排队的 AI 动作：否则玩家切回菜单后，AI 仍在后台
-    // 修改一个既看不到、也没有“继续对局”入口的局面。
+    // 返回主页后，已经排队的动作也不能再改变这盘棋。
     gui::GameWidget widget;
     widget.set_action_delays(1, 150, 150);
     widget.resize(900, 700);

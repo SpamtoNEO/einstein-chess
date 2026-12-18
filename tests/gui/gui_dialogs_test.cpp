@@ -45,7 +45,7 @@ using test_support::make_ai_thinking_state;
 
 namespace {
 
-/// @brief 触发模态提示。省略按钮名时按回车，验证实际的默认操作。
+// 省略按钮名时按回车，验证提示框的默认操作。
 void check_prompt(QPushButton& trigger, const QString& expected_text, const QString& reply = {}) {
     bool opened = false;
     QObject context;
@@ -80,7 +80,7 @@ void check_prompt(QPushButton& trigger, const QString& expected_text, const QStr
     expect(opened, "游戏内卡片显示预期提示");
 }
 
-/// @brief 保存对话框进入嵌套事件循环后，观察电脑是否暂停，再确认或取消。
+// 保存对话框有自己的事件循环。确认和取消都要验证电脑在弹窗期间暂停。
 void check_save_pause(bool accept) {
     const test_support::TestDirectory sandbox;
     gui::GameWidget widget;

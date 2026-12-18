@@ -1,7 +1,5 @@
 /// @file tests/storage/storage_roundtrip_test.cpp
-/// @brief 存档往返回归：全部局面字段经序列化往返后逐字段一致。
-///
-/// 验证槽位、对手配置、骰子续局、跨实例持久化与坏表保护。损坏文本由 save_format_test 检查。
+/// @brief 验证存档保存与读取、对手配置、骰序恢复和库结构检查。
 
 #include <algorithm>
 #include <cstddef>
@@ -27,10 +25,10 @@ using test_support::same_state;
 namespace {
 
 constexpr const char* kDbPath = "test_storage_roundtrip.db";
-/// @brief 专门验证同一秒存档排序的临时数据库，避免污染主夹具。
+// 同秒排序测试会改写保存时间，单独使用一个数据库。
 constexpr const char* kSortDbPath = "test_storage_roundtrip_sort.db";
 
-/// @brief 满盘局面：红蓝双方各 6 枚棋子都在初始格，用来同时验证正负号编码。
+// 双方棋子齐全，覆盖全部正负编号。
 core::GameState make_full_state() {
     core::GameState state;
     state.player1_side = core::Side::Blue;
@@ -46,7 +44,7 @@ core::GameState make_full_state() {
     return state;
 }
 
-/// @brief 布阵阶段：无骰子、双方 ready 不一致、棋盘只有部分棋子。
+// 只有蓝方提交了布阵。
 core::GameState make_layout_state() {
     core::GameState state;
     state.player1_side = core::Side::Red;
@@ -60,7 +58,6 @@ core::GameState make_layout_state() {
     return state;
 }
 
-/// @brief 终局：蓝方占角获胜、无骰子、双方 ready 均为真。
 core::GameState make_game_over_state() {
     core::GameState state;
     state.player1_side = core::Side::Red;
@@ -76,7 +73,6 @@ core::GameState make_game_over_state() {
     return state;
 }
 
-/// @brief 读档是否抛出 std::runtime_error（损坏数据统一用这个异常报告）。
 bool load_throws(storage::SaveManager& manager, const std::string& slot) {
     try {
         [[maybe_unused]] const auto& ignored = manager.load_game(slot);
@@ -86,7 +82,7 @@ bool load_throws(storage::SaveManager& manager, const std::string& slot) {
     return false;
 }
 
-/// @brief 不完整的表必须在首次操作时被拒绝，原来的存档和库版本都要保留。
+// 遇到不完整的表要拒绝使用，同时保留已有存档和库版本。
 void check_invalid_schema(const std::string& columns) {
     const test_support::TestDirectory sandbox;
     storage::Database db(kDbPath);

@@ -1,7 +1,5 @@
 /// @file tests/cli/parse_args_test.cpp
-/// @brief `parse::Args` 的单元测试：两种写法、缺值、未知选项、位置参数与用法提示。
-///
-/// 不启动任何进程；四个命令行工具的真实文案由各自的 cli 用例覆盖，这里只盯切分规则。
+/// @brief 验证命令行选项和值的切分及错误处理。
 
 #include <array>
 #include <string>
@@ -20,8 +18,7 @@ constexpr std::array<parse::OptionSpec, 3> kSpecs{{
     {"--no-augment", false, ""},
 }};
 
-/// 把字符串字面量列表变成可传给 Args 的 argv（可写、以 '\0' 结尾）。
-/// @note 前面补一个程序名，与真实 `main` 的 `argv[0]` 对齐。
+// argv[0] 留给程序名。返回的指针借用 storage 中各字符串的缓冲区。
 std::vector<char*> make_argv(std::vector<std::string>& storage) {
     storage.insert(storage.begin(), "einstein_test");
     std::vector<char*> argv;

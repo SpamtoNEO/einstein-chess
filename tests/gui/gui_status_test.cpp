@@ -1,10 +1,5 @@
 /// @file tests/gui/gui_status_test.cpp
-/// @brief 状态栏文案回归：骰点为空时显示 ?，掷骰失败后按钮能恢复。
-///
-/// 思考阶段缺骰子的快照会被局面校验拒绝，界面收不到这种状态；同一骰点文案
-/// 分支在合法布阵局面上仍会走到，可用来验证判空。掷骰失败则通过直接触发槽
-/// 模拟阶段错乱，随后的人类回合必须重新点亮按钮。回归背景：见
-/// `#gui-status-empty-dice` 与 `#gui-roll-button-stuck`。
+/// @brief 验证无骰点时的状态提示和掷骰失败后的按钮恢复。
 
 #include <QApplication>
 #include <QListWidget>
@@ -63,16 +58,14 @@ void check_missing_dice() {
     expect(has_label(widget, QStringLiteral("?")), "无骰子局面显示 ? 而不是中止刷新");
     expect(roll != nullptr && !roll->isEnabled(), "无骰子局面不点亮掷骰按钮");
 
-    // 思考阶段缺骰子的快照在入口就被拒绝，界面根本收不到；把它固定成断言，
-    // 避免以后把这种快照当成可载入的数据。
+    // 布阵时允许没有骰点，思考阶段缺少骰点则必须在载入时拒绝。
     auto missing_dice = make_ai_thinking_state();
     missing_dice.current_dice.reset();
     expect(load_throws(widget, missing_dice), "思考阶段缺骰子在载入时被拒绝");
 }
 
 void check_roll_recovery() {
-    // 在 AI 思考阶段直接触发掷骰槽，模拟阶段错乱；失败后按钮必须随人类回合恢复。
-    // AI 的落子延时给到 3 秒，让「掷骰失败不落子」的断言有足够余量，不受机器卡顿影响。
+    // 读入电脑已掷骰的局面，再触发一次掷骰。延迟电脑落子，留出检查失败提示的时间。
     gui::GameWidget widget;
     widget.set_action_delays(1, 3000, 1);
     widget.resize(900, 700);
@@ -97,7 +90,6 @@ void check_roll_recovery() {
     expect(!has_label(widget, QStringLiteral("正在掷骰子")), "失败后文案离开正在掷骰子");
     expect(history != nullptr && history->count() == 0, "掷骰失败不落子");
 
-    // AI 完成这一回合后回合交回人类，按钮必须重新可用，而不是一直灰着。
     expect(test_support::wait_until([&] { return history != nullptr && history->count() == 1; },
                                     8000, "AI 完成该回合"),
            "失败后 AI 回合继续推进");

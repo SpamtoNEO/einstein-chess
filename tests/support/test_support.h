@@ -1,7 +1,5 @@
 /// @file tests/support/test_support.h
-/// @brief 回归测试共用的最小断言工具：expect()、failures、finish()。
-///
-/// 同一个测试可以分散在多个 .cpp 文件中。inline 变量让它们共用一个失败计数。
+/// @brief 测试断言与结果汇总。同一测试进程的各编译单元共用失败计数。
 
 #pragma once
 
@@ -13,15 +11,8 @@ namespace test_support {
 /// @brief 当前测试进程累计的失败断言数。
 inline int failures = 0;
 
-/// @brief 断言条件成立，并打印一行人类可读的结果。
-///
-/// 无论成功失败都打印，这样 CTest 的失败输出里能直接看到执行到了哪一步；
-/// 失败只累加计数、不抛异常，让同一个用例里的后续断言继续跑完，
-/// 一次运行就能暴露多个问题。失败行带上调用点的文件与行号，便于定位。
-/// @param condition 断言条件
-/// @param what 这条断言在验证什么
-/// @param file 调用点文件，由编译器在调用处填入
-/// @param line 调用点行号，由编译器在调用处填入
+/// @brief 逐条输出断言结果。失败时记录调用位置并累加计数，后续断言继续执行。
+/// @note file 和 line 由编译器在调用处填入。
 inline void expect(bool condition, std::string_view what, const char* file = __builtin_FILE(),
                    int line = __builtin_LINE()) {
     if (condition) {
@@ -32,8 +23,7 @@ inline void expect(bool condition, std::string_view what, const char* file = __b
     ++failures;
 }
 
-/// @brief 打印测试总结并返回适合 main 的退出码；总结行可被 CTest 直接阅读。
-/// @return 全部通过返回 0，否则返回 1
+/// @brief 打印汇总。全部通过返回 0，有失败返回 1。
 [[nodiscard]] inline int finish() {
     if (failures == 0) {
         std::cout << "全部通过\n";

@@ -1,8 +1,5 @@
 /// @file tests/botzone/botzone_protocol_test.cpp
-/// @brief Botzone 协议回归：布阵帧、走子帧与所有非法输入的拒绝路径。
-///
-/// 不启动子进程，直接调用 botzone::handle_request / handle_line，因此可以精确
-/// 断言返回的 JSON 结构，并复用 core 的合法着法枚举检查 AI 的落点。
+/// @brief 直接检查 Botzone 请求与响应，走子结果由规则层复核。
 
 #include "botzone_protocol.h"
 
@@ -24,7 +21,7 @@ using test_support::expect;
 
 namespace {
 
-/// @brief 把内部局面编码成协议要求的二维数组：正数红方、负数蓝方、0 空格。
+// 协议按正负号区分红蓝，空格编码为 0。
 json make_board(const core::GameState& state) {
     json board = json::array();
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
@@ -44,7 +41,7 @@ json make_board(const core::GameState& state) {
     return board;
 }
 
-/// @brief 构造一帧 move 请求；color 为空表示请求里不带 color 字段。
+// 传入空值时省略 color 字段，单独验证缺少字段的拒绝路径。
 json make_move_request(const core::GameState& state, int dice, std::optional<int> color) {
     json item;
     item["phase"] = "move";
@@ -60,7 +57,6 @@ json make_move_request(const core::GameState& state, int dice, std::optional<int
     return request;
 }
 
-/// @brief 红方先手的最小局面：红 1 号在 (0,0)，蓝 1 号在 (4,4)。
 core::GameState make_red_state(int dice) {
     core::GameState state;
     state.player1_side = core::Side::Red;
@@ -74,7 +70,6 @@ core::GameState make_red_state(int dice) {
     return state;
 }
 
-/// @brief 蓝方行棋的最小局面：蓝 1 号在 (4,4)，红 1 号在 (0,0)。
 core::GameState make_blue_state(int dice) {
     core::GameState state;
     state.player1_side = core::Side::Red;
@@ -88,7 +83,6 @@ core::GameState make_blue_state(int dice) {
     return state;
 }
 
-/// @brief 判断响应里的 layout 是否是 1~6 的一个排列。
 bool is_layout_permutation(const json& layout) {
     if (!layout.is_array() || layout.size() != 6) {
         return false;
@@ -107,7 +101,6 @@ bool is_layout_permutation(const json& layout) {
     return true;
 }
 
-/// @brief 检查 AI 给出的坐标是不是该局面下的一步合法着法。
 bool is_legal_move(const core::GameState& state, int x0, int y0, int x1, int y1) {
     for (const auto& move : core::rules::collect_legal_moves(state.rules_view())) {
         if (static_cast<int>(move.from.x) == x0 && static_cast<int>(move.from.y) == y0 &&
@@ -118,7 +111,6 @@ bool is_legal_move(const core::GameState& state, int x0, int y0, int x1, int y1)
     return false;
 }
 
-/// @brief 协议错误统一用异常报告，测试只关心“有没有抛”。
 template <typename Fn>
 bool throws_exception(Fn&& fn) {
     try {
@@ -129,7 +121,7 @@ bool throws_exception(Fn&& fn) {
     return false;
 }
 
-/// @brief 非法请求必须抛 ProtocolError，而不是笼统的 std::runtime_error。
+// 非法请求必须明确归类为 ProtocolError，其他异常不能算校验通过。
 template <typename Fn>
 bool throws_protocol_error(Fn&& fn) {
     try {
@@ -142,7 +134,7 @@ bool throws_protocol_error(Fn&& fn) {
     return false;
 }
 
-/// @brief 从 response 中取出四个坐标；缺字段或类型不符时 complete 为 false。
+// 四个坐标都存在且类型正确时才设置 complete。
 struct MoveReply {
     int x0 = -1;
     int y0 = -1;

@@ -22,7 +22,7 @@ bool is_legal(const core::GameState& state, const core::Move& move) {
     return core::rules::check_move(state.rules_view(), move.from, move.to).empty();
 }
 
-/// @brief 红 1 在 (3,3)，三个前向格里有一个是目标角 (4,4)；蓝两子在远端不构成威胁。
+// 红 1 的三个前进方向中，只有斜走能立即进角。
 core::GameState win_in_one() {
     auto state = test_support::make_thinking_state(core::Side::Red, 1);
     test_support::put_piece(state, {3, 3}, core::Side::Red, 1);
@@ -31,7 +31,7 @@ core::GameState win_in_one() {
     return state;
 }
 
-/// @brief 红 2 在 (0,0)，蓝 1 在 (1,1)：蓝下一手任意骰面都能进角，红必须先吃掉它。
+// 蓝方只剩一子，任何骰点都能进角。红方必须先吃掉它。
 core::GameState must_capture() {
     auto state = test_support::make_thinking_state(core::Side::Red, 2);
     test_support::put_piece(state, {0, 0}, core::Side::Red, 2);

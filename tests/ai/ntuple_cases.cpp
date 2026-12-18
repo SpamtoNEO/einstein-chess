@@ -30,7 +30,6 @@ using test_support::put_piece;
 
 namespace {
 
-/// @brief n-tuple 测试权重。
 constexpr const char* kNtuplePath = "test_ai_search_ntuple.bin";
 constexpr const char* kMissingNtuplePath = "test_ai_search_missing.bin";
 

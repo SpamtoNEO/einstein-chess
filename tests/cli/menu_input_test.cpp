@@ -1,8 +1,5 @@
 /// @file tests/cli/menu_input_test.cpp
-/// @brief 交互式命令行菜单编号解析的单元测试。
-///
-/// 菜单编号是界面语义（从 1 开始、不得越界），底层整数解析由 parse_integer
-/// 覆盖；这里只验收"哪些输入能被当成一个菜单项"。
+/// @brief 验证菜单编号从 1 开始，超出选项数量时拒绝输入。
 
 #include "ui/cli/menu_input.h"
 

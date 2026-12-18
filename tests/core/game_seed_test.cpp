@@ -1,8 +1,5 @@
 /// @file tests/core/game_seed_test.cpp
-/// @brief 锁定对局侧的种子语义：同种子骰序一致、异种子不同、已掷次数递增。
-///
-/// 骰子是对局侧唯一的随机源；AI 的随机源由 ai::set_random_seed 单独播种。
-/// 这里只测对局对象自身，不经过存档或界面，避免确定性被别处的转换掩盖。
+/// @brief 验证对局种子决定的骰序，以及恢复掷骰次数后的下一次掷骰。
 
 #include <cstdint>
 #include <stdexcept>
@@ -16,8 +13,6 @@ using test_support::expect;
 
 namespace {
 
-/// @brief 布好阵，返回处于掷骰阶段的对局。
-/// @param seed 骰子随机源的种子
 [[nodiscard]] core::Game make_ready_game(std::uint32_t seed) {
     core::Game game(seed);
     game.prepare_new_game(core::Side::Red);
@@ -27,8 +22,7 @@ namespace {
     return game;
 }
 
-/// @brief 连续掷 rolls 次，每掷一次走一步棋把阶段送回掷骰阶段。
-/// @return 点数序列；对局提前结束时长度会小于 rolls
+// 每次掷骰后走一手。若提前分出胜负，只返回实际掷出的点数。
 [[nodiscard]] std::vector<int> roll_sequence(std::uint32_t seed, int rolls) {
     auto game = make_ready_game(seed);
     std::vector<int> dice;

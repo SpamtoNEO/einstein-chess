@@ -24,7 +24,6 @@ using test_support::expect;
 
 namespace {
 
-/// @brief 测试用零权重文件。
 constexpr const char* kNtuplePath = "测试 权重.bin";
 
 // 红方 1 号在 (3,3)，可以斜进 (4,4) 一步获胜；随机档在该局面也有多个候选。

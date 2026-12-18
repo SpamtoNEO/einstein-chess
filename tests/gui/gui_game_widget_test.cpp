@@ -1,8 +1,5 @@
 /// @file tests/gui/gui_game_widget_test.cpp
-/// @brief 验证对局页的走子、记录、音效通知与结算。
-///
-/// 用真实鼠标事件驱动，不直接调用槽函数，这样坐标换算与信号连接也在检查范围内。
-/// 电脑回合只留一种合法走法，避免结果依赖随机骰子。
+/// @brief 用鼠标事件验证棋盘点击、走子、记录、音效通知和胜负展示。
 
 #include <QApplication>
 #include <QCoreApplication>
@@ -34,7 +31,6 @@ using test_support::expect;
 
 namespace {
 
-/// @brief 构造一个轮到红方、骰点为 3 的合法局面。
 core::GameState human_turn_state() {
     auto state = test_support::make_thinking_state(core::Side::Red, 3);
     state.board.setup_custom(core::Side::Red, {1, 2, 3, 4, 5, 6});
@@ -42,7 +38,7 @@ core::GameState human_turn_state() {
     return state;
 }
 
-/// @brief 向棋盘控件发送一次左键按下，坐标是格子中心。
+// 点击格子中心，避开边缘像素。
 void click_cell(gui::BoardWidget* board, core::Pos pos) {
     const gui::BoardGeometry geometry(board->contentsRect());
     const QPointF local = geometry.cell(pos).center();
@@ -51,7 +47,6 @@ void click_cell(gui::BoardWidget* board, core::Pos pos) {
     QCoreApplication::sendEvent(board, &press);
 }
 
-/// @brief 用少量棋子拼出合法局面；用于吃子与终局这类需要特定摆法的用例。
 core::GameState sparse_state(const std::vector<std::tuple<core::Pos, core::Side, int>>& pieces,
                              int dice) {
     auto state = test_support::make_thinking_state(core::Side::Red, dice);
@@ -61,13 +56,13 @@ core::GameState sparse_state(const std::vector<std::tuple<core::Pos, core::Side,
     return state;
 }
 
-/// @brief 红 3 在 (1,2)，蓝 1 在 (2,2)：下一步可以吃掉蓝 1。
+// 吃掉蓝方最后一子即可获胜。
 core::GameState capture_state() {
     return sparse_state(
         {{core::Pos{1, 2}, core::Side::Red, 3}, {core::Pos{2, 2}, core::Side::Blue, 1}}, 3);
 }
 
-/// @brief 红 3 在 (3,4)：下一步走到 (4,4) 即获胜；蓝 1 放在 (4,0) 避开双方目标角。
+// 蓝方仍有棋子，红方靠进角获胜。
 core::GameState winning_state() {
     return sparse_state(
         {{core::Pos{3, 4}, core::Side::Red, 3}, {core::Pos{4, 0}, core::Side::Blue, 1}}, 3);

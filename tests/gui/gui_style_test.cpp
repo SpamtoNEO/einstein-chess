@@ -1,7 +1,5 @@
 /// @file tests/gui/gui_style_test.cpp
-/// @brief 样式表回归：加载真实 QSS 后，下拉框字体必须带点字号、展开候选列表不报警告。
-///
-/// 下拉框若继承像素字号，Qt 的 pointSize() 会返回 -1。只有展开列表才会触发字体警告。
+/// @brief 应用实际样式表并展开下拉列表，检查字体大小警告。
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -22,19 +20,15 @@ using test_support::expect;
 
 namespace {
 
-/// @brief 测试期间收到的 Qt 警告与严重消息，按原始文本保存。
 QStringList g_messages;
 
-/// @brief 临时消息处理器：只记录警告及以上级别，调试信息不参与断言。
+// 仅收集警告及以上级别的消息，避免调试输出干扰断言。
 void capture_message(QtMsgType type, const QMessageLogContext&, const QString& message) {
     if (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg) {
         g_messages.append(message);
     }
 }
 
-/// @brief 判断一条消息是否由 QFont 的字号设置引发。
-/// @param message Qt 消息原文
-/// @return 命中 setPointSize 或 setPixelSize 时返回 true
 bool is_font_size_warning(const QString& message) {
     return message.contains(QStringLiteral("setPointSize")) ||
            message.contains(QStringLiteral("setPixelSize"));

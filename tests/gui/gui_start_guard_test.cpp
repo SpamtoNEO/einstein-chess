@@ -1,8 +1,5 @@
 /// @file tests/gui/gui_start_guard_test.cpp
-/// @brief 验证主窗口开局异常边界：异常不穿出事件循环，错误文案交给界面处理。
-///
-/// 直接注入会抛异常的开局动作，覆盖标准异常与未知异常。
-/// 从布阵页进入对局的完整流程由 gui_setup_test 覆盖。
+/// @brief 验证开局失败时标准异常和未知异常都在界面层处理。
 
 #include <QString>
 #include <cstdio>

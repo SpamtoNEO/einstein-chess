@@ -1,8 +1,5 @@
 /// @file tests/core/reference_rules.cpp
-/// @brief core::rules 的独立参照实现：选子、有序/无序枚举与结算。
-///
-/// 本文件不 include core/rules.h，也不调用生产规则。修改规则时先改这里或
-/// 明确接受 oracle 与新规则一起变化；否则测试会失去对照意义。
+/// @brief 按棋规独立实现选子、走法枚举与结算，供规则测试对照。
 
 #include "reference_rules.h"
 
@@ -16,7 +13,7 @@
 
 namespace {
 
-/// @brief 按规则文档手写的可选编号：骰点在场只选它，否则取上下最近的两个。
+// 独立按规则枚举，避免与待测的选子函数共享实现。
 std::vector<int> selectable_ids_manual(const core::GameState& state) {
     std::vector<int> ids;
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {

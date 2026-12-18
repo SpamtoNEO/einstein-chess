@@ -1,8 +1,5 @@
 /// @file tests/cli/make_broken_save_db.cpp
-/// @brief 测试辅助程序：创建一个 saves 表结构损坏的存档库。
-///
-/// 用缺列的旧表检查 CLI 能否报告错误并返回菜单，避免误报空存档库。
-/// 本程序只由 tests/cli/cli_broken_db_test.cmake 调用，不注册为 CTest 用例。
+/// @brief 为 CLI 构造缺列的存档表，检查读取失败后能否返回菜单。
 
 #include <sqlite3.h>
 

@@ -1,9 +1,5 @@
 /// @file tests/core/game_state_guard_test.cpp
-/// @brief Game 与 Board 的运行期守卫：违反调用时序抛 logic_error，非法参数抛
-///        invalid_argument，且失败后状态不变。
-///
-/// 存档边界由 state_validation_test.cpp 覆盖；这里覆盖调用方绕开界面、直接驱动
-/// core 的路径。每条断言都配一次状态快照比较，避免“抛了异常但状态已被改坏”。
+/// @brief 直接调用 Game 和 Board，检查错误类别及失败后原状态是否保留。
 
 #include <stdexcept>
 
@@ -19,7 +15,6 @@ using test_support::same_state;
 
 namespace {
 
-/// @brief 断言调用抛出 std::invalid_argument。
 template <typename Fn>
 bool throws_invalid(Fn&& fn) {
     try {
@@ -32,7 +27,7 @@ bool throws_invalid(Fn&& fn) {
     return false;
 }
 
-/// @brief 断言调用抛出不带参数语义的 std::logic_error（状态不允许该操作）。
+// invalid_argument 继承自 logic_error，先排除参数错误才能验证阶段错误。
 template <typename Fn>
 bool throws_logic(Fn&& fn) {
     try {
@@ -47,7 +42,6 @@ bool throws_logic(Fn&& fn) {
     return false;
 }
 
-/// @brief 构造一个校验可通过的 GameOver 局面，用于验证“终局后不能再提交/走子”。
 core::GameState make_game_over_state() {
     core::GameState state;
     state.player1_side = core::Side::Red;

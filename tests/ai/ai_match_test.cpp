@@ -1,7 +1,5 @@
 /// @file tests/ai/ai_match_test.cpp
-/// @brief 棋力匹配执行器的配对、复现、布阵绑定与参数校验。
-///
-/// 这里只验证执行器契约，不评价两方棋力；棋力比较由 einstein_match 输出。
+/// @brief 验证配对换边、随机序列复现、布阵归属和开赛前校验。
 
 #include <cstddef>
 #include <fstream>
@@ -22,7 +20,7 @@ using test_support::expect;
 
 namespace {
 
-/// 4 局、2 个布阵、配对模式的基准配置；两方都用随机档，保证测试不依赖搜索耗时。
+// 双方都用随机档，配对和布阵轮换不受搜索耗时影响。
 benchmark::MatchConfig make_config() {
     benchmark::MatchConfig config;
     config.a = ai::PlayerConfig{ai::SearchKind::Random};
@@ -38,7 +36,6 @@ benchmark::MatchConfig make_config() {
     return config;
 }
 
-/// 断言 run_match 在开赛前拒绝非法配置。
 void expect_invalid(const benchmark::MatchConfig& config, std::string_view what) {
     bool threw = false;
     try {

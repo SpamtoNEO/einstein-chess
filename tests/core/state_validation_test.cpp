@@ -1,9 +1,5 @@
 /// @file tests/core/state_validation_test.cpp
-/// @brief 局面校验回归：字段各自合法、组合起来却不可能来自正常对局的局面必须被拒绝。
-///
-/// 关注点是“入口是否拒绝”，不是具体文案：validate_state 负责收集问题，
-/// Game::load_game 与 require_valid_state 负责把它们变成异常。正常夹具
-/// （空棋盘布阵、部分布阵、终局）必须继续通过，避免校验器误伤。
+/// @brief 验证局面字段间的约束，以及非法组合在载入时是否被拒绝。
 
 #include <array>
 #include <cstddef>
@@ -24,7 +20,6 @@ using test_support::expect;
 
 namespace {
 
-/// @brief 一个正常的人类（红方）思考局面：棋盘上各有一枚棋子，骰子为 3。
 core::GameState make_thinking_state() {
     core::GameState state;
     state.player1_side = core::Side::Red;
@@ -38,7 +33,7 @@ core::GameState make_thinking_state() {
     return state;
 }
 
-/// @brief 正常布阵阶段：允许空/部分棋盘、current_side=None、ready 不一致。
+// 允许只提交一方布阵，此时还没有行棋方。
 core::GameState make_layout_state() {
     core::GameState state;
     state.player1_side = core::Side::Red;
@@ -53,7 +48,7 @@ core::GameState make_layout_state() {
     return state;
 }
 
-/// @brief 正常终局：蓝方占 (0,0) 获胜，current_side=None、无骰子。
+// 终局保留最后行棋方，骰点已清空。
 core::GameState make_game_over_state() {
     core::GameState state;
     state.player1_side = core::Side::Red;
@@ -68,7 +63,6 @@ core::GameState make_game_over_state() {
     return state;
 }
 
-/// @brief 断言 state 至少产生一条 field 对应的问题。
 void expect_issue(const core::GameState& state, std::string_view field, std::string_view what) {
     const auto issues = core::validate_state(state);
     bool found = false;
@@ -80,12 +74,10 @@ void expect_issue(const core::GameState& state, std::string_view field, std::str
     expect(found, std::string(what) + " (field=" + std::string(field) + ")");
 }
 
-/// @brief 断言 state 没有任何问题。
 void expect_valid(const core::GameState& state, std::string_view what) {
     expect(core::validate_state(state).empty(), what);
 }
 
-/// @brief Game::load_game 是否以 invalid_argument 拒绝该状态。
 bool load_throws(const core::GameState& state) {
     try {
         core::Game game;

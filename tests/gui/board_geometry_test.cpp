@@ -1,10 +1,5 @@
 /// @file tests/gui/board_geometry_test.cpp
-/// @brief 棋盘几何回归：边缘余数像素不得换算成越界坐标。
-///
-/// 网格覆盖边长是 cell_size * 5，而控件边长 board_size = min(w, h) 在小数除法下
-/// 最多多出 4 像素；若用 board_size 判边界，落在余数条里的点击会算出下标 5 并
-/// 抛 std::out_of_range。这里直接对控件发鼠标事件，检查越界像素被忽略、棋盘内
-/// 像素仍映射到正确行列。背景见 `#board-remainder-click`。
+/// @brief 检查棋盘边界。边长除以格数后剩余的像素不属于任何一格。
 
 #include <QApplication>
 #include <QMouseEvent>
@@ -18,9 +13,7 @@ using test_support::expect;
 
 namespace {
 
-/// @brief 发一次鼠标按下，返回是否产生 cell_clicked 与坐标。
-///
-/// 默认左键；右键与中键用于验证棋盘只响应左键。
+// 按内容区左上角偏移发送鼠标事件。仅收到 cell_clicked 时写入 out。
 bool click(gui::BoardWidget& widget, int x, int y, core::Pos& out,
            Qt::MouseButton button = Qt::LeftButton) {
     bool fired = false;

@@ -1,10 +1,5 @@
 /// @file tests/core/core_rules_test.cpp
-/// @brief core 规则回归：合法着法枚举、走子结算与布阵生命周期。
-///
-/// 固定三条契约：
-/// 1. collect_legal_moves 与手写暴力结果一致，且枚举顺序固定；
-/// 2. apply_move_and_settle 与 Game::make_move 的结算结果完全一致；
-/// 3. 降级选子、吃己方棋子、抵达目标角、吃光对方等规则保持不变。
+/// @brief 对照独立规则实现，验证合法走法及其顺序、落子结算和棋盘边界。
 
 #include <algorithm>
 #include <array>
