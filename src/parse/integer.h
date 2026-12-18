@@ -15,7 +15,7 @@
 namespace parse {
 
 /// @brief 解析十进制无符号整数，允许前导零。
-/// @return 空串、非十进制数字（包括正负号和空白）或超出 std::uint32_t 范围时返回空值。
+/// @return 输入为空、含非数字字符或超出 std::uint32_t 范围时返回空值。
 [[nodiscard]] inline std::optional<std::uint32_t> uint32(std::string_view text) {
     if (text.empty()) {
         return std::nullopt;
@@ -36,11 +36,8 @@ namespace parse {
     return value;
 }
 
-/// @brief 严格解析恰好 N 个用空白分隔的整数。
-/// @param text 待解析的整行文本
-/// @return 恰好读满 N 个整数且其后只剩空白时返回数组，否则返回 `std::nullopt`
-/// @note 多一个 token（例如走法写成 5 个数）直接返回 `std::nullopt`，不像
-///       `operator>>` 循环那样静默忽略；负数可以解析，范围由调用方决定。
+/// @brief 解析恰好 N 个以空白分隔的整数，允许负数和首尾空白。
+/// @return 数量不符、格式错误或整数溢出时返回空值。
 template <std::size_t N>
 [[nodiscard]] std::optional<std::array<int, N>> integers(std::string_view text) {
     std::array<int, N> values{};
@@ -72,11 +69,9 @@ template <std::size_t N>
     return values;
 }
 
-/// @brief 严格解析恰好 N 个用固定分隔符连写的整数，如 `1-2-3-4-5-6`。
-/// @param text 待解析的整段文本
-/// @param separator 分隔符；两侧都不允许出现空白或空段
-/// @return 恰好读满 N 个整数时返回数组，否则返回 `std::nullopt`
-/// @note 按分隔符切段后独立解析，使用负号作分隔符时只能表示非负整数。
+/// @brief 解析恰好 N 个用指定分隔符连接的整数，如 `1-2-3-4-5-6`。
+/// @return 空段、多余空白、数量不符或整数无效时返回空值。
+/// @note 用负号分隔时只能表示非负整数。
 template <std::size_t N>
 [[nodiscard]] std::optional<std::array<int, N>> separated_integers(std::string_view text,
                                                                    char separator) {

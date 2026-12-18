@@ -33,8 +33,7 @@ const std::array<std::pair<int, int>, kDirectionsPerPiece>* steps_for(Side side)
     return nullptr;
 }
 
-// None 没有方向表：按“通过”处理，不额外编造方向错误。调用方在此之前
-// 已因无棋子或无骰子被拒绝，这里只是兜底。
+// 没有对应方向表时跳过方向检查，行棋方和选子资格由调用方判断。
 bool is_forward_step(Side side, int dx, int dy) noexcept {
     const auto* steps = steps_for(side);
     if (steps == nullptr) {
@@ -72,8 +71,7 @@ std::vector<int> get_selectable_ids(const RulesView& view) {
 }
 
 std::string check_move(const RulesView& view, Pos from, Pos to) {
-    // 检查顺序刻意从"最基础的事实"到"最具体的规则"，保证错误文案尽量准确：
-    // 越界 → 起点归属 → 是否可选 → 方向。
+    // 先验坐标再读取棋格，多个条件同时不满足时只报告第一处原因。
     if (!view.board.is_in_bounds(from) || !view.board.is_in_bounds(to)) {
         return "坐标超出棋盘范围";
     }
@@ -90,7 +88,7 @@ std::string check_move(const RulesView& view, Pos from, Pos to) {
     const int dx = static_cast<int>(to.x) - static_cast<int>(from.x);
     const int dy = static_cast<int>(to.y) - static_cast<int>(from.y);
 
-    // 每步只能走一格，且方向必须朝向对方半场；dx/dy 同时为 0 也会被这里拒绝。
+    // 方向表同时限制步长，原地不动也会被拒绝。
     if (!is_forward_step(view.side, dx, dy)) {
         if (view.side == Side::Red) {
             return "红方只能向下、向右、向右下移动";
@@ -147,7 +145,7 @@ namespace {
 
 void apply_legal_move(Board& board, const RulesView& view, const Move& move) {
     assert(&view.board == &board);
-    // 骰点是可选的：这里不靠 assert 兜底，发布构建里解引用空 optional 是未定义行为。
+    // 发布构建也要拒绝缺失骰点的视图。
     if (!view.dice.has_value()) {
         throw std::invalid_argument("执行着法需要骰子点数");
     }
@@ -169,9 +167,7 @@ void apply_legal_move(Board& board, const RulesView& view, const Move& move) {
 }  // namespace
 
 void apply_move(Board& board, const RulesView& view, const Move& move) {
-    // 再次校验而不是信任调用方：apply_move 是 public 接口，越界访问会直接崩。
-    // 视图必须指向同一块棋盘，否则 check_move 检查的和实际修改的不是同一份状态；
-    // 这里用运行期检查而非 assert，发布构建同样生效。
+    // 校验和落子必须作用于同一块棋盘，发布构建也检查引用是否一致。
     if (&view.board != &board) {
         throw std::invalid_argument("执行着法时棋盘与视图不是同一份状态");
     }
@@ -210,9 +206,7 @@ Side check_winner(const Board& board) {
         return Side::Red;
     }
 
-    // 再判"抵达对方角"：红方目标 (4,4)，蓝方目标 (0,0)。
-    // 双方同时占角只会来自手工构造的局面；与"双方同时全灭"一致，按无胜者处理，
-    // 不因为检查顺序把胜利单方面判给红方。
+    // 手工局面可能同时占角。两边一起判断，避免检查顺序决定胜方。
     const bool red_corner = board.at(kRedGoal).side == Side::Red;
     const bool blue_corner = board.at(kBlueGoal).side == Side::Blue;
     if (red_corner && blue_corner) {

@@ -1,12 +1,6 @@
 /// @file benchmarks/start_position.h
-/// @brief 起始局面的文本形式：从指定局面开局的匹配实验用。
-///
-/// 一行一个局面，三段用分号隔开：`<行棋方>;<25 格>;<骰点>`。
-/// 行棋方是 `red` 或 `blue`；25 格按列排列（先 y=0 整列，再 y=1）用逗号分隔，
-/// 每格是 `.`（空）或 `[rb][1-6]`（如 `r1`、`b6`）；骰点是 1~6。
-/// 例：`red;r1,.,.,.,.,.,.,b6,.,.,...,r4,b2;4`（中间省略的格都是 `.`）。
-///
-/// 加载后双方均已布阵，局面处在掷骰后等待走子的 Thinking 阶段。
+/// @brief 读取配对赛的指定起点。每行记录行棋方、按列排列的棋格和已掷出的骰点。
+/// @note 加载后的局面处于 Thinking 阶段。格式见 docs/MATCH.md。
 
 #pragma once
 
@@ -74,11 +68,8 @@ namespace benchmark {
     return true;
 }
 
-/// @brief 解析一行起始局面。
-/// @param line 一行文本（不含换行）
-/// @param[out] state 解析结果
-/// @param[out] error 失败原因
-/// @return 成功返回 true
+/// @brief 按一行文本构造起点，并调用核心层校验局面。
+/// @return 失败时返回 false，原因写入 error。仅在成功时使用 state。
 [[nodiscard]] inline bool parse_start(std::string_view line, core::GameState& state,
                                       std::string& error) {
     const std::size_t first = line.find(';');
@@ -123,8 +114,7 @@ namespace benchmark {
         error = "格子数不是 25（实际 " + std::to_string(cell_index) + "）";
         return false;
     }
-    // 循环在凑满 25 格后退出，多出来的格子必须报错而不是静默丢弃：
-    // 否则"多写一段"的行会被当成合法局面，复现时对不上。
+    // 循环在棋盘填满时停止，仍需检查未消费的格子。
     if (!cells.empty()) {
         error = "格子数多于 25";
         return false;
@@ -146,7 +136,7 @@ namespace benchmark {
     state.player1_ready = true;
     state.player2_ready = true;
 
-    // 交给 core 复验：棋子数量、阶段与骰点是否自洽都在这里兜底。
+    // 文本格式正确的局面仍可能有重号棋子或已经分出胜负。
     try {
         core::Game probe;
         probe.load_game(state);
@@ -157,11 +147,8 @@ namespace benchmark {
     return true;
 }
 
-/// @brief 读取起始局面文件；空行与 `#` 开头的行跳过。
-/// @param path 文件路径
-/// @param[out] states 读到的局面
-/// @param[out] error 失败原因（含行号）
-/// @return 成功返回 true
+/// @brief 逐行向 states 追加起点，跳过空行和注释行。
+/// @return 失败时返回 false 并写入 error，已追加的起点保留。
 [[nodiscard]] inline bool load_starts(const std::string& path, std::vector<core::GameState>& states,
                                       std::string& error) {
     std::ifstream input{std::filesystem::u8path(path)};

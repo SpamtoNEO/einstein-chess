@@ -82,7 +82,7 @@ void validate_ready_layout(std::vector<StateIssue>& issues, const GameState& sta
 std::vector<StateIssue> validate_state(const GameState& state) {
     std::vector<StateIssue> issues;
 
-    // 1. 先检查枚举值域，避免后面把越界值当作已知阵营使用。
+    // 先检查枚举取值，后续需要按阵营关联棋盘与就绪标志。
     if (!is_known_side(state.player1_side)) {
         add_issue(issues, "player1_side", "发起方阵营不在枚举范围内");
     } else if (!is_playable_side(state.player1_side)) {
@@ -95,17 +95,16 @@ std::vector<StateIssue> validate_state(const GameState& state) {
         add_issue(issues, "winner", "胜者阵营不在枚举范围内");
     }
 
-    // 2. 阶段与 current_side / current_dice 的对应关系。
     switch (state.phase) {
         case Phase::LayOut:
-            // 布阵阶段没有行棋方；双方都已就绪会让对局永远停在布阵界面。
+            // 双方都已就绪时，应已进入红方掷骰阶段。
             if (state.current_side != Side::None) {
                 add_issue(issues, "current_side", "布阵阶段 current_side 必须为 None");
             }
             if (state.player1_ready && state.player2_ready) {
                 add_issue(issues, "ready", "布阵阶段不能双方都已就绪");
             }
-            // 已就位的一方棋形必须自洽，否则读档后会停在布阵界面或得到不可能的棋形。
+            // 仅要求已提交布阵的一方占满初始区。
             if (state.player1_ready && is_playable_side(state.player1_side)) {
                 validate_ready_layout(issues, state, state.player1_side);
             }
@@ -127,12 +126,10 @@ std::vector<StateIssue> validate_state(const GameState& state) {
             break;
     }
 
-    // 2b. 布阵完成后双方必须都标记就绪；否则对局永远停在布阵界面。
     if (state.phase != Phase::LayOut && (!state.player1_ready || !state.player2_ready)) {
         add_issue(issues, "ready", "非布阵阶段双方都必须已就绪");
     }
 
-    // 3. 骰子：只有思考阶段允许有值，且必须是 1..kDiceFaceCount。
     if (state.current_dice.has_value()) {
         const int dice = *state.current_dice;
         if (dice < 1 || dice > kDiceFaceCount) {
@@ -145,7 +142,6 @@ std::vector<StateIssue> validate_state(const GameState& state) {
         add_issue(issues, "current_dice", "思考阶段必须有骰子点数");
     }
 
-    // 4. winner 与阶段：未终局不能有胜者，终局必须有胜者。
     if (state.phase == Phase::GameOver) {
         if (!is_playable_side(state.winner)) {
             add_issue(issues, "winner", "终局必须记录红方或蓝方胜者");
@@ -154,7 +150,6 @@ std::vector<StateIssue> validate_state(const GameState& state) {
         add_issue(issues, "winner", "非终局阶段不能记录胜者");
     }
 
-    // 5. 棋盘本身的数据合法性。
     validate_board(issues, state.board);
 
     const auto [red_count, blue_count] = state.board.count_both_pieces();
@@ -165,8 +160,7 @@ std::vector<StateIssue> validate_state(const GameState& state) {
         add_issue(issues, "board", "蓝方棋子数不能超过 6");
     }
 
-    // 6. 棋盘与阶段/胜负的一致性。LayOut 允许空棋盘；终局双方都 0 子会单独报错，
-    // 进行中的阶段则要求双方都至少有一枚棋子。
+    // 布阵允许空盘。对局中双方都要有棋子，终局还要核对胜者。
     if (state.phase == Phase::GameOver) {
         if (red_count == 0 && blue_count == 0) {
             add_issue(issues, "board", "终局不能双方都没有棋子");

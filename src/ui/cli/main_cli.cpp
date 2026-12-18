@@ -1,10 +1,6 @@
 /// @file src/ui/cli/main_cli.cpp
-/// @brief 命令行对局：选对手、选色、布阵、掷骰与走子。
-///
-/// 对手由 ai 模块扮演，存档经 `storage::SaveManager` 写入 SQLite；人类回合内
-/// 输入 help 查看走法、save 存档、exit 返回主菜单。`--seed` 同时固定骰子与 AI 的随机源，
-/// 便于复现同一局；`--db` 指定存档库。所有输入都按整行读取再自行解析，避免
-/// `operator>>` 在输入缓冲区留下换行残渣。
+/// @brief 命令行菜单、开局和回合交互。
+/// @note 按整行读取命令与走法，避免将上一次输入剩下的字符当成下一条命令。
 
 #include <cstddef>
 #include <exception>

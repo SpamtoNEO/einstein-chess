@@ -75,14 +75,8 @@ public:
     /// @brief 布阵必须恰好包含每个合法编号一次。
     [[nodiscard]] static bool is_valid_layout(const Layout& layout) noexcept;
 
-    /// @brief 用给定排列在初始区布阵（布阵阶段调用）。
-    ///
-    /// layout[i] 依次落在 start_positions(side) 的第 i 个格子。
-    /// 写入前先清空该方全部棋子，因此重复调用是“替换”而不是“叠加”。
-    /// @param side 必须是 Side::Red 或 Side::Blue
-    /// @param layout 必须是 1~6 的一个排列（不可缺号、不可重复）
-    /// @throws std::invalid_argument side 非法，或 layout 不是合法排列
-    /// @note 非法 layout 在清空之前就被拒绝，原棋盘保持不变。
+    /// @brief 替换指定一方的布阵，layout[i] 落在 start_positions(side)[i]。
+    /// @throws std::invalid_argument 阵营无效或 layout 不是完整排列，原棋盘不变。
     void setup_custom(Side side, const Layout& layout);
 
     /// @brief 生成供 CLI 文本界面打印的棋盘快照。

@@ -1,9 +1,5 @@
 /// @file src/ui/cli/menu_input.h
-/// @brief 交互式命令行菜单的编号解析：把一行文本解释成 1..count 的序号。
-///
-/// 编号语义属于界面层（用户看到的是从 1 开始的菜单项），所以它不放进
-/// `parse` 模块；底层"整行文本 → 整数"的严格规则由 `parse::integers`
-/// 提供，两边共用同一套边界处理。
+/// @brief 解析命令行菜单上从 1 开始的选项编号。
 
 #pragma once
 
@@ -14,11 +10,8 @@
 
 namespace cli {
 
-/// @brief 解析菜单里以 1 开始的编号。
-/// @param text 待解析的整行文本
-/// @param count 菜单项总数，由调用方按当前菜单传入
-/// @return 输入单个有效编号时返回该编号。空行和其他无效输入都返回 std::nullopt。
-/// @note 返回的是用户看到的编号而不是下标，调用方按 `编号 - 1` 取下标。
+/// @return 用户输入的编号，范围为 1 到 count。空行或无效输入返回 std::nullopt。
+/// @note 访问容器时需将编号减一。
 [[nodiscard]] inline std::optional<int> menu_number(std::string_view text, int count) {
     const auto values = parse::integers<1>(text);
     if (!values) {

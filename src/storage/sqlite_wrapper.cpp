@@ -1,8 +1,5 @@
 /// @file src/storage/sqlite_wrapper.cpp
-/// @brief 句柄生命周期与返回码检查；所有失败路径都转成异常。
-///
-/// C API 的返回码不经调用方逐层传递：打开、预编译、绑定、执行四类失败都在
-/// 发生处抛出，业务代码只处理成功路径。
+/// @brief 管理 SQLite 句柄，并把打开、预编译、绑定和执行错误转成异常。
 
 #include "sqlite_wrapper.h"
 
@@ -38,16 +35,13 @@ Database::Database(const std::string& db_path) {
 }
 
 Database::~Database() {
-    // 用 close_v2：还有未 finalize 的语句时把连接转成 zombie，等最后一条语句释放后
-    // 自动关闭。sqlite3_close 在这种情况下返回 SQLITE_BUSY 并把连接留在打开状态，
-    // 返回值一丢就是静默泄漏。
+    // 仍有语句未释放时，close_v2 会将关闭连接推迟到最后一条语句释放。
     if (db_ != nullptr) {
         sqlite3_close_v2(db_);
         db_ = nullptr;
     }
 }
 
-// 移动语义都是“接管指针 + 源对象置空”，源对象析构时不会关闭已转移的连接。
 Database::Database(Database&& other) noexcept : db_(other.db_) {
     other.db_ = nullptr;
 }
@@ -123,10 +117,7 @@ void Statement::bind_null(int index) {
 }
 
 void Statement::bind(int index, const std::string& value) {
-    // SQLITE_TRANSIENT：让 SQLite 立即拷贝字符串内容。
-    // 不用 SQLITE_STATIC，是因为调用方的 value 可能先于语句失效。
-    // 长度显式传 value.size() 而不是 -1：-1 会让 SQLite 在第一个 NUL 处截断，
-    // 存档名或路径里混入 '\0' 时会静默丢掉后半段。
+    // 绑定时复制文本，调用方随后即可释放缓冲区。显式传长度以保留内嵌的空字符。
     check_bind(sqlite3_bind_text(stmt_, index, value.data(), static_cast<int>(value.size()),
                                  SQLITE_TRANSIENT),
                stmt_);
@@ -179,7 +170,7 @@ std::string Statement::column_text(int col) const {
     if (text == nullptr) {
         throw std::runtime_error("无法读取存档文本");
     }
-    // 按列长度取，而不是按 C 字符串：列值里混入 '\0' 时后半段不该被静默丢掉。
+    // 与绑定时一致，按实际字节数保留完整内容。
     const int bytes = sqlite3_column_bytes(stmt_, col);
     return std::string(reinterpret_cast<const char*>(text), static_cast<std::size_t>(bytes));
 }

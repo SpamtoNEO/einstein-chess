@@ -1,10 +1,7 @@
 /// @file src/core/rules.h
 /// @brief 单步规则：选子、走法校验、走法枚举与胜负判定。
 ///
-/// 规则只读取棋盘、行棋方与骰点，不读取阶段、胜者或布阵就绪标志；换手、清骰与
-/// 阶段流转属于 core::Game。规则的完整说明见 docs/RULES.md。这里只保留三条调用方
-/// 容易误解的口径：骰点不在场时按“小于点数的最大编号、大于点数的最小编号”降级选子；
-/// 落点只要在棋盘内即可，吃己方棋子合法；胜负按全灭或占角判定。
+/// 规则层只看棋盘、行棋方和骰点。Game 负责阶段检查、换手和清骰。
 
 #pragma once
 
@@ -35,14 +32,10 @@ inline constexpr int kMaxLegalMoves = kDirectionsPerPiece * kMaxSelectablePieces
 
 static_assert(kDiceFaceCount == Board::kPiecesPerSide, "当前选子规则要求骰点与棋子编号一一对应");
 
-/// @brief 按降级选择规则，从“编号是否存活”中选出本回合可动的编号。
-/// @param dice 骰子点数 1..kDiceFaceCount；越界时返回 {-1, -1}
-/// @param is_alive 接收编号 1..kPiecesPerSide，返回该编号是否还在场
-/// @return 最多两个编号，-1 表示空位；同号在场时只返回该编号。
-///         顺序与 get_selectable_ids 一致：先“小于点数的最大编号”，再“大于点数的最小编号”。
-/// @note 这是选子规则的单一口径：get_selectable_ids 与 AI 的竞速分布表都调用它。
-/// @note 不标 `noexcept`：`is_alive` 是调用方给的任意可调用对象，抛异常时应当继续上抛，
-///       在这里声明 `noexcept` 会直接 terminate。
+/// @brief 规则枚举与 AI 共用的选子逻辑。is_alive(id) 表示该编号是否还在场。
+/// @return 同号在场时放在第一项。否则两项分别取较小、较大方向上最近的编号。
+///         缺少的编号用 -1 表示，骰点越界时两项均为 -1。
+/// @note is_alive 抛出的异常原样传给调用方。
 template <typename IsAlive>
 [[nodiscard]] std::array<int, kMaxSelectablePieces> selectable_ids_for(int dice,
                                                                        IsAlive&& is_alive) {
@@ -69,24 +62,16 @@ template <typename IsAlive>
     return result;
 }
 
-/// @brief 算出本回合可被选中移动的棋子编号集合。
-/// @param view 只读；view.dice 为空时返回空集合
-/// @return 合法编号集合
+/// @brief 按 selectable_ids_for 的顺序返回可选编号，未掷骰时返回空列表。
 [[nodiscard]] std::vector<int> get_selectable_ids(const RulesView& view);
 
-/// @brief 校验一步走法是否合法。
-/// @param view 只读局面视图
-/// @param from 起点；必须是当前方棋子且属于本回合可选编号
-/// @param to 终点；只校验在棋盘内，不校验占位（允许吃己方棋子）
-/// @return 合法返回空字符串；非法返回面向用户的中文原因，可直接展示
-/// @note 不校验阶段：调用前应确保 view.dice 已设置
+/// @brief 检查棋子归属、选子资格、步长、方向和边界，允许吃己方棋子。
+/// @return 合法返回空字符串，非法返回可直接展示的中文原因。
+/// @note 不检查对局阶段，缺少骰点时没有可选棋子。
 [[nodiscard]] std::string check_move(const RulesView& view, Pos from, Pos to);
 
-/// @brief 一回合的全部合法着法；固定容量，避免枚举时分配堆内存。
-///
-/// 顺序是调用契约，不是实现细节：先按 selectable_ids_for 的编号顺序，再按
-/// find_piece 找到的位置，最后按红/蓝方向表的顺序。AI 的固定种子决策依赖这个
-/// 顺序；改动它会让基准结果和复现测试一起变化。
+/// @brief 固定容量的合法走法列表，枚举时无需在堆上分配。
+/// @note 先按可选编号、再按阵营方向表枚举。改变顺序会影响固定种子的抽签结果。
 class LegalMoveList {
 public:
     using const_iterator = std::array<Move, kMaxLegalMoves>::const_iterator;
