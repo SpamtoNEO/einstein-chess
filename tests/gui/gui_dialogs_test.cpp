@@ -71,6 +71,7 @@ void check_prompt(QPushButton& trigger, const QString& expected_text, const QStr
 
 /// @brief 保存对话框进入嵌套事件循环后，观察电脑是否暂停，再确认或取消。
 void check_save_pause(bool accept) {
+    const test_support::TestDirectory sandbox;
     gui::GameWidget widget;
     constexpr int delay_ms = 100;
     widget.set_action_delays(1, delay_ms, delay_ms);
@@ -130,98 +131,95 @@ void check_save_pause(bool accept) {
            accept ? "确认保存后恢复排队动作" : "取消保存后恢复排队动作");
 }
 
-}  // namespace
-
-int main(int argc, char* argv[]) {
-    QApplication app(argc, argv);
+void check_empty_database() {
     const test_support::TestDirectory sandbox;
-
     // 存档对话框：空库提示、无选中项。
-    {
-        gui::SaveLoadDialog dialog(gui::DialogMode::Load);
-        QListWidget* list = dialog.findChild<QListWidget*>();
-        expect(list != nullptr && list->count() == 0, "读档对话框初始列表为空");
-        expect(!dialog.get_selected_name().has_value(), "空库时没有选中项");
-        auto* read = find_button(dialog, "读取");
-        expect(read && !read->isEnabled(), "空库时不能读取");
-        bool save_name_threw = false;
-        try {
-            [[maybe_unused]] const auto& ignored = dialog.get_save_name();
-        } catch (const std::logic_error&) {
-            save_name_threw = true;
-        }
-        expect(save_name_threw, "读档模式调用 get_save_name 违反契约");
-        expect(has_label(dialog, QString::fromUtf8("没有任何存档")), "读档对话框提示空库");
+    gui::SaveLoadDialog dialog(gui::DialogMode::Load);
+    QListWidget* list = dialog.findChild<QListWidget*>();
+    expect(list != nullptr && list->count() == 0, "读档对话框初始列表为空");
+    expect(!dialog.get_selected_name().has_value(), "空库时没有选中项");
+    auto* read = find_button(dialog, "读取");
+    expect(read && !read->isEnabled(), "空库时不能读取");
+    bool save_name_threw = false;
+    try {
+        [[maybe_unused]] const auto& ignored = dialog.get_save_name();
+    } catch (const std::logic_error&) {
+        save_name_threw = true;
     }
+    expect(save_name_threw, "读档模式调用 get_save_name 违反契约");
+    expect(has_label(dialog, QString::fromUtf8("没有任何存档")), "读档对话框提示空库");
+}
 
-    // 预置一个存档后，读取模式应选中最近一条，确认后返回 Accepted。
-    {
-        storage::SaveManager manager(storage::kDefaultDbPath);
-        manager.save_game("alpha", make_ai_thinking_state(), ai::Level::Search, core::RngState{});
+void save_sample_game() {
+    storage::SaveManager manager(storage::kDefaultDbPath);
+    manager.save_game("alpha", make_ai_thinking_state(), ai::Level::Search, core::RngState{});
+}
+
+void check_recent_save() {
+    const test_support::TestDirectory sandbox;
+    save_sample_game();
+    gui::SaveLoadDialog dialog(gui::DialogMode::Load);
+    QListWidget* list = dialog.findChild<QListWidget*>();
+    expect(list != nullptr && list->count() == 1, "读档对话框列出存档");
+    expect(list != nullptr && list->currentRow() == 0, "默认选中第一条");
+    const auto selected = dialog.get_selected_name();
+    expect(selected && *selected == "alpha", "返回选中的槽位名");
+
+    expect(QMetaObject::invokeMethod(&dialog, "on_confirm_clicked"), "读档确认槽可调用");
+    expect(dialog.result() == QDialog::Accepted, "读档接受选中槽位");
+}
+
+void check_save_name() {
+    const test_support::TestDirectory sandbox;
+    save_sample_game();
+    gui::SaveLoadDialog dialog(gui::DialogMode::Save);
+    QListWidget* list = dialog.findChild<QListWidget*>();
+    QLineEdit* input = dialog.findChild<QLineEdit*>();
+    expect(list != nullptr && list->count() == 1, "保存对话框列出现有槽位");
+    expect(input != nullptr, "保存对话框有名称输入框");
+    auto* save = find_button(dialog, "保存");
+    expect(save && !save->isEnabled(), "空名称不能确认保存");
+    if (list && list->count() && input) {
+        list->itemClicked(list->item(0));
+        expect(input->text() == "alpha" && save && save->isEnabled(), "点已有记录回填名称");
     }
-    {
-        gui::SaveLoadDialog dialog(gui::DialogMode::Load);
-        QListWidget* list = dialog.findChild<QListWidget*>();
-        expect(list != nullptr && list->count() == 1, "读档对话框列出存档");
-        expect(list != nullptr && list->currentRow() == 0, "默认选中第一条");
-        const auto selected = dialog.get_selected_name();
-        expect(selected && *selected == "alpha", "返回选中的槽位名");
+    expect(has_label(dialog, QString::fromUtf8("同名将覆盖")), "保存对话框提示同名覆盖");
 
-        expect(QMetaObject::invokeMethod(&dialog, "on_confirm_clicked"), "读档确认槽可调用");
-        expect(dialog.result() == QDialog::Accepted, "读档接受选中槽位");
+    if (input != nullptr) {
+        input->setText("  my slot  ");
     }
+    expect(dialog.get_save_name() == "my slot", "槽位名去掉首尾空白");
 
-    // 保存模式：列表可见、名称 trim 后返回、确认返回 Accepted。
-    {
-        gui::SaveLoadDialog dialog(gui::DialogMode::Save);
-        QListWidget* list = dialog.findChild<QListWidget*>();
-        QLineEdit* input = dialog.findChild<QLineEdit*>();
-        expect(list != nullptr && list->count() == 1, "保存对话框列出现有槽位");
-        expect(input != nullptr, "保存对话框有名称输入框");
-        auto* save = find_button(dialog, "保存");
-        expect(save && !save->isEnabled(), "空名称不能确认保存");
-        if (list && list->count() && input) {
-            list->itemClicked(list->item(0));
-            expect(input->text() == "alpha" && save && save->isEnabled(), "点已有记录回填名称");
-        }
-        expect(has_label(dialog, QString::fromUtf8("同名将覆盖")), "保存对话框提示同名覆盖");
+    expect(QMetaObject::invokeMethod(&dialog, "on_confirm_clicked"), "保存确认槽可调用");
+    expect(dialog.result() == QDialog::Accepted, "保存接受非空名称");
+}
 
-        if (input != nullptr) {
-            input->setText("  my slot  ");
-        }
-        expect(dialog.get_save_name() == "my slot", "槽位名去掉首尾空白");
-
-        expect(QMetaObject::invokeMethod(&dialog, "on_confirm_clicked"), "保存确认槽可调用");
-        expect(dialog.result() == QDialog::Accepted, "保存接受非空名称");
-    }
-
+void check_overwrite_confirmation() {
+    const test_support::TestDirectory sandbox;
     // 连续回车不能误覆盖，取消后可以在原窗口继续编辑。
-    {
-        const QString name(60, QLatin1Char('W'));
-        storage::SaveManager manager(storage::kDefaultDbPath);
-        manager.save_game(name.toStdString(), make_ai_thinking_state(), ai::Level::Random,
-                          core::RngState{});
-        gui::SaveLoadDialog dialog(gui::DialogMode::Save);
-        dialog.show();
-        auto* input = dialog.findChild<QLineEdit*>();
-        auto* save = find_button(dialog, "保存");
-        expect(input && save, "覆盖用例有名称输入框和保存按钮");
-        if (input && save) {
-            input->setText(name);
-            check_prompt(*save, "覆盖存档");
-            expect(dialog.isVisible() && input->text() == name, "默认回车不覆盖，保留输入");
-            check_prompt(*save, name, "取消");
-            expect(dialog.isVisible() && input->text() == name, "取消覆盖后仍可编辑");
-            check_prompt(*save, "覆盖存档", "覆盖");
-            expect(dialog.result() == QDialog::Accepted, "明确同意覆盖后接受存档");
-        }
+    const QString name(60, QLatin1Char('W'));
+    storage::SaveManager manager(storage::kDefaultDbPath);
+    manager.save_game(name.toStdString(), make_ai_thinking_state(), ai::Level::Random,
+                      core::RngState{});
+    gui::SaveLoadDialog dialog(gui::DialogMode::Save);
+    dialog.show();
+    auto* input = dialog.findChild<QLineEdit*>();
+    auto* save = find_button(dialog, "保存");
+    expect(input && save, "覆盖用例有名称输入框和保存按钮");
+    if (input && save) {
+        input->setText(name);
+        check_prompt(*save, "覆盖存档");
+        expect(dialog.isVisible() && input->text() == name, "默认回车不覆盖，保留输入");
+        check_prompt(*save, name, "取消");
+        expect(dialog.isVisible() && input->text() == name, "取消覆盖后仍可编辑");
+        check_prompt(*save, "覆盖存档", "覆盖");
+        expect(dialog.result() == QDialog::Accepted, "明确同意覆盖后接受存档");
     }
+}
 
-    // 先取消，确认没有写入，再验证同一名称的正常保存。
-    check_save_pause(false);
-    check_save_pause(true);
-
-    // 构造即开库：坏 schema 必须把异常抛给调用方，而不是在对话框内部吞掉。
+void check_broken_database() {
+    const test_support::TestDirectory sandbox;
+    save_sample_game();
     {
         storage::Database db(std::string(storage::kDefaultDbPath));
         storage::Statement stmt(db, "ALTER TABLE saves RENAME COLUMN name TO invalid_name;");
@@ -243,6 +241,19 @@ int main(int argc, char* argv[]) {
         check_prompt(*load, "读取失败", "确定");
         expect(load->isVisible() && load->isEnabled(), "关闭读档错误提示后仍可操作主页");
     }
+}
 
+}  // namespace
+
+int main(int argc, char* argv[]) {
+    QApplication app(argc, argv);
+
+    check_empty_database();
+    check_recent_save();
+    check_save_name();
+    check_overwrite_confirmation();
+    check_save_pause(false);
+    check_save_pause(true);
+    check_broken_database();
     return test_support::finish();
 }
