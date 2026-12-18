@@ -15,6 +15,7 @@
 #include <QComboBox>
 #include <QFile>
 #include <QFont>
+#include <QPixmap>
 #include <QString>
 #include <QStringList>
 #include <QtGlobal>
@@ -50,6 +51,11 @@ bool is_font_size_warning(const QString& message) {
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
+
+    for (const auto* path :
+         {":/art/cloth.png", ":/art/pieces.png", ":/art/awards.png", ":/art/dice.png"}) {
+        expect(!QPixmap(QString::fromLatin1(path)).isNull(), path);
+    }
 
     // QSS 通过 resources.qrc 编进测试可执行文件，加载路径与产品一致。
     QFile style_file(QStringLiteral(":/style.qss"));

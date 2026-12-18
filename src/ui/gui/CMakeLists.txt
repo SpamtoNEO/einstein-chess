@@ -33,7 +33,13 @@ target_link_libraries(einstein_gui_lib
 
 set_target_properties(einstein_gui_lib PROPERTIES AUTOMOC ON)
 
-add_executable(einstein_gui main_gui.cpp resources.qrc)
+# 图片和样式只编译一次。把资源对象直接交给程序和 GUI 测试，避免静态库丢弃注册代码。
+add_library(einstein_gui_resources OBJECT resources.qrc)
+set_target_properties(einstein_gui_resources PROPERTIES AUTORCC ON)
+target_link_libraries(einstein_gui_resources PRIVATE Qt6::Widgets)
+target_sources(einstein_gui_lib INTERFACE $<TARGET_OBJECTS:einstein_gui_resources>)
+
+add_executable(einstein_gui main_gui.cpp)
 
 # Windows 的文件图标来自 PE 资源（app.rc 里的 IDI_ICON1），与 qrc 是两套机制：
 # qrc 供运行时 QIcon 取图，.rc 供资源管理器在还没运行程序时显示图标。
@@ -41,9 +47,6 @@ add_executable(einstein_gui main_gui.cpp resources.qrc)
 target_sources(einstein_gui PRIVATE $<$<PLATFORM_ID:Windows>:app.rc>)
 
 target_link_libraries(einstein_gui PRIVATE einstein_gui_lib einstein_warnings)
-
-# 直接把资源编入可执行文件，避免静态库中没有显式引用的资源对象被链接器丢弃。
-set_target_properties(einstein_gui PROPERTIES AUTORCC ON)
 
 # Release 使用 Windows GUI 子系统，双击启动时不弹出控制台窗口；
 # Debug 仍保持 Console 子系统，便于查看日志和调试输出。

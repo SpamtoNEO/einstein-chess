@@ -4,5 +4,9 @@
         <file>chevron_down.png</file>
         <file>checkmark.png</file>
         <file>app_icon.png</file>
+        <file>art/cloth.png</file>
+        <file>art/pieces.png</file>
+        <file>art/dice.png</file>
+        <file>art/awards.png</file>
     </qresource>
 </RCC>
