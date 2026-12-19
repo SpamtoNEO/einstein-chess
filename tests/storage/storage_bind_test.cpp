@@ -46,5 +46,11 @@ int main() {
     expect(rows.step() && rows.column_int(0) == 42 && rows.column_text(1) == text,
            "整数与文本完整写回");
     expect(!rows.step(), "只有成功执行的语句写入一行");
+
+    insert.reset();
+    insert.bind(1, 43);
+    expect(!insert.step(), "重置后可以再次执行");
+    storage::Statement reused(db, "SELECT t FROM sample WHERE i = 43;");
+    expect(reused.step() && reused.column_text(0) == text, "重置保留未重新绑定的参数");
     return test_support::finish();
 }

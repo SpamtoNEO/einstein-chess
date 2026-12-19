@@ -74,7 +74,7 @@ public:
     /// @return 取到一行返回 true，执行完毕返回 false。
     bool step();
 
-    /// @brief 重置语句并清除全部绑定，复用时需重新绑定参数。
+    /// @brief 让语句可以重新执行。未重新绑定的参数会保留上一次的值。
     void reset();
 
     /// @pre 在 step() 返回 true 后读取当前行，列号从 0 开始。
