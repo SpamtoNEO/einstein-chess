@@ -72,4 +72,10 @@ if(NOT record_count EQUAL 1)
     message(FATAL_ERROR "只有读档后显示一次历史\n${history}")
 endif()
 
+# 刚删除了第一份存档。新档的 ID 已经大于 1，菜单仍从 1 开始编号。
+run_cli(recreated cli_flow_save.txt --seed 42 --db history.db)
+expect_output(recreated "存档成功")
+run_cli(renumbered cli_flow_load.txt --seed 99 --db history.db)
+expect_output(renumbered "1. flow" "本局随机种子: 42")
+
 clean_test_directory()

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <optional>
 #include <stdexcept>
@@ -73,9 +74,9 @@ core::GameState make_game_over_state() {
     return state;
 }
 
-bool load_throws(storage::SaveManager& manager, const std::string& slot) {
+bool load_throws(storage::SaveManager& manager, std::int64_t id) {
     try {
-        [[maybe_unused]] const auto& ignored = manager.load_game(slot);
+        [[maybe_unused]] const auto& ignored = manager.load_game(id);
     } catch (const std::runtime_error&) {
         return true;
     }
@@ -90,7 +91,7 @@ void check_invalid_schema(const std::string& columns) {
     storage::Statement(db, "INSERT INTO saves (name, data) VALUES ('slot', 'original');").step();
 
     storage::SaveManager manager(kDbPath);
-    expect(load_throws(manager, "missing"), "存档表损坏时读档报错");
+    expect(load_throws(manager, 1), "存档表损坏时读档报错");
     bool list_rejected = false;
     try {
         [[maybe_unused]] const auto ignored = manager.list_saves();
@@ -126,8 +127,8 @@ void check_custom_opponents() {
         config.expectiminimax = {0, 4, 150000, 600};
         config.mcts = {123, 0, 1.2345678901234567};
         config.graph.max_nodes = 27000;
-        manager.save_snapshot("自定义", {state, {99, 2}}, config);
-        const auto saved = manager.load_game("自定义");
+        const auto id = manager.save_snapshot("自定义", {state, {99, 2}}, config);
+        const auto saved = manager.load_game(id);
         expect(saved && saved->game.seed() == 99 && saved->game.roll_count() == 2 &&
                    same_state(saved->game.get_state(), state),
                "自定义对手连同局面和骰序一起恢复");
@@ -161,8 +162,15 @@ void check_preset_opponents() {
     for (const auto& preset : ai::kLevelPresets) {
         manager.save_snapshot(std::string(preset.name), {full, kRng}, preset.config);
     }
+    const auto entries = manager.list_saves();
     for (const auto& preset : ai::kLevelPresets) {
-        const auto saved = manager.load_game(std::string(preset.name));
+        const auto entry = std::find_if(entries.begin(), entries.end(),
+                                        [&](const auto& item) { return item.name == preset.name; });
+        if (entry == entries.end()) {
+            expect(false, "列表能找到每套预设");
+            continue;
+        }
+        const auto saved = manager.load_game(entry->id);
         expect(saved && ai::same_strategy(saved->opponent, preset.config) &&
                    same_state(saved->game.get_state(), full),
                "每套预设都按实际参数保存并恢复局面");
@@ -171,7 +179,8 @@ void check_preset_opponents() {
     }
 }
 
-void check_rejected_writes(storage::SaveManager& manager, const core::GameState& game_over) {
+void check_rejected_writes(storage::SaveManager& manager, std::int64_t over_id,
+                           const core::GameState& game_over) {
     const auto layout = make_layout_state();
     auto invalid = make_full_state();
     invalid.player1_side = core::Side::None;
@@ -181,7 +190,7 @@ void check_rejected_writes(storage::SaveManager& manager, const core::GameState&
     } catch (const std::invalid_argument&) {
         save_threw = true;
     }
-    expect(save_threw, "save_game 拒绝语义非法的局面");
+    expect(save_threw, "save_snapshot 拒绝语义非法的局面");
 
     // 布阵阶段没有可恢复的 UI 流程，必须在写库前拒绝。
     bool layout_save_threw = false;
@@ -190,7 +199,7 @@ void check_rejected_writes(storage::SaveManager& manager, const core::GameState&
     } catch (const std::invalid_argument&) {
         layout_save_threw = true;
     }
-    expect(layout_save_threw, "save_game 拒绝布阵阶段局面");
+    expect(layout_save_threw, "save_snapshot 拒绝布阵阶段局面");
 
     // 配置现在可以直接传入存档接口，写库前必须拒绝坏参数。
     const auto reject = [&](const ai::PlayerConfig& config, const char* reason) {
@@ -213,7 +222,7 @@ void check_rejected_writes(storage::SaveManager& manager, const core::GameState&
     reject(search, "权重路径不能跨行");
     search.weights_path = std::string("a\0b", 3);
     reject(search, "权重路径不能含空字符");
-    const auto preserved = manager.load_game("终局");
+    const auto preserved = manager.load_game(over_id);
     expect(preserved && same_state(preserved->game.get_state(), game_over) &&
                ai::same_strategy(preserved->opponent, ai::level_preset()) &&
                preserved->game.seed() == 0,
@@ -222,24 +231,25 @@ void check_rejected_writes(storage::SaveManager& manager, const core::GameState&
     expect(manager.list_saves().size() == 2, "被拒绝的保存不新增槽位");
 }
 
-void check_write_and_overwrite() {
+std::int64_t check_write_and_overwrite() {
     storage::SaveManager manager(kDbPath);
 
     const auto full = make_full_state();
     const auto game_over = make_game_over_state();
 
-    manager.save_snapshot("完整对局", {full, {}}, ai::PlayerConfig{ai::SearchKind::Random});
-    manager.save_snapshot("终局", {game_over, {}}, ai::level_preset());
+    const auto full_id =
+        manager.save_snapshot("完整对局", {full, {}}, ai::PlayerConfig{ai::SearchKind::Random});
+    const auto over_id = manager.save_snapshot("终局", {game_over, {}}, ai::level_preset());
 
     // 两种可恢复阶段各自完整往返，棋盘每一格与可选骰子都要一致。
-    const auto full_saved = manager.load_game("完整对局");
+    const auto full_saved = manager.load_game(full_id);
     expect(full_saved.has_value(), "完整存档可读");
     expect(full_saved && same_state(full_saved->game.get_state(), full),
            "完整存档的棋盘与骰子逐格往返");
     expect(full_saved && full_saved->opponent.search == ai::SearchKind::Random,
            "完整存档恢复随机对手");
 
-    const auto over_saved = manager.load_game("终局");
+    const auto over_saved = manager.load_game(over_id);
     expect(over_saved && same_state(over_saved->game.get_state(), game_over),
            "终局存档往返胜者与空骰子");
     expect(over_saved && ai::same_strategy(over_saved->opponent, ai::level_preset()),
@@ -247,7 +257,7 @@ void check_write_and_overwrite() {
 
     // 同名保存必须覆盖旧局面，而不是新增一行或保留旧数据。
     manager.save_snapshot("完整对局", {game_over, {}}, ai::level_preset(ai::Level::Search));
-    const auto overwritten = manager.load_game("完整对局");
+    const auto overwritten = manager.load_game(full_id);
     expect(overwritten && same_state(overwritten->game.get_state(), game_over),
            "同名存档覆盖旧局面");
     expect(overwritten &&
@@ -255,26 +265,31 @@ void check_write_and_overwrite() {
            "覆盖同名存档同时更新对手");
 
     // 列表应恰好有两个槽位；同名覆盖不能产生重复项。
-    const auto names = manager.list_saves();
-    expect(names.size() == 2, "list_saves 恰好返回两个槽位");
-    expect(std::find(names.begin(), names.end(), "完整对局") != names.end(),
-           "列表包含被覆盖的槽位");
-    expect(std::find(names.begin(), names.end(), "终局") != names.end(), "列表包含终局槽位");
-    expect(std::count(names.begin(), names.end(), "完整对局") == 1, "覆盖后的槽位不重复");
+    const auto entries = manager.list_saves();
+    expect(entries.size() == 2, "list_saves 恰好返回两个槽位");
+    expect(std::any_of(
+               entries.begin(), entries.end(),
+               [&](const auto& entry) { return entry.id == full_id && entry.name == "完整对局"; }),
+           "覆盖后的槽位保留原 ID 和名称");
+    expect(
+        std::any_of(entries.begin(), entries.end(),
+                    [&](const auto& entry) { return entry.id == over_id && entry.name == "终局"; }),
+        "列表包含终局槽位");
 
     // 不存在的槽位返回空 optional，而不是抛异常。
-    expect(!manager.load_game("不存在的槽位").has_value(), "不存在的槽位返回 nullopt");
-    check_rejected_writes(manager, game_over);
+    expect(!manager.load_game(over_id + 1).has_value(), "不存在的槽位返回 nullopt");
+    check_rejected_writes(manager, over_id, game_over);
+    return full_id;
 }
 
 void check_database_persistence() {
     const test_support::TestDirectory sandbox;
-    check_write_and_overwrite();
+    const auto id = check_write_and_overwrite();
 
     // 写入连接已随函数返回而关闭。
     storage::SaveManager reopened(kDbPath);
     const auto game_over = make_game_over_state();
-    const auto saved = reopened.load_game("完整对局");
+    const auto saved = reopened.load_game(id);
     expect(saved && same_state(saved->game.get_state(), game_over), "重开数据库后局面仍在");
     expect(saved && ai::same_strategy(saved->opponent, ai::level_preset(ai::Level::Search)),
            "重开数据库后对手配置仍在");
@@ -305,8 +320,9 @@ void check_save_order() {
     }
     {
         storage::SaveManager manager(kSortDbPath);
-        const auto names = manager.list_saves();
-        expect(names.size() == 2 && names[0] == "alpha" && names[1] == "beta",
+        const auto entries = manager.list_saves();
+        expect(entries.size() == 2 && entries[0].name == "alpha" && entries[1].name == "beta" &&
+                   entries[0].id > entries[1].id,
                "同一秒的存档按名称排序");
     }
 }

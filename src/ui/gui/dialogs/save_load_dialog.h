@@ -5,8 +5,8 @@
 
 #include <QLineEdit>
 #include <QListWidget>
+#include <cstdint>
 #include <optional>
-#include <string>
 
 #include "panel_dialog.h"
 #include "storage/save_manager.h"
@@ -26,9 +26,8 @@ public:
     explicit SaveLoadDialog(std::optional<storage::SavedGame> pending = std::nullopt,
                             QWidget* parent = nullptr);
 
-    /// @brief 取出列表里当前选中的存档名。
-    /// @return 选中的名字；没有选中任何一项时返回 `std::nullopt`
-    [[nodiscard]] std::optional<std::string> get_selected_name() const;
+    /// @brief 取出实际选中的存档。仅有键盘焦点时返回空值。
+    [[nodiscard]] std::optional<storage::SaveEntry> selected_save() const;
 
     /// @brief 重演选中的对局，在读取自选权重前让玩家核对路径。
     /// @return 已恢复的对局。没有选中存档或取消选择权重时返回空。
@@ -41,14 +40,14 @@ private slots:
 
 private:
     void add_management();
-    void refresh_list(const QString& selected = {});
+    void refresh_list(std::optional<std::int64_t> selected = std::nullopt);
     void rename_selected();
     void delete_selected();
 
     std::optional<storage::SavedGame> pending_;
     storage::SaveManager manager_{storage::kDefaultDbPath};
     QLabel* summary_ = nullptr;
-    QListWidget* list_widget_ = nullptr;  ///< 已有存档名列表，内容来自 SaveManager::list_saves
+    QListWidget* list_widget_ = nullptr;  ///< 每行保留对应的存档 ID 和原名
     QLineEdit* name_input_ = nullptr;     ///< 仅 Save 模式创建的名称输入框
 };
 

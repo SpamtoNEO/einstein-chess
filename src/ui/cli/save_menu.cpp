@@ -7,33 +7,36 @@
 #include <exception>
 #include <filesystem>
 #include <iostream>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include "menu_input.h"
 #include "ui/move_text.h"
+#include "ui/save_text.h"
 
 namespace cli {
 namespace {
 
-void rename_slot(storage::SaveManager& manager, const std::string& name) {
-    std::cout << "将“" << name << "”改为（回车取消）：";
+void rename_slot(storage::SaveManager& manager, const storage::SaveEntry& entry) {
+    std::cout << "将“" << ui::save_text(entry.name) << "”改为（回车取消）：";
     std::string next;
     if (std::getline(std::cin, next) && !next.empty()) {
         const auto target = storage::normalize_save_name(next);
-        manager.rename_save(name, target);
-        std::cout << "已重命名为“" << target << "”。\n";
+        manager.rename_save(entry.id, target);
+        std::cout << "已重命名为“" << ui::save_text(target) << "”。\n";
     } else {
         std::cout << "已取消重命名。\n";
     }
 }
 
-void delete_slot(storage::SaveManager& manager, const std::string& name) {
-    std::cout << "删除“" << name << "”及全部走子记录？输入 yes 确认，其余输入取消：";
+void delete_slot(storage::SaveManager& manager, const storage::SaveEntry& entry) {
+    std::cout << "删除“" << ui::save_text(entry.name)
+              << "”及全部走子记录？输入 yes 确认，其余输入取消：";
     std::string answer;
     if (std::getline(std::cin, answer) && answer == "yes") {
-        manager.delete_save(name);
-        std::cout << "已删除“" << name << "”。\n";
+        manager.delete_save(entry.id);
+        std::cout << "已删除“" << ui::save_text(entry.name) << "”。\n";
     } else {
         std::cout << "已取消删除。\n";
     }
@@ -41,9 +44,9 @@ void delete_slot(storage::SaveManager& manager, const std::string& name) {
 
 }  // namespace
 
-std::optional<std::string> choose_save(storage::SaveManager& manager) {
+std::optional<std::int64_t> choose_save(storage::SaveManager& manager) {
     while (std::cin) {
-        std::vector<std::string> saves;
+        std::vector<storage::SaveEntry> saves;
         try {
             saves = manager.list_saves();
         } catch (const std::exception& error) {
@@ -56,7 +59,7 @@ std::optional<std::string> choose_save(storage::SaveManager& manager) {
         }
         std::cout << "【可用存档】\n";
         for (std::size_t i = 0; i < saves.size(); ++i) {
-            std::cout << i + 1 << ". " << saves[i] << '\n';
+            std::cout << i + 1 << ". " << ui::save_text(saves[i].name) << '\n';
         }
         std::cout << "输入编号读取，rename 编号 改名，delete 编号 删除，back 返回：";
         std::string line;
@@ -75,14 +78,14 @@ std::optional<std::string> choose_save(storage::SaveManager& manager) {
             std::cout << "无效的选择。\n";
             continue;
         }
-        const auto& name = saves[static_cast<std::size_t>(*index - 1)];
+        const auto& entry = saves[static_cast<std::size_t>(*index - 1)];
         try {
             if (rename) {
-                rename_slot(manager, name);
+                rename_slot(manager, entry);
             } else if (remove) {
-                delete_slot(manager, name);
+                delete_slot(manager, entry);
             } else {
-                return name;
+                return entry.id;
             }
         } catch (const std::exception& error) {
             std::cout << "操作失败: " << error.what() << '\n';

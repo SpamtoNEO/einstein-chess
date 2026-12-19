@@ -1,6 +1,7 @@
 /// @file tests/storage/save_format_test.cpp
 /// @brief 用独立写入的 SQLite 数据检查读档边界，避免写入端与读取端犯相同的错。
 
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 
@@ -28,16 +29,17 @@ public:
 
     void write(const std::string& data, const std::string& opponent = kOpponent) {
         storage::Statement stmt(db_, R"(
-            INSERT OR REPLACE INTO saves (name, start_info, seed, roll_count, opponent, move_count)
-            VALUES ('slot', ?, 42, 3, ?, 0)
+            INSERT OR REPLACE INTO saves (id, name, start_info, seed, roll_count, opponent, move_count)
+            VALUES (?, 'slot', ?, 42, 3, ?, 0)
         )");
-        stmt.bind(1, data);
-        stmt.bind(2, opponent);
+        stmt.bind(1, kId);
+        stmt.bind(2, data);
+        stmt.bind(3, opponent);
         stmt.step();
     }
 
     auto load() {
-        return manager_.load_game("slot");
+        return manager_.load_game(kId);
     }
 
     void expect_rejected(const char* reason, const std::string& data,
@@ -52,6 +54,7 @@ public:
     }
 
 private:
+    static constexpr std::int64_t kId = 4'294'967'297;  // 超过 32 位，读档不能截断 ID。
     storage::SaveManager manager_{"format.db"};
     storage::Database db_{"format.db"};
 };

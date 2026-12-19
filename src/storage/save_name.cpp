@@ -13,7 +13,7 @@ namespace {
 
 constexpr std::size_t kMaxNameBytes = 64;
 
-// 逐字符检查，避免把损坏的字节显示成替换符后再用显示文本寻找存档。
+// 逐字符检查，避免将损坏的字节和控制字符交给界面。
 char32_t next_character(std::string_view text, std::size_t& pos) {
     const auto first = static_cast<unsigned char>(text[pos++]);
     if (first < 0x80) {

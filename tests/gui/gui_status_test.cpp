@@ -120,7 +120,13 @@ void check_scene_snapshot() {
     widget.start_new_game(core::Side::Red, {1, 2, 3, 4, 5, 6}, ai::level_preset(ai::Level::Search));
 
     storage::SaveManager manager(storage::kDefaultSceneDbPath);
-    const auto saved = manager.load_game(std::string(storage::kSceneSlot));
+    const auto entries = manager.list_saves();
+    if (entries.size() != 1 || entries.front().name != storage::kSceneSlot) {
+        expect(false, "开局现场快照写入固定槽位");
+        return;
+    }
+    const auto id = entries.front().id;
+    const auto saved = manager.load_game(id);
     expect(saved && saved->game.get_state().phase == core::Phase::ThrowingDice &&
                ai::same_strategy(saved->opponent, ai::level_preset(ai::Level::Search)) &&
                saved->game.roll_count() == 0,
@@ -134,7 +140,7 @@ void check_scene_snapshot() {
             test_support::wait_until([&] { return has_label(widget, QStringLiteral("你掷出了")); },
                                      3000, "开局首次掷骰完成"),
             "开局首次掷骰成功");
-        const auto updated = manager.load_game(std::string(storage::kSceneSlot));
+        const auto updated = manager.load_game(id);
         expect(saved && updated && updated->game.seed() == saved->game.seed() &&
                    updated->game.roll_count() == 1 &&
                    updated->game.get_state().current_dice.has_value() &&

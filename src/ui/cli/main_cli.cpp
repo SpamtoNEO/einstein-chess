@@ -21,6 +21,7 @@
 #include "save_menu.h"
 #include "storage/save_manager.h"
 #include "ui/play_guide.h"
+#include "ui/save_text.h"
 
 namespace {
 
@@ -72,10 +73,11 @@ bool save(storage::SaveManager& save_manager, const core::Game& game,
     }
     try {
         if (save_name.empty()) {
-            save_manager.save_game("autosave", game, opponent);
-        } else if (!save_manager.try_create_save(save_name, game, opponent)) {
-            const auto target = storage::normalize_save_name(save_name);
-            std::cout << "存档“" << target << "”已存在。输入 yes 确认覆盖，其余输入取消：";
+            save_manager.quick_save(game, opponent);
+        } else if (const auto result = save_manager.try_create_save(save_name, game, opponent);
+                   !result.created) {
+            std::cout << "存档“" << ui::save_text(result.entry.name)
+                      << "”已存在。输入 yes 确认覆盖，其余输入取消：";
             std::string answer;
             if (!read_line(answer)) {
                 return false;
@@ -84,7 +86,7 @@ bool save(storage::SaveManager& save_manager, const core::Game& game,
                 std::cout << "已取消保存。\n";
                 return true;
             }
-            save_manager.save_game(target, game, opponent);
+            save_manager.overwrite_save(result.entry.id, game, opponent);
         }
         std::cout << "存档成功\n";
     } catch (const std::exception& e) {
@@ -316,8 +318,8 @@ int run_console(int argc, char* argv[]) {
         }
 
         if (choice_str == "2") {
-            const auto slot = cli::choose_save(*save_manager);
-            if (!slot) {
+            const auto id = cli::choose_save(*save_manager);
+            if (!id) {
                 if (!std::cin) {
                     std::cout << "\n输入已结束，退出。\n";
                     return 0;
@@ -328,7 +330,7 @@ int run_console(int argc, char* argv[]) {
             // 读档失败（存档被改坏、字段不自洽等）只影响这一次读取：
             // 打印具体原因后回主菜单，不能把异常吞成一句"无效的选择"。
             try {
-                auto saved = save_manager->load_game(*slot);
+                auto saved = save_manager->load_game(*id);
                 if (saved) {
                     if (saved->game.get_state().phase != core::Phase::GameOver) {
                         if (!cli::confirm_weights(saved->opponent)) {
@@ -343,7 +345,7 @@ int run_console(int argc, char* argv[]) {
                     cli::print_history(saved->game);
                     game_loop(saved->game, *save_manager, saved->opponent);
                 } else {
-                    std::cout << "该存档槽位没有数据。\n";
+                    std::cout << "该存档已不存在，请重新选择。\n";
                 }
             } catch (const std::exception& e) {
                 std::cout << "读档失败: " << e.what() << "\n";
