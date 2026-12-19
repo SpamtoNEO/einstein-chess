@@ -8,6 +8,7 @@
 #include "core/game.h"
 
 class QLabel;
+class QResizeEvent;
 
 namespace gui {
 
@@ -19,6 +20,9 @@ public:
     void reset_moves(const core::Game& game);
     /// @brief 一手成功落子后追加记录。
     void append_move(const core::MoveRecord& record, core::Side human);
+
+protected:
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
     QLabel* empty_;

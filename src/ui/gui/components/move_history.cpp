@@ -4,6 +4,7 @@
 #include "move_history.h"
 
 #include <QLabel>
+#include <QScrollBar>
 #include <QVBoxLayout>
 
 #include "theme.h"
@@ -18,6 +19,16 @@ MoveHistory::MoveHistory(QWidget* parent) : QListWidget(parent) {
     empty_ = new QLabel(QStringLiteral("暂无记录"), viewport());
     empty_->setObjectName(QStringLiteral("emptyHistory"));
     layout->addWidget(empty_, 0, Qt::AlignCenter);
+}
+
+void MoveHistory::resizeEvent(QResizeEvent* event) {
+    // 只在原本显示最新一手时跟随底部，保留玩家上翻回看时的位置。
+    const auto* bar = verticalScrollBar();
+    const bool at_bottom = bar->value() == bar->maximum();
+    QListWidget::resizeEvent(event);
+    if (at_bottom) {
+        scrollToBottom();
+    }
 }
 
 void MoveHistory::reset_moves(const core::Game& game) {

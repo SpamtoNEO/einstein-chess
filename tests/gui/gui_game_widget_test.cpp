@@ -9,6 +9,7 @@
 #include <QMouseEvent>
 #include <QPointF>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QString>
 #include <tuple>
 #include <vector>
@@ -16,6 +17,7 @@
 #include "ai/ai.h"
 #include "components/board_art.h"
 #include "components/board_widget.h"
+#include "components/move_history.h"
 #include "components/result_overlay.h"
 #include "core/board.h"
 #include "core/game.h"
@@ -66,6 +68,31 @@ core::GameState capture_state() {
 core::GameState winning_state() {
     return sparse_state(
         {{core::Pos{3, 4}, core::Side::Red, 3}, {core::Pos{4, 0}, core::Side::Blue, 1}}, 3);
+}
+
+void check_history_resize() {
+    gui::MoveHistory history;
+    history.resize(350, 300);
+    history.show();
+    const core::MoveRecord record{1, {{0, 0}, {1, 1}}, {core::Side::Red, 1}, {}};
+    for (int i = 0; i < 32; ++i) {
+        history.append_move(record, core::Side::Red);
+    }
+    QCoreApplication::processEvents();
+    auto* bar = history.verticalScrollBar();
+    const int old_max = bar->maximum();
+    expect(old_max > 2 && bar->value() == old_max, "追加记录后显示最新一手");
+
+    history.resize(350, 140);
+    QCoreApplication::processEvents();
+    expect(bar->maximum() > old_max && bar->value() == bar->maximum(), "缩小窗口后仍显示最新一手");
+
+    history.resize(350, 300);
+    QCoreApplication::processEvents();
+    bar->setValue(2);
+    history.resize(350, 140);
+    QCoreApplication::processEvents();
+    expect(bar->value() == 2, "回看较早的走子时，缩小窗口保留阅读位置");
 }
 
 void check_computer_capture() {
@@ -316,6 +343,8 @@ void check_blue_player(GamePage& page) {
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     const test_support::TestDirectory sandbox;
+    test_support::apply_gui_theme(app);
+    check_history_resize();
     check_computer_capture();
 
     GamePage page;
