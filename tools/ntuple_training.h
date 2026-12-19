@@ -4,7 +4,10 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <limits>
+#include <stdexcept>
 
 #include "ai/ntuple.h"
 #include "core/board.h"
@@ -35,8 +38,18 @@ inline core::GameState reverse_numbers(core::GameState state, core::Side side) {
     return state;
 }
 
+/// @brief 权重和更新量都按 float 存放，缩窄前先检查范围。
+/// @throws std::overflow_error 数值非有限或超出 float 范围。
+inline float checked_weight(double value) {
+    if (!std::isfinite(value) || std::abs(value) > std::numeric_limits<float>::max()) {
+        throw std::overflow_error("权重更新超出 float 范围，请检查学习率和 L2 正则系数");
+    }
+    return static_cast<float>(value);
+}
+
 /// @brief 按行棋方的最终得分更新一次，并保持编号反转对称性。
 /// @pre 模型从全零权重开始训练，样本取自尚未分胜负的局面。
+/// @throws std::overflow_error 更新量或更新后的权重超出范围时中止训练。
 inline void train_sample(ai::detail::NtupleWeights& model, const Sample& sample,
                          double learning_rate, double l2) {
     const auto& state = sample.state;
@@ -52,7 +65,9 @@ inline void train_sample(ai::detail::NtupleWeights& model, const Sample& sample,
     for (std::size_t i = 0; i < indices.front().size(); ++i) {
         const std::size_t base = i * ai::detail::kNtupleTableSize;
         const float old = weights[base + indices.front()[i]];
-        const float updated = old - static_cast<float>(learning_rate * (gradient + l2 * old));
+        // 保留先舍入更新量、再做减法的顺序。用 double 检查差值后才写入权重。
+        const float change = checked_weight(learning_rate * (gradient + l2 * old));
+        const float updated = checked_weight(static_cast<double>(old) - change);
         for (const auto& variant : indices) {
             weights[base + variant[i]] = updated;
         }

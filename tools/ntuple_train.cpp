@@ -86,26 +86,25 @@ bool parse_double(std::string_view text, double& value) {
     const char* first = text.data();
     const char* last = first + text.size();
     const auto result = std::from_chars(first, last, value);
-    // from_chars 接受 "nan"/"inf" 并原样产出；训练参数必须是有限值，否则一个
-    // 非有限学习率会把整份权重污染成 NaN，且在保存前没有任何提示。
+    // from_chars 也接受 nan 和 inf，训练参数只允许有限值。
     return result.ec == std::errc{} && result.ptr == last && std::isfinite(value);
 }
 
 void print_usage() {
     const Options defaults;
     std::cout << "用法: einstein_train_ntuple [选项]\n\n"
-              << "  --games <局数>          自对弈局数（默认 " << defaults.games << "）\n"
+              << "  --games <局数>          自对弈至少 2 局（默认 " << defaults.games << "）\n"
               << "  --seed <整数>           骰子与 AI 的基准种子，支持 0x（默认 " << defaults.seed
               << "）\n"
               << "  --depth <1-8>           生成样本用的期望搜索深度（默认 " << defaults.depth
               << "）\n"
               << "  --epsilon <0-1>         自对弈随机着法比例（默认 " << defaults.epsilon << "）\n"
-              << "  --epochs <轮数>         训练轮数（默认 " << defaults.epochs << "）\n"
-              << "  --lr <实数>             学习率（默认 " << defaults.learning_rate << "）\n"
-              << "  --l2 <实数>             L2 正则系数（默认 " << defaults.l2 << "）\n"
-              << "  --max-plies <手数>      单局手数上限（默认 " << defaults.max_plies << "）\n"
-              << "  --validation-every <N>  每 N 局留一局做验证（默认 " << defaults.validation_every
-              << "）\n"
+              << "  --epochs <正整数>       训练轮数（默认 " << defaults.epochs << "）\n"
+              << "  --lr <正数>             学习率（默认 " << defaults.learning_rate << "）\n"
+              << "  --l2 <非负数>           L2 正则系数（默认 " << defaults.l2 << "）\n"
+              << "  --max-plies <正整数>    单局手数上限（默认 " << defaults.max_plies << "）\n"
+              << "  --validation-every <N>  每 N 局留一局做验证，N 至少为 2（默认 "
+              << defaults.validation_every << "）\n"
               << "  --no-augment            不做转置增广\n"
               << "  --output <路径>         权重输出路径（必填，必须是尚不存在的新路径）\n"
               << "  --help                  显示本说明\n";
@@ -267,7 +266,7 @@ void train_epoch(ai::detail::NtupleWeights& weights, const std::vector<Sample>& 
 
 struct ValidationResult {
     double loss = 0.0;
-    double accuracy = 0.0;
+    std::optional<double> accuracy;
 };
 
 ValidationResult validate(const ai::detail::NtupleWeights& weights,
@@ -291,9 +290,12 @@ ValidationResult validate(const ai::detail::NtupleWeights& weights,
             }
         }
     }
-    // decided 为 0 时（整个验证集都是和局）准确率没有定义，按 0 报。
-    return {loss / static_cast<double>(samples.size()),
-            decided == 0 ? 0.0 : static_cast<double>(correct) / static_cast<double>(decided)};
+    ValidationResult result;
+    result.loss = loss / static_cast<double>(samples.size());
+    if (decided != 0) {
+        result.accuracy = static_cast<double>(correct) / static_cast<double>(decided);
+    }
+    return result;
 }
 
 void generate_samples(const Options& options, std::vector<Sample>& train,
@@ -420,7 +422,12 @@ int run_console(int argc, char** argv) {
             train_epoch(weights, train, rng, learning_rate, options.l2);
             const ValidationResult result = validate(weights, validation);
             std::cout << "第 " << (epoch + 1) << " 轮：学习率 " << learning_rate << "，验证损失 "
-                      << result.loss << "，验证准确率 " << result.accuracy << "\n";
+                      << result.loss << "，验证准确率 ";
+            if (result.accuracy) {
+                std::cout << *result.accuracy << '\n';
+            } else {
+                std::cout << "无已决样本\n";
+            }
         }
 
         if (output.has_parent_path()) {

@@ -99,7 +99,7 @@ float read_float(const std::vector<std::uint8_t>& bytes, std::size_t& offset) {
     return value;
 }
 
-// 先按固定布局计算文件长度，确认匹配后再分配读入缓冲区。
+// 按固定布局分配读入缓冲区。短读或读完后还有额外字节都拒绝加载。
 constexpr std::size_t kWeightFileSize = kMagic.size() + 5U * sizeof(std::uint32_t) +
                                         kNtupleTupleCount * kNtupleTupleSize +
                                         kNtupleWeightCount * sizeof(float) + sizeof(std::uint64_t);
