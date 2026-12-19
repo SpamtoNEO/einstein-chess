@@ -11,9 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <limits>
-#include <queue>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -106,11 +104,10 @@ struct MoveEdge {
 };
 
 struct GraphNode {
-    core::GameState state;        ///< 决策局面
-    endgame::Probe probe;         ///< 此局面剩余的棋子数，关表时留空
-    bool expanded = false;        ///< 是否已生成全部着法
-    std::vector<MoveEdge> edges;  ///< 合法着法及其骰点结果
-    double value = 0.0;           ///< 当前行棋方胜率
+    core::GameState state;                                    ///< 决策局面
+    endgame::Probe probe;                                     ///< 此局面剩余的棋子数，关表时留空
+    std::vector<MoveEdge> edges;                              ///< 合法着法及其骰点结果
+    double value = std::numeric_limits<double>::quiet_NaN();  ///< 回传前未求值
 };
 
 StateKey make_key(const core::GameState& state) {
@@ -155,37 +152,24 @@ int add_node(const core::GameState& state, endgame::Probe probe, std::size_t bud
     return id;
 }
 
-// 按队列顺序展开。没有预算新建后继时，该骰面使用边界值。
-void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t budget,
-                 const NtupleWeights* ntuple, std::vector<GraphNode>& nodes,
-                 std::unordered_map<StateKey, int, StateKeyHash>& index,
-                 const std::atomic_bool* cancelled) {
-    nodes.clear();
-    index.clear();
+std::vector<GraphNode> build_graph(const core::GameState& root, endgame::Probe probe,
+                                   std::size_t budget, const NtupleWeights* ntuple,
+                                   const std::atomic_bool* cancelled) {
+    std::vector<GraphNode> nodes;
+    std::unordered_map<StateKey, int, StateKeyHash> index;
     // 只预留部分容量，大预算下按实际访问的局面数扩容。
     const std::size_t reserve_hint = std::min<std::size_t>(budget, 100'000);
     nodes.reserve(reserve_hint);
     index.reserve(reserve_hint);
 
-    const int root_index = add_node(root, probe, budget, nodes, index);
-    if (root_index < 0) {
-        return;
-    }
-
-    std::queue<int> pending;
-    pending.push(root_index);
-    while (!pending.empty()) {
+    add_node(root, probe, budget, nodes, index);
+    // 新节点按发现顺序追加，数组中尚未展开的后半段就是广度优先队列。
+    // 重遇旧局面只复用下标，每个节点恰好展开一次。
+    for (std::size_t next = 0; next < nodes.size(); ++next) {
         check_cancelled(cancelled);
-        const int node_index = pending.front();
-        pending.pop();
-        if (nodes[static_cast<std::size_t>(node_index)].expanded) {
-            continue;
-        }
-
-        nodes[static_cast<std::size_t>(node_index)].expanded = true;
         // 添加后继时 nodes 可能扩容。保留当前局面的副本，写回时再按下标取节点。
-        const auto state = nodes[static_cast<std::size_t>(node_index)].state;
-        const auto parent_probe = nodes[static_cast<std::size_t>(node_index)].probe;
+        const auto state = nodes[next].state;
+        const auto parent_probe = nodes[next].probe;
         const auto moves = core::rules::collect_legal_moves(state.rules_view());
         std::vector<MoveEdge> edges;
         edges.reserve(moves.size());
@@ -221,8 +205,6 @@ void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t 
                 edge.children[slot] = child_index;
                 if (child_index < 0) {
                     needs_estimate = true;
-                } else {
-                    pending.push(child_index);
                 }
             }
             // 竞速表和 n-tuple 都不看骰点。预算耗尽后仍要逐组查找图中已有的节点。
@@ -232,55 +214,42 @@ void build_graph(const core::GameState& root, endgame::Probe probe, std::size_t 
             edges.push_back(edge);
         }
 
-        nodes[static_cast<std::size_t>(node_index)].edges = std::move(edges);
+        nodes[next].edges = std::move(edges);
     }
+    return nodes;
 }
 
-// 棋子只能向前，图中没有环。同一节点的胜率只需递归算一次。
-double compute_value(int index, std::vector<GraphNode>& nodes, std::vector<double>& values,
-                     const NtupleWeights* ntuple, const std::atomic_bool* cancelled) {
-    const auto slot = static_cast<std::size_t>(index);
-    if (!std::isnan(values[slot])) {
-        return values[slot];
-    }
+double move_value(const MoveEdge& edge, std::vector<GraphNode>& nodes, const NtupleWeights* ntuple,
+                  const std::atomic_bool* cancelled);
 
-    check_cancelled(cancelled);
-    auto& node = nodes[slot];
-    if (!node.expanded || node.edges.empty()) {
-        node.value = static_value(node.state, ntuple);
-        values[slot] = node.value;
+// 棋子只能向前，图中没有环。同一节点的胜率只需递归算一次。
+double compute_value(int index, std::vector<GraphNode>& nodes, const NtupleWeights* ntuple,
+                     const std::atomic_bool* cancelled) {
+    auto& node = nodes[static_cast<std::size_t>(index)];
+    if (!std::isnan(node.value)) {
         return node.value;
     }
 
+    check_cancelled(cancelled);
+    if (node.edges.empty()) {
+        node.value = static_value(node.state, ntuple);
+        return node.value;
+    }
     double best = -std::numeric_limits<double>::infinity();
     for (const auto& edge : node.edges) {
-        double sum = 0.0;
-        for (int dice = 0; dice < core::kDiceFaceCount; ++dice) {
-            const auto dice_slot = static_cast<std::size_t>(dice);
-            const int child_index = edge.children[dice_slot];
-            const double opponent_win =
-                child_index >= 0 ? compute_value(child_index, nodes, values, ntuple, cancelled)
-                                 : edge.boundary;
-            sum += 1.0 - opponent_win;
-        }
-        best = std::max(best, sum / static_cast<double>(core::kDiceFaceCount));
+        best = std::max(best, move_value(edge, nodes, ntuple, cancelled));
     }
-
     node.value = best;
-    values[slot] = best;
     return best;
 }
 
-// 子节点给出对手胜率，换回根方视角后按骰面等权平均。
-double move_value(const MoveEdge& edge, std::vector<GraphNode>& nodes, std::vector<double>& values,
-                  const NtupleWeights* ntuple, const std::atomic_bool* cancelled) {
+// 每个骰面各占一份概率，即使几个骰面指向同一个后继。
+double move_value(const MoveEdge& edge, std::vector<GraphNode>& nodes, const NtupleWeights* ntuple,
+                  const std::atomic_bool* cancelled) {
     double sum = 0.0;
-    for (int dice = 0; dice < core::kDiceFaceCount; ++dice) {
-        const auto dice_slot = static_cast<std::size_t>(dice);
-        const int child_index = edge.children[dice_slot];
+    for (const int child : edge.children) {
         const double opponent_win =
-            child_index >= 0 ? compute_value(child_index, nodes, values, ntuple, cancelled)
-                             : edge.boundary;
+            child >= 0 ? compute_value(child, nodes, ntuple, cancelled) : edge.boundary;
         sum += 1.0 - opponent_win;
     }
     return sum / static_cast<double>(core::kDiceFaceCount);
@@ -300,23 +269,15 @@ core::Move choose_graph(const core::GameState& state, const GraphConfig& config,
     const int max_nodes = std::clamp(config.max_nodes, 1, kMaxGraphNodes);
     const auto budget = static_cast<std::size_t>(max_nodes);
 
-    std::vector<GraphNode> nodes;
-    std::unordered_map<StateKey, int, StateKeyHash> index;
-    build_graph(state, probe, budget, ntuple, nodes, index, cancelled);
-    if (nodes.empty()) {
+    auto nodes = build_graph(state, probe, budget, ntuple, cancelled);
+    if (nodes.empty() || nodes.front().edges.empty()) {
         return moves[0];
     }
-
-    std::vector<double> values(nodes.size(), std::numeric_limits<double>::quiet_NaN());
     const auto& root = nodes.front();
-    if (root.edges.empty()) {
-        return moves[0];
-    }
-
     std::vector<ScoredMove> scores;
     scores.reserve(root.edges.size());
     for (const auto& edge : root.edges) {
-        scores.push_back({edge.move, move_value(edge, nodes, values, ntuple, cancelled)});
+        scores.push_back({edge.move, move_value(edge, nodes, ntuple, cancelled)});
     }
     return pick_best_move(state, scores);
 }
