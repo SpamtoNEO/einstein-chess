@@ -104,6 +104,14 @@ void check_search_parameters() {
     expect(!ai::is_valid_player_config(config), "拒绝超过上限的图节点数");
 }
 
+std::string uppercase(std::string_view token) {
+    std::string upper(token);
+    for (char& ch : upper) {
+        ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    }
+    return upper;
+}
+
 void check_preset_metadata() {
     for (std::size_t i = 0; i < ai::kLevelPresets.size(); ++i) {
         const auto& info = ai::kLevelPresets[i];
@@ -119,11 +127,8 @@ void check_preset_metadata() {
         expect(!info.name.empty(), "档位展示名非空");
         expect(ai::parse_level_token(info.token) == info.level, "token 可以解析回档位");
 
-        std::string upper(info.token);
-        for (char& ch : upper) {
-            ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-        }
-        expect(ai::parse_level_token(upper) == info.level, "token 解析不区分大小写");
+        expect(ai::parse_level_token(uppercase(info.token)) == info.level,
+               "token 解析不区分大小写");
 
         for (std::size_t j = 0; j < i; ++j) {
             expect(info.token != ai::kLevelPresets[j].token, "档位 token 互不重复");
@@ -145,7 +150,20 @@ void check_strategy_names() {
     expect(uses_search(ai::Level::Random, ai::SearchKind::Random), "随机档使用随机走子");
     expect(uses_search(ai::Level::Greedy, ai::SearchKind::Greedy), "只看一步使用贪婪策略");
 
-    expect(ai::parse_search_token("RANDOM") == ai::SearchKind::Random, "搜索 token 不区分大小写");
+    for (const auto kind : ai::kSearchKinds) {
+        const auto token = ai::search_token(kind);
+        expect(ai::parse_search_token(token) == kind &&
+                   ai::parse_search_token(uppercase(token)) == kind,
+               "所有搜索算法都能从原标记和大写标记解析回来");
+    }
+    for (const auto kind : ai::kEvalKinds) {
+        const auto token = ai::eval_token(kind);
+        expect(
+            ai::parse_eval_token(token) == kind && ai::parse_eval_token(uppercase(token)) == kind,
+            "所有评估函数都能从原标记和大写标记解析回来");
+    }
+    expect(!ai::parse_search_token("unknown") && !ai::parse_eval_token(""),
+           "拒绝未知搜索算法和空评估标记");
     expect(ai::parse_search_token("search") == ai::SearchKind::Expectiminimax,
            "search 解析为期望搜索");
     expect(ai::parse_search_token("mcts") == ai::SearchKind::Mcts, "mcts 解析为 MCTS");

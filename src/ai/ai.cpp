@@ -200,23 +200,10 @@ std::optional<SearchKind> parse_search_token(std::string_view token) {
     if (token.empty()) {
         return std::nullopt;
     }
-    if (token_equals(token, search_token(SearchKind::Random))) {
-        return SearchKind::Random;
-    }
-    if (token_equals(token, search_token(SearchKind::Expectiminimax))) {
-        return SearchKind::Expectiminimax;
-    }
-    if (token_equals(token, search_token(SearchKind::Mcts))) {
-        return SearchKind::Mcts;
-    }
-    if (token_equals(token, search_token(SearchKind::Graph))) {
-        return SearchKind::Graph;
-    }
-    if (token_equals(token, search_token(SearchKind::Greedy))) {
-        return SearchKind::Greedy;
-    }
-    if (token_equals(token, search_token(SearchKind::Defense))) {
-        return SearchKind::Defense;
+    for (const auto kind : kSearchKinds) {
+        if (token_equals(token, search_token(kind))) {
+            return kind;
+        }
     }
     return std::nullopt;
 }
@@ -225,11 +212,10 @@ std::optional<EvalKind> parse_eval_token(std::string_view token) {
     if (token.empty()) {
         return std::nullopt;
     }
-    if (token_equals(token, eval_token(EvalKind::Race))) {
-        return EvalKind::Race;
-    }
-    if (token_equals(token, eval_token(EvalKind::Ntuple))) {
-        return EvalKind::Ntuple;
+    for (const auto kind : kEvalKinds) {
+        if (token_equals(token, eval_token(kind))) {
+            return kind;
+        }
     }
     return std::nullopt;
 }
