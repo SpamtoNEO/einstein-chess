@@ -92,6 +92,13 @@ expect_contains(csv-layout-a "${match_csv}" "layout_a_id")
 expect_contains(csv-layout-b "${match_csv}" "layout_b_id")
 expect_contains(csv-moves "${match_csv}" "ms_moves")
 
+run_match_tool(existing-csv 2 --games 2 --csv ./match_cli_self.csv)
+expect_contains(existing-csv "${MATCH_STDERR}" "--csv 指定的路径已存在")
+file(READ "${work}/match_cli_self.csv" after_rejection)
+if(NOT after_rejection STREQUAL match_csv OR MATCH_STDOUT MATCHES "对局=")
+    message(FATAL_ERROR "指定已有 CSV 时应在开赛前拒绝并保留原文件")
+endif()
+
 # 4) 重算一份文件，各局只计一次。重复传入相同数据时应拒绝合并。
 run_match_tool(report 0 --report match_cli_self.csv)
 expect_contains(report "${MATCH_STDOUT}" "报告模式")
@@ -121,6 +128,13 @@ expect_contains(bad-weights "${MATCH_STDERR}" "权重")
 # 让命令行、权重加载器和 CSV 读写都经过同一组非 ASCII 路径。
 set(model "评估 权重 ♞.bin")
 configure_file("${CMAKE_CURRENT_LIST_DIR}/../../data/ntuple_einstein.bin" "${work}/${model}" COPYONLY)
+file(SHA256 "${work}/${model}" before)
+run_match_tool(csv-as-weights 2 --games 2 --eval-a ntuple --weights-a "${model}" --csv "./${model}")
+expect_contains(csv-as-weights "${MATCH_STDERR}" "--csv 指定的路径已存在")
+file(SHA256 "${work}/${model}" after)
+if(NOT before STREQUAL after)
+    message(FATAL_ERROR "输入权重被 CSV 改写")
+endif()
 string(ASCII 239 187 191 bom)
 file(WRITE "${work}/布阵 ♞.txt" "${bom}1-2-3-4-5-6\r\n")
 run_match_tool(weight-path 0 --games 2 --a search --param-a depth=1 --eval-a ntuple --weights-a "${model}"

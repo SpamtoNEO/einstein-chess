@@ -17,6 +17,7 @@
 #include <random>
 #include <sstream>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 #include "ai/ntuple.h"
@@ -435,7 +436,7 @@ void print_usage(std::ostream& out) {
         << "  --start-from <路径>             从文件里的局面直接开局（每行一个，格式见\n"
         << "                                 benchmarks/start_position.h）；给出后布阵来源不生效\n"
         << "  --max-plies <整数>              单局手数上限（默认 " << defaults.max_plies << "）\n"
-        << "  --csv <路径>                    把逐局结果写入 CSV（含逐手耗时）\n"
+        << "  --csv <新文件>                  写入逐局记录和逐手耗时，不覆盖已有文件\n"
         << "  --report <CSV...>               只读 CSV，重算并合并汇总，不跑对局\n"
         << "  --help                          显示本说明\n"
         << "\n"
@@ -682,6 +683,16 @@ void print_usage(std::ostream& out) {
 }
 
 bool configure_match(const Options& options, MatchConfig& config, std::string& error) {
+    if (!options.csv_path.empty()) {
+        std::error_code ec;
+        const auto status =
+            std::filesystem::symlink_status(std::filesystem::u8path(options.csv_path), ec);
+        if (status.type() != std::filesystem::file_type::not_found) {
+            error = ec ? "无法检查 --csv 路径: " + options.csv_path + ": " + ec.message()
+                       : "--csv 指定的路径已存在，请使用新文件: " + options.csv_path;
+            return false;
+        }
+    }
     MatchConfig next;
     next.a = options.a;
     next.b = options.b;

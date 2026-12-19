@@ -8,12 +8,14 @@
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <limits>
 #include <map>
+#include <memory>
 #include <numeric>
 #include <random>
 #include <set>
@@ -245,12 +247,29 @@ constexpr std::string_view kCsvHeader =
 
 // 下标只在当前布阵来源中有效。额外写入实际排列，便于跨分片分组。
 void write_csv(const std::string& path, const std::string& spec, const std::vector<Row>& rows) {
-    std::ofstream out(std::filesystem::u8path(path));
-    if (!out) {
-        throw std::runtime_error("无法写入 CSV 文件: " + path);
+    // 开赛时检查过的路径可能已被另一场比赛占用。C++17 用 wx 在创建时拒绝覆盖。
+    std::FILE* file = nullptr;
+#ifdef _WIN32
+    _wfopen_s(&file, std::filesystem::u8path(path).c_str(), L"wx");
+#else
+    file = std::fopen(path.c_str(), "wx");
+#endif
+    if (!file) {
+        throw std::runtime_error("无法新建 CSV 文件，请检查路径是否已占用: " + path);
     }
+    std::unique_ptr<std::FILE, decltype(&std::fclose)> output(file, &std::fclose);
+    std::ostringstream out;
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    const auto write_lines = [&] {
+        const auto text = out.str();
+        if (std::fwrite(text.data(), 1, text.size(), output.get()) != text.size()) {
+            throw std::runtime_error("写入 CSV 失败: " + path);
+        }
+        out.str({});
+    };
     out << kSpecPrefix << spec << "\n";
     out << kCsvHeader << "\n";
+    write_lines();
     out << std::fixed << std::setprecision(3);
     // 指定起始局面时，两方的布阵下标和实际排列共四列留空。
     const auto id_text = [](std::optional<std::size_t> id) {
@@ -269,9 +288,9 @@ void write_csv(const std::string& path, const std::string& spec, const std::vect
             out << row.ms[k];
         }
         out << "\"\n";
+        write_lines();
     }
-    out.close();
-    if (!out) {
+    if (std::fclose(output.release()) != 0) {
         throw std::runtime_error("写入 CSV 失败: " + path);
     }
 }

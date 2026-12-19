@@ -10,7 +10,7 @@
 
 namespace benchmark {
 
-/// @brief 打印比赛结果，按需写入逐局 CSV。
+/// @brief 打印比赛结果，按需新建逐局 CSV，拒绝覆盖已有文件。
 /// @pre result 来自同一份 config，布阵下标与配置对应。
 /// @throws std::runtime_error 无法写出 CSV。
 void report_match(const Options& options, const MatchConfig& config, const MatchResult& result);

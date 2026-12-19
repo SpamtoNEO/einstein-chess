@@ -123,6 +123,31 @@ void check_seed_report() {
     }
 }
 
+void check_csv_created_during_match() {
+    const test_support::TestDirectory sandbox;
+    benchmark::Options options;
+    options.a = options.b = ai::PlayerConfig{ai::SearchKind::Random};
+    options.games = 2;
+    options.csv_path = "late.csv";
+    benchmark::MatchConfig config;
+    std::string error;
+    if (!benchmark::configure_match(options, config, error)) {
+        expect(false, error);
+        return;
+    }
+    const auto result = benchmark::run_match(config);
+    std::ofstream(options.csv_path) << "original";
+    bool rejected = false;
+    try {
+        benchmark::report_match(options, config, result);
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
+    std::string contents;
+    std::getline(std::ifstream(options.csv_path), contents);
+    expect(rejected && contents == "original", "比赛期间出现的同名文件也不能覆盖");
+}
+
 void check_layout_rotation() {
     benchmark::MatchConfig bound = make_config();
     bound.layouts_b = {core::Board::Layout{2, 1, 4, 3, 6, 5}};
@@ -259,5 +284,6 @@ int main() {
     check_invalid_configs();
     check_start_position();
     check_seed_report();
+    check_csv_created_during_match();
     return test_support::finish();
 }

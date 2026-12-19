@@ -41,7 +41,7 @@ Windows 下可执行文件带 `.exe` 后缀。`--help` 列出选项和默认对�
 | `--layouts-a` / `--layouts-b` | A / B 方的布阵来源，语法见下                         | `builtin:8` |
 | `--max-plies`           | 单局手数上限，上限 10000                                    | 160    |
 | `--start-from`          | 从[指定局面](../benchmarks/start_position.h)开局，忽略双方布阵来源 | 空 |
-| `--csv`                 | 逐局记录写入 CSV（唯一记录，可被 `--report` 重算）          | 不写   |
+| `--csv`                 | 逐局记录写入新的 CSV，已有文件不会被覆盖，可用 `--report` 重算 | 不写   |
 | `--report`              | 读取一个或多个 CSV，重算汇总；有多个布阵对时输出分组表      | 不启用 |
 | `--help`                | 打印帮助并退出                                              | 否     |
 

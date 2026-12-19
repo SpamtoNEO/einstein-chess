@@ -62,7 +62,7 @@ void print_usage(std::ostream& out);
 /// @note 切分与"缺少值/未知参数"的判定交给 `parse::Args`，取值是否合法仍由本工具决定。
 [[nodiscard]] std::optional<Options> parse_options(int argc, char** argv, std::string& error);
 
-/// @brief 展开布阵或指定起点，并复制双方的权重路径。
+/// @brief 检查输出路径，展开布阵或指定起点，并复制双方的权重路径。
 /// @return 成功时整体替换 config，失败时保留原配置并把原因写入 error。
 [[nodiscard]] bool configure_match(const Options& options, MatchConfig& config, std::string& error);
 
