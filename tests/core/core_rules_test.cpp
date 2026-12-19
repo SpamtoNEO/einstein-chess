@@ -503,6 +503,23 @@ void check_piece_counts() {
     expect(board.count_pieces(core::Side::None) == 0, "Side::None 不统计任何棋子");
 }
 
+void check_invalid_side() {
+    for (const auto side : {core::Side::None, static_cast<core::Side>(3)}) {
+        core::Board board;
+        board.at({4, 4}) = {core::Side::Blue, 1};
+        expect(board.count_pieces(side) == 0, "无效阵营不能计入蓝方子数");
+
+        board.at({1, 1}) = {side, 1};
+        const core::rules::RulesView view{board, side, 1};
+        expect(!board.has_piece(side, 1) && !board.find_piece(side, 1), "无效阵营查不到棋子");
+        expect(core::rules::get_selectable_ids(view).empty() &&
+                   core::rules::collect_legal_moves(view).empty(),
+               "无效阵营没有可选棋子和合法走法");
+        expect(!core::rules::check_move(view, {1, 1}, {4, 4}).empty(),
+               "走法校验与枚举都拒绝无效阵营");
+    }
+}
+
 void check_invalid_position() {
     // Board::at 的越界异常必须带坐标，方便定位误用。
     core::Board board;
@@ -539,6 +556,7 @@ int main() {
     check_first_roll();
     check_incomplete_layout();
     check_piece_counts();
+    check_invalid_side();
     check_invalid_position();
     return test_support::finish();
 }

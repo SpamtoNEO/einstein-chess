@@ -51,10 +51,10 @@ public:
     [[nodiscard]] bool has_piece(Side side, int id) const;
 
     /// @brief 定位指定阵营、指定编号棋子的坐标。
-    /// @return 找到返回坐标，不在场上返回 std::nullopt
+    /// @return 找到返回坐标，阵营无效或棋子不在场上时返回 std::nullopt。
     [[nodiscard]] std::optional<Pos> find_piece(Side side, int id) const;
 
-    /// @brief 统计某方剩余棋子数。允许吃己方棋子，所以结果可能小于 kPiecesPerSide。
+    /// @brief 统计某方剩余棋子数。阵营无效时返回 0。
     [[nodiscard]] int count_pieces(Side side) const;
 
     /// @brief 一次扫盘同时统计双方剩余棋子数。

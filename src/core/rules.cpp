@@ -33,11 +33,11 @@ const std::array<std::pair<int, int>, kDirectionsPerPiece>* steps_for(Side side)
     return nullptr;
 }
 
-// 没有对应方向表时跳过方向检查，行棋方和选子资格由调用方判断。
+// 只有红蓝双方有合法步进方向。
 bool is_forward_step(Side side, int dx, int dy) noexcept {
     const auto* steps = steps_for(side);
     if (steps == nullptr) {
-        return true;
+        return false;
     }
     for (const auto& step : *steps) {
         if (dx == step.first && dy == step.second) {
@@ -76,6 +76,9 @@ std::string check_move(const RulesView& view, Pos from, Pos to) {
         return "坐标超出棋盘范围";
     }
 
+    if (!is_playable_side(view.side)) {
+        return "行棋方必须是红方或蓝方";
+    }
     const auto& piece = view.board.at(from);
     if (piece.side != view.side) {
         return "起点不是己方棋子";

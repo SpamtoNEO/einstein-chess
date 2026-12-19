@@ -38,11 +38,11 @@ Piece& Board::at(const Pos& p) {
 
 // 直接遍历棋盘内的格子，避免每次移动后维护第二份位置索引。
 bool Board::has_piece(Side side, int id) const {
-    if (side == Side::None) {
+    if (!is_playable_side(side)) {
         return false;
     }
-    for (const auto& column : cells_) {
-        for (const auto& piece : column) {
+    for (const auto& row : cells_) {
+        for (const auto& piece : row) {
             if (piece.side == side && piece.id == id) {
                 return true;
             }
@@ -52,7 +52,7 @@ bool Board::has_piece(Side side, int id) const {
 }
 
 std::optional<Pos> Board::find_piece(Side side, int id) const {
-    if (side == Side::None) {
+    if (!is_playable_side(side)) {
         return std::nullopt;
     }
     for (std::size_t i = 0; i < kSize; ++i) {
@@ -67,7 +67,7 @@ std::optional<Pos> Board::find_piece(Side side, int id) const {
 }
 
 int Board::count_pieces(Side side) const {
-    if (side == Side::None) {
+    if (!is_playable_side(side)) {
         return 0;
     }
     const auto counts = count_both_pieces();
