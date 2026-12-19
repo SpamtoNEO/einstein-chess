@@ -90,6 +90,10 @@ std::optional<Options> parse_options(int argc, char* argv[]) {
             std::cerr << "--db 的路径不能为空\n";
             return std::nullopt;
         }
+        if (options.db_path == ":memory:") {
+            std::cerr << "--db 需要一个存档文件路径，:memory: 中的对局会在退出后丢失\n";
+            return std::nullopt;
+        }
     }
     return options;
 }

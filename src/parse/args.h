@@ -41,11 +41,14 @@ public:
 
     /// @param argc 参数个数（含程序名）
     /// @param argv 参数数组
-    /// @param specs 本工具接受的选项清单
+    /// @param specs 借用的选项清单。数组及其中引用的字符串在使用游标期间必须保持有效。
     template <std::size_t N>
     Args(int argc, char* const argv[], const std::array<OptionSpec, N>& specs)
         : argc_(argc), argv_(argv), specs_(specs.data()), spec_count_(N) {
     }
+
+    template <std::size_t N>
+    Args(int, char* const[], const std::array<OptionSpec, N>&&) = delete;
 
     /// @brief 读下一个参数。
     /// @param option 结果写入这里；`Unknown`/`MissingValue` 时只有 `name` 有效

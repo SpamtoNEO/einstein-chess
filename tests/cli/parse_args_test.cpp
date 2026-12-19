@@ -3,6 +3,7 @@
 
 #include <array>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "parse/args.h"
@@ -17,6 +18,12 @@ constexpr std::array<parse::OptionSpec, 3> kSpecs{{
     {"--db", true, "<路径>"},
     {"--no-augment", false, ""},
 }};
+
+using Specs = std::remove_const_t<decltype(kSpecs)>;
+static_assert(std::is_constructible_v<parse::Args, int, char**, const Specs&>);
+static_assert(std::is_constructible_v<parse::Args, int, char**, Specs&>);
+static_assert(!std::is_constructible_v<parse::Args, int, char**, Specs&&>);
+static_assert(!std::is_constructible_v<parse::Args, int, char**, const Specs&&>);
 
 // argv[0] 留给程序名。返回的指针借用 storage 中各字符串的缓冲区。
 std::vector<char*> make_argv(std::vector<std::string>& storage) {
