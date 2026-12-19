@@ -257,7 +257,7 @@ void write_csv(const std::string& path, const std::string& spec, const std::vect
     if (!file) {
         throw std::runtime_error("无法新建 CSV 文件，请检查路径是否已占用: " + path);
     }
-    std::unique_ptr<std::FILE, decltype(&std::fclose)> output(file, &std::fclose);
+    std::unique_ptr<std::FILE, int (*)(std::FILE*)> output(file, &std::fclose);
     std::ostringstream out;
     out.exceptions(std::ios::badbit | std::ios::failbit);
     const auto write_lines = [&] {
