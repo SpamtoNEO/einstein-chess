@@ -102,7 +102,8 @@ struct MatchResult {
 }
 
 /// @brief 执行配对赛，每局重设当前线程的 AI 随机种子，骰子由各局独立管理。
-/// @return 汇总与逐局记录。开局、掷骰或走子异常记入该局的 aborted 和 error，继续下一局。
+/// @return 汇总与逐局记录。回合内捕获异常后，标记该局中止并继续下一局。
+/// @note 开局初始化失败时，异常直接传给调用方。
 /// @throws std::invalid_argument 开赛前发现局数不是正偶数、手数上限非正、对手配置无效，
 ///         或所用布阵、起始局面不满足要求。
 [[nodiscard]] inline MatchResult run_match(const MatchConfig& config) {

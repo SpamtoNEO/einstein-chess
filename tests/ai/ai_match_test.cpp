@@ -114,6 +114,8 @@ void check_seed_report() {
     const test_support::TestDirectory sandbox;
     const auto config = make_config();
     benchmark::Options options;
+    options.layouts_a.count = static_cast<int>(config.layouts_a.size());
+    options.layouts_b.count = static_cast<int>(config.layouts_b.size());
     options.csv_path = "seeds.csv";
     benchmark::report_match(options, config, benchmark::run_match(config));
     try {
@@ -146,6 +148,32 @@ void check_csv_created_during_match() {
     std::string contents;
     std::getline(std::ifstream(options.csv_path), contents);
     expect(rejected && contents == "original", "比赛期间出现的同名文件也不能覆盖");
+}
+
+void check_layout_counts() {
+    const auto check = [](benchmark::LayoutKind kind, int limit) {
+        benchmark::Options options;
+        options.layouts_b.kind = kind;
+        benchmark::MatchConfig config;
+        std::string error;
+        for (const int count : {1, limit}) {
+            options.layouts_b.count = count;
+            expect(benchmark::configure_match(options, config, error) &&
+                       config.layouts_b.size() == static_cast<std::size_t>(count),
+                   "布阵数量的两个端点都能展开");
+        }
+        const auto previous = config.layouts_b;
+        options.games += 2;
+        for (const int count : {-1, 0, limit + 1}) {
+            options.layouts_b.count = count;
+            error.clear();
+            expect(!benchmark::configure_match(options, config, error) && !error.empty() &&
+                       config.games != options.games && config.layouts_b == previous,
+                   "直接传入越界布阵数量时拒绝，并保留旧配置");
+        }
+    };
+    check(benchmark::LayoutKind::Builtin, static_cast<int>(benchmark::kDefaultLayouts.size()));
+    check(benchmark::LayoutKind::Random, static_cast<int>(benchmark::kAllLayouts));
 }
 
 void check_layout_rotation() {
@@ -216,6 +244,12 @@ void check_start_position() {
     win_in_one.player2_ready = true;
 
     const std::string start_text = benchmark::format_start(win_in_one);
+    const auto first_24 = start_text.substr(0, start_text.rfind(','));
+    const auto die = start_text.substr(start_text.rfind(';'));
+    for (const std::string ending : {"", ",.,", ",.,."}) {
+        const auto invalid = first_24 + ending + die;
+        expect(!benchmark::parse_start(invalid, parsed, start_error), "拒绝缺格、末尾空字段或多格");
+    }
     core::GameState round_trip;
     expect(benchmark::parse_start(start_text, round_trip, start_error), "起始局面文本可以往返解析");
     expect(round_trip.current_side == core::Side::Red, "往返后行棋方一致");
@@ -281,6 +315,7 @@ int main() {
     check_paired_games();
     check_ply_storage();
     check_layout_rotation();
+    check_layout_counts();
     check_invalid_configs();
     check_start_position();
     check_seed_report();

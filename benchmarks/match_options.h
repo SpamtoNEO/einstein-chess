@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <iosfwd>
 #include <optional>
@@ -17,6 +18,9 @@ namespace benchmark {
 /// 单次调用的规模上限，读入报告与开赛前使用相同的检查。
 inline constexpr int kMaxGames = 1'000'000;
 inline constexpr int kMaxPlies = 10'000;
+
+/// 每方六枚棋子的全排列数。
+inline constexpr std::size_t kAllLayouts = 720;
 
 /// @brief 解析并校验布阵文件或 CSV 中的排列。
 [[nodiscard]] bool parse_layout_text(std::string_view text, core::Board::Layout& layout);
@@ -35,6 +39,11 @@ struct LayoutSource {
     int count = static_cast<int>(benchmark::kDefaultLayouts.size());  ///< Builtin/Random 的数量
     std::string path;                                                 ///< File 的文件路径
 };
+
+/// @brief 校验命令行或 CSV 中的布阵来源声明，不打开外部文件。
+/// @return 失败时返回 false 并写入 error，此时不要使用 source。
+[[nodiscard]] bool parse_layout_source(std::string_view text, LayoutSource& source,
+                                       std::string& error);
 
 /// @brief 命令行选项；默认值在这里唯一登记。
 struct Options {

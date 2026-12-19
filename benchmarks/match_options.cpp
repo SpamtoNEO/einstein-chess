@@ -29,62 +29,26 @@
 namespace benchmark {
 namespace {
 
-// 每方六枚棋子的全排列数。
-constexpr std::size_t kAllLayouts = 720;
-
-// 这里只解析布阵来源，实际读取文件和随机抽样在 load_layouts 中进行。
-[[nodiscard]] bool parse_layout_source(std::string_view text, LayoutSource& source,
-                                       std::string& error) {
-    std::size_t colon = text.find(':');
-    const std::string_view head =
-        text.substr(0, colon == std::string_view::npos ? text.size() : colon);
-    const std::string_view tail =
-        (colon == std::string_view::npos) ? std::string_view{} : text.substr(colon + 1);
-    if (head == "builtin") {
-        source.kind = LayoutKind::Builtin;
-        source.count = static_cast<int>(benchmark::kDefaultLayouts.size());
-        if (tail.empty()) {
-            return true;
-        }
-        int value = 0;
-        const auto result = std::from_chars(tail.data(), tail.data() + tail.size(), value);
-        if (result.ec != std::errc{} || result.ptr != tail.data() + tail.size() || value < 1 ||
-            value > static_cast<int>(benchmark::kDefaultLayouts.size())) {
-            error = "builtin 的数量必须在 1 到 " +
-                    std::to_string(benchmark::kDefaultLayouts.size()) + " 之间";
-            return false;
-        }
-        source.count = value;
+bool valid_layout_count(const LayoutSource& source, std::string& error) {
+    if (source.kind != LayoutKind::Builtin && source.kind != LayoutKind::Random) {
         return true;
     }
-    if (head == "all" && tail.empty()) {
-        source.kind = LayoutKind::All;
-        return true;
+    const bool builtin = source.kind == LayoutKind::Builtin;
+    const auto limit = builtin ? kDefaultLayouts.size() : kAllLayouts;
+    if (source.count < 1 || static_cast<std::size_t>(source.count) > limit) {
+        error = std::string(builtin ? "builtin" : "rand") + " 的数量必须在 1 到 " +
+                std::to_string(limit) + " 之间";
+        return false;
     }
-    if (head == "rand" && !tail.empty()) {
-        int value = 0;
-        const auto result = std::from_chars(tail.data(), tail.data() + tail.size(), value);
-        if (result.ec != std::errc{} || result.ptr != tail.data() + tail.size() || value < 1 ||
-            value > static_cast<int>(kAllLayouts)) {
-            error = "rand 的数量必须在 1 到 " + std::to_string(kAllLayouts) + " 之间";
-            return false;
-        }
-        source.kind = LayoutKind::Random;
-        source.count = value;
-        return true;
-    }
-    if (head == "file" && !tail.empty()) {
-        source.kind = LayoutKind::File;
-        source.path = std::string(tail);
-        return true;
-    }
-    error = "布阵来源只接受 builtin[:N]、all、rand:K、file:路径";
-    return false;
+    return true;
 }
 
 // 随机来源先从排列编号中无放回抽样，再按排列顺序输出选中的布阵。
 [[nodiscard]] bool load_layouts(const LayoutSource& source, std::uint32_t seed, Layouts& layouts,
                                 std::string& error) {
+    if (!valid_layout_count(source, error)) {
+        return false;
+    }
     layouts.clear();
     switch (source.kind) {
         case LayoutKind::Builtin:
@@ -385,6 +349,37 @@ constexpr std::array<parse::OptionSpec, 19> kOptionSpecs{{
 }};
 
 }  // namespace
+
+bool parse_layout_source(std::string_view text, LayoutSource& source, std::string& error) {
+    if (text == "builtin") {
+        source = {};
+        return true;
+    }
+    if (text == "all") {
+        source.kind = LayoutKind::All;
+        return true;
+    }
+    const auto colon = text.find(':');
+    if (colon != std::string_view::npos) {
+        const auto head = text.substr(0, colon);
+        const auto tail = text.substr(colon + 1);
+        if (head == "file" && !tail.empty()) {
+            source.kind = LayoutKind::File;
+            source.path = std::string(tail);
+            return true;
+        }
+        if (head == "builtin" || head == "rand") {
+            source.kind = head == "builtin" ? LayoutKind::Builtin : LayoutKind::Random;
+            int value = 0;
+            const auto end = tail.data() + tail.size();
+            const auto result = std::from_chars(tail.data(), end, value);
+            source.count = result.ec == std::errc{} && result.ptr == end ? value : 0;
+            return valid_layout_count(source, error);
+        }
+    }
+    error = "布阵来源只接受 builtin[:N]、all、rand:K、file:路径";
+    return false;
+}
 
 [[nodiscard]] bool parse_layout_text(std::string_view text, core::Board::Layout& layout) {
     const auto values = parse::separated_integers<core::Board::kPiecesPerSide>(text, '-');

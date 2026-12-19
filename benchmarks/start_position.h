@@ -51,7 +51,7 @@ namespace benchmark {
     return text;
 }
 
-/// @brief 解析一格棋子；失败时返回 false 并写原因。
+/// @brief 解析一格棋子。失败时返回 false，由调用方附上格号和原因。
 [[nodiscard]] inline bool parse_cell(std::string_view token, core::Piece& piece) {
     if (token == ".") {
         piece = core::Piece{};
@@ -96,6 +96,10 @@ namespace benchmark {
 
     core::Board board;
     std::string_view cells = line.substr(first + 1, second - first - 1);
+    if (!cells.empty() && cells.back() == ',') {
+        error = "棋盘末尾有空字段";
+        return false;
+    }
     std::size_t cell_index = 0;
     while (!cells.empty() && cell_index < core::Board::kCellCount) {
         const std::size_t comma = cells.find(',');

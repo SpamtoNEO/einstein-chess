@@ -206,6 +206,10 @@ expect_contains(config "${MATCH_STDERR}" "不一致")
 run_match_tool(short 0 ${quick} --seed 12 --max-plies 1 --csv short.csv)
 run_match_tool(limit 1 --report match_cli_self.csv short.csv)
 expect_contains(limit "${MATCH_STDERR}" "不一致")
+run_match_tool(draw 0 --report short.csv)
+expect_contains(draw "${MATCH_STDOUT}" "和=2")
+run_match_tool(rotate 0 --games 6 --a random --b random --layouts-a rand:2 --layouts-b all --csv rotate.csv)
+run_match_tool(rotate-report 0 --report rotate.csv)
 
 # 起点数量相同仍可能是两个不同局面，不能只比较数量。
 foreach(die IN ITEMS 1 2)
@@ -216,17 +220,28 @@ run_match_tool(start-roundtrip 0 --report start1.csv)
 run_match_tool(start-conflict 1 --report start1.csv start2.csv)
 expect_contains(start-conflict "${MATCH_STDERR}" "不一致")
 
+# 蓝方从 (1,1) 一步进角，不能按普通开局的红先规则核对胜方。
+set(blue ".,.,.,.,.,.,b1,.,.,.,.,.,r6,.,.,.,.,.,.,.,.,.,.,.,.")
+file(WRITE "${work}/blue.txt" "blue;${blue};1\n")
+run_match_tool(blue-start 0 ${quick} --start-from blue.txt --csv blue.csv)
+run_match_tool(blue-report 0 --report blue.csv)
+expect_contains(blue-report "${MATCH_STDOUT}" "平均手数=1.00")
+file(WRITE "${work}/extra.txt" "# comment\nblue;${blue},;1\n")
+run_match_tool(extra-comma 2 ${quick} --start-from extra.txt)
+expect_contains(extra-comma "${MATCH_STDERR}" "extra.txt 第 2 行")
+
 # 构造一个可手算的报告，第一组只有一局有效，第二组正常完成。
+# 三局有效对局均在全局第六手由蓝方获胜。
 string(REGEX MATCH "^[^\n]*\n[^\n]*\n" header "${match_csv}")
 set(layout "0,1-2-3-4-5-6,0,1-2-3-4-5-6")
 string(CONCAT sample "${header}"
     "0,0,7,7,r,${layout},d,2,1,\"91 92\"\n"
-    "1,0,7,7,b,${layout},a,1,0,\"1\"\n"
-    "2,1,8,8,r,${layout},b,1,0,\"2\"\n"
-    "3,1,8,8,b,${layout},a,1,0,\"3\"\n")
+    "1,0,7,7,b,${layout},a,6,0,\"1 1 1 1 1 1\"\n"
+    "2,1,8,8,r,${layout},b,6,0,\"2 2 2 2 2 2\"\n"
+    "3,1,8,8,b,${layout},a,6,0,\"3 3 3 3 3 3\"\n")
 file(WRITE "${work}/partial.csv" "${sample}")
 run_match_tool(partial 1 --report partial.csv)
-foreach(metric IN ITEMS "异常=1" "平均手数=1.00" "A 得分率=66.67%" "配对块: 1 块" "ms: n=3" "max=3.00")
+foreach(metric IN ITEMS "异常=1" "平均手数=6.00" "A 得分率=66.67%" "配对块: 1 块" "ms: n=18" "max=3.00")
     expect_contains(partial "${MATCH_STDOUT}" "${metric}")
 endforeach()
 
@@ -241,9 +256,17 @@ function(reject_csv case_name old new)
     file(WRITE "${work}/invalid.csv" "${broken}")
     run_match_tool("${case_name}" 1 --report invalid.csv)
     expect_contains("${case_name}" "${MATCH_STDERR}" "invalid.csv 第")
+    if(ARGC GREATER 3)
+        expect_contains("${case_name}" "${MATCH_STDERR}" "invalid.csv 第 ${ARGV3} 行")
+    endif()
 endfunction()
 reject_csv(bad-header "ms_moves" "bad")
-reject_csv(bad-winner ",b,1,0," ",x,1,0,")
+reject_csv(bad-winner ",b,6,0," ",x,6,0,")
+reject_csv(wrong-turn ",d,2,1," ",a,2,0," 3)
+reject_csv(wrong-id "${layout}" "1,6-5-4-3-2-1,0,1-2-3-4-5-6" 3)
+reject_csv(wrong-order "${layout}" "0,1-2-3-4-5-6,0,6-5-4-3-2-1" 3)
+reject_csv(zero-count "builtin:1" "builtin:0" 1)
+reject_csv(large-count "builtin:1" "builtin:999" 1)
 reject_csv(bad-side "0,0,7,7,r" "0,0,7,7,b")
 reject_csv(bad-seed "seed=7 " "seed=7 dice_seed=10 ")
 reject_csv(bad-seed-format "seed=7 " "seed=7 dice_seed=abc ")
@@ -253,6 +276,6 @@ reject_csv(bad-pair "1,0,7,7,b,0,1-2" "1,0,7,7,b,0,2-1")
 reject_csv(bad-time "91 92" "91 -1")
 reject_csv(bad-count "91 92" "91")
 reject_csv(bad-quote "\"91 92\"" "\"91 92")
-reject_csv(truncated "3,1,8,8,b,${layout},a,1,0,\"3\"\n" "")
+reject_csv(truncated "3,1,8,8,b,${layout},a,6,0,\"3 3 3 3 3 3\"\n" "")
 
 clean_test_directory()

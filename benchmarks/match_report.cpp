@@ -315,6 +315,8 @@ struct CsvSpec {
     std::uint32_t ai_seed = 0;
     std::uint32_t dice_seed = 0;
     int max_plies = 0;
+    LayoutSource layouts_a;
+    LayoutSource layouts_b;
     std::string starts;
 };
 
@@ -346,8 +348,8 @@ CsvSpec parse_spec(const std::string& line) {
     // 命令行共用一个种子。只有分别播种的比赛才在 layouts_a 前多写一个 dice_seed。
     const auto dice_seed =
         (input >> std::ws).peek() == 'd' ? parse::uint32(field("dice_seed")) : ai_seed;
-    field("layouts_a");
-    field("layouts_b");
+    const auto layouts_a = field("layouts_a");
+    const auto layouts_b = field("layouts_b");
     const auto limit = parse::uint32(field("max_plies"));
     if (!games || *games == 0 || *games > kMaxGames || *games % 2 != 0 || !ai_seed || !dice_seed ||
         !limit || *limit == 0 || *limit > kMaxPlies || field("paired") != "on") {
@@ -365,6 +367,15 @@ CsvSpec parse_spec(const std::string& line) {
         if (!(input >> std::ws).eof()) {
             throw std::runtime_error("配置行有多余字段");
         }
+    }
+    if (spec.starts.empty()) {
+        std::string error;
+        if (!parse_layout_source(layouts_a, spec.layouts_a, error) ||
+            !parse_layout_source(layouts_b, spec.layouts_b, error)) {
+            throw std::runtime_error("布阵来源无效: " + error);
+        }
+    } else if (layouts_a != "-" || layouts_b != "-") {
+        throw std::runtime_error("指定起点时不能同时声明布阵来源");
     }
     return spec;
 }
@@ -393,16 +404,28 @@ Row parse_row(const std::string& line, const CsvSpec& spec, int index) {
         throw std::runtime_error("局号、组号、种子或执色不符合配对顺序");
     }
     if (spec.starts.empty()) {
-        const auto parse_layout = [&](std::size_t col) {
+        const auto parse_layout = [&](std::size_t col, const LayoutSource& source) {
             const auto id = parse::uint32(fields[col]);
             core::Board::Layout layout{};
             if (!id || !parse_layout_text(fields[col + 1], layout)) {
                 throw std::runtime_error("布阵编号或排列无效");
             }
+            // 外部文件可能已移走，离线汇总只使用分片自身能确定的约束。
+            if (source.kind != LayoutKind::File) {
+                const auto count = source.kind == LayoutKind::All
+                                       ? kAllLayouts
+                                       : static_cast<std::size_t>(source.count);
+                if (*id != static_cast<std::size_t>(row.group) % count) {
+                    throw std::runtime_error("布阵编号不符合分组轮换顺序");
+                }
+                if (source.kind == LayoutKind::Builtin && layout != kDefaultLayouts[*id]) {
+                    throw std::runtime_error("布阵排列与内置编号不符");
+                }
+            }
             return std::make_pair(*id, layout_text(layout));
         };
-        std::tie(row.layout_a_id, row.layouts.first) = parse_layout(5);
-        std::tie(row.layout_b_id, row.layouts.second) = parse_layout(7);
+        std::tie(row.layout_a_id, row.layouts.first) = parse_layout(5, spec.layouts_a);
+        std::tie(row.layout_b_id, row.layouts.second) = parse_layout(7, spec.layouts_b);
     } else if (!fields[5].empty() || !fields[6].empty() || !fields[7].empty() ||
                !fields[8].empty()) {
         throw std::runtime_error("指定起点时布阵列应为空");
@@ -422,6 +445,13 @@ Row parse_row(const std::string& line, const CsvSpec& spec, int index) {
         throw std::runtime_error("手数与胜负、异常标记或手数上限不符");
     }
     row.plies = static_cast<int>(*plies);
+    // 普通开局红先，决胜一手由胜方走出。指定起点可能是蓝方先行。
+    if (spec.starts.empty() && !row.aborted && row.winner != 'd') {
+        const char last_side = row.plies % 2 == 1 ? 'r' : 'b';
+        if ((row.winner == 'a') != (last_side == row.a_side)) {
+            throw std::runtime_error("胜方与最后一手的行棋方不符");
+        }
+    }
     const auto& times = fields[12];
     if (times.size() < 2 || times.front() != '"' || times.back() != '"') {
         throw std::runtime_error("ms_moves 缺少引号");
