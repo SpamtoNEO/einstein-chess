@@ -157,6 +157,10 @@ void check_repeatable_move() {
     ai::set_random_seed(2026);
     const auto second = choose(state, 3);
     expect(first == second, "固定种子与深度复现同一着法");
+
+    const auto engine = ai::detail::make_engine(state);
+    state.player1_side = core::Side::Blue;
+    expect(engine == ai::detail::make_engine(state), "只改变发起方不影响 AI 抽签序列");
 }
 
 void check_mcts_leaf_value() {

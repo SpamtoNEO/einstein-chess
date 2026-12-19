@@ -70,21 +70,18 @@ void check_valid_saves(SaveFile& file) {
                saved->game.roll_count() == 3,
            "正常样本能按存档字段顺序读回");
 
-    // 同样是红方行棋，发起方改成蓝方后，存档应记录另一方思考。
-    file.write("2 1 3 1 0 1 1\n" + kBoard);
+    file.write("2 1 2 1 0 1 1\n" + kBoard);
     const auto other = file.load();
     expect(other && other->game.get_state().phase == core::Phase::Thinking &&
                other->game.get_state().current_side == core::Side::Red &&
                other->game.get_state().player1_side == core::Side::Blue &&
-               other->game.get_state().phase_code() == 3,
-           "读入另一方思考编码后保留发起方与行棋方");
+               other->game.get_state().current_dice == 1,
+           "发起方改为蓝方，仍是红方掷出 1 后等待走子");
 }
 
 void check_invalid_state(SaveFile& file) {
     file.expect_rejected("思考阶段缺少骰子", "1 1 2 -1 0 1 1\n" + kBoard);
     file.expect_rejected("掷骰阶段已有骰点", "1 1 1 1 0 1 1\n" + kBoard);
-    file.expect_rejected("轮到发起方却写成另一方思考", "1 1 3 1 0 1 1\n" + kBoard);
-    file.expect_rejected("轮到另一方却写成发起方思考", "2 1 2 1 0 1 1\n" + kBoard);
     file.expect_rejected("当前方缺失", "1 0 2 1 0 1 1\n" + kBoard);
     file.expect_rejected("对局开始后仍有一方未就绪", "1 1 2 1 0 1 0\n" + kBoard);
     file.expect_rejected("骰子越界", "1 1 2 7 0 1 1\n" + kBoard);
@@ -99,9 +96,12 @@ void check_invalid_state(SaveFile& file) {
 
 void check_game_boundaries(SaveFile& file) {
     const std::string won = "0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1 0 0 0 1\n";
-    file.write("1 0 4 -1 1 1 1\n" + won);
-    expect(file.load().has_value(), "红方占角的终局可读");
-    file.expect_rejected("终局无胜者", "1 0 4 -1 0 1 1\n" + won);
+    file.write("1 0 3 -1 1 1 1\n" + won);
+    const auto saved = file.load();
+    expect(saved && saved->game.get_state().phase == core::Phase::GameOver, "红方占角的终局可读");
+    file.expect_rejected("终局无胜者", "1 0 3 -1 0 1 1\n" + won);
+    file.expect_rejected("终局仍有骰点", "1 0 3 1 1 1 1\n" + won);
+    file.expect_rejected("阶段超过终局", "1 0 4 -1 1 1 1\n" + won);
     file.expect_rejected(
         "双方同时占角不能作为续局起点",
         "1 1 1 -1 0 1 1\n-1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 1\n");

@@ -124,9 +124,9 @@ std::string encode_start(const core::GameState& state) {
 
     // 第一行：标量头部，空格分隔，顺序见 `docs/SAVE_FORMAT.md`。
     oss << static_cast<int>(state.player1_side) << ' ' << static_cast<int>(state.current_side)
-        << ' ' << state.phase_code() << ' ' << state.current_dice.value_or(kNoDice) << ' '
-        << static_cast<int>(state.winner) << ' ' << static_cast<int>(state.player1_ready) << ' '
-        << static_cast<int>(state.player2_ready) << '\n';
+        << ' ' << static_cast<int>(state.phase) << ' ' << state.current_dice.value_or(kNoDice)
+        << ' ' << static_cast<int>(state.winner) << ' ' << static_cast<int>(state.player1_ready)
+        << ' ' << static_cast<int>(state.player2_ready) << '\n';
 
     // 第二行：只有棋盘，格间一个空格、行尾不留空格。
     bool first_cell = true;
@@ -209,11 +209,7 @@ core::GameState decode_start(const std::string& data) {
         throw std::runtime_error("反序列化失败: 对局阶段 " + std::to_string(phase) +
                                  " 不在可选范围内");
     }
-    state.phase =
-        phase == core::kOtherThinkingCode ? core::Phase::Thinking : static_cast<core::Phase>(phase);
-    if (state.phase_code() != phase) {
-        throw std::runtime_error("反序列化失败: 思考方与当前行棋方不一致");
-    }
+    state.phase = static_cast<core::Phase>(phase);
     state.winner = checked_side(winner, "胜者");
     state.player1_ready = static_cast<bool>(p1_ready);
     state.player2_ready = static_cast<bool>(p2_ready);

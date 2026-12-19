@@ -27,6 +27,7 @@
 #include "core/game_detail.h"
 #include "core/game_state.h"
 #include "core/rules.h"
+#include "core/rules_view.h"
 #include "core/types.h"
 #include "core/validation.h"
 #include "endgame.h"
@@ -45,16 +46,14 @@ namespace {
 // 每条决策线程独立播种，另一局开始时不会改变正在搜索的局面的抽签结果。
 thread_local std::uint32_t g_seed = std::random_device{}();
 
-// 标准 FNV-1a 64；编码顺序固定为“行棋方、阶段、骰点、每方格子的方与编号”。
-// 没有骰点时写 0；骰点 1~6 直接写值，避免依赖 optional 的内存表示。
-std::uint64_t hash_state(const core::GameState& state) {
+// 只取影响走法的局面信息，交换发起方不应改变抽签结果。
+std::uint64_t hash_state(const core::rules::RulesView& view) {
     detail::Fnv1a64 hasher;
-    hasher.update(static_cast<std::uint8_t>(state.current_side));
-    hasher.update(static_cast<std::uint8_t>(state.phase_code()));
-    hasher.update(static_cast<std::uint8_t>(state.current_dice.value_or(0)));
+    hasher.update(static_cast<std::uint8_t>(view.side));
+    hasher.update(static_cast<std::uint8_t>(view.dice.value_or(0)));
     for (std::size_t x = 0; x < core::Board::kSize; ++x) {
         for (std::size_t y = 0; y < core::Board::kSize; ++y) {
-            const auto& piece = state.board.at({x, y});
+            const auto& piece = view.board.at({x, y});
             hasher.update(static_cast<std::uint8_t>(piece.side));
             hasher.update(static_cast<std::uint8_t>(piece.id));
         }
@@ -68,7 +67,7 @@ namespace detail {
 
 // 每次从局面和本线程的种子重建引擎，抽签序列不受上一手消耗的随机数影响。
 std::mt19937 make_engine(const core::GameState& state) {
-    const std::uint64_t mixed = hash_state(state) ^ g_seed;
+    const std::uint64_t mixed = hash_state(state.rules_view()) ^ g_seed;
     return std::mt19937(static_cast<std::uint32_t>(mixed ^ (mixed >> 32)));
 }
 

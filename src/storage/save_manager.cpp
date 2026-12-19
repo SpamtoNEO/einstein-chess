@@ -15,7 +15,7 @@
 namespace storage {
 namespace {
 
-constexpr int kSchemaVersion = 2;
+constexpr int kSaveFormatVersion = 3;
 
 void create_schema(Database& db) {
     Transaction transaction(db);
@@ -51,7 +51,7 @@ void create_schema(Database& db) {
         ) STRICT
     )")
         .step();
-    Statement(db, "PRAGMA user_version = " + std::to_string(kSchemaVersion)).step();
+    Statement(db, "PRAGMA user_version = " + std::to_string(kSaveFormatVersion)).step();
     transaction.commit();
 }
 
@@ -182,7 +182,7 @@ void SaveManager::ensure_schema() {
     }
     if (version == 0) {
         create_schema(db_);
-    } else if (version != kSchemaVersion) {
+    } else if (version != kSaveFormatVersion) {
         throw std::runtime_error("存档库格式不兼容，请保留原文件并使用新库");
     }
     // 即使表被手动修改，也要在操作列表或覆盖存档前识别缺列和级联关系丢失。

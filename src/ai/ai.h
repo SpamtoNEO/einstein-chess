@@ -133,7 +133,7 @@ inline constexpr Level kDefaultLevel = Level::Search;
 /// @throws std::runtime_error 无法读取文件或校验失败。
 void preload_endgame_table();
 
-/// @brief 设置当前线程的 AI 随机种子。相同局面使用相同的抽签序列。
+/// @brief 设置当前线程的 AI 随机种子。种子、棋盘、行棋方和骰点相同时，抽签序列相同。
 /// @note 在执行决策的线程调用。限时和跨手缓存可能改变实际完成的搜索。
 void set_random_seed(std::uint32_t seed);
 

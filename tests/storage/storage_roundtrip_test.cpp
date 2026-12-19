@@ -295,6 +295,20 @@ void check_database_persistence() {
            "重开数据库后对手配置仍在");
 }
 
+void check_old_save_format() {
+    const test_support::TestDirectory sandbox;
+    storage::SaveManager writer(kDbPath);
+    const auto id = writer.save_snapshot("slot", {make_full_state(), {}}, ai::level_preset());
+
+    // 表结构相同、局面可读时，也必须先核对存档格式。
+    storage::Database db(kDbPath);
+    storage::Statement(db, "PRAGMA user_version = 2").step();
+    storage::SaveManager reader(kDbPath);
+    expect(load_throws(reader, id), "拒绝按新阶段编号读取旧格式存档");
+    storage::Statement version(db, "PRAGMA user_version");
+    expect(version.step() && version.column_int(0) == 2, "保留旧库的格式标记");
+}
+
 void check_invalid_schemas() {
     // 缺时间列会导致存档列表无法排序。非唯一的槽位名会使同名覆盖失效。
     for (const char* columns :
@@ -333,6 +347,7 @@ int main() {
     check_custom_opponents();
     check_preset_opponents();
     check_database_persistence();
+    check_old_save_format();
     check_invalid_schemas();
     check_save_order();
     return test_support::finish();

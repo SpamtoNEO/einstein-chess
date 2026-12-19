@@ -129,9 +129,8 @@ void check_thinking_side() {
 }
 
 void check_unknown_phase() {
-    // 存档中的另一方思考编码不属于内存阶段。
     auto state = make_thinking_state();
-    state.phase = static_cast<core::Phase>(core::kOtherThinkingCode);
+    state.phase = static_cast<core::Phase>(99);
     expect_issue(state, "phase", "拒绝未定义的阶段值");
 }
 
