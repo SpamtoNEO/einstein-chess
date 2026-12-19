@@ -95,8 +95,8 @@ bool save(storage::SaveManager& save_manager, const core::Game& game,
     return true;
 }
 
-// 单局主循环，直到 phase 进入 GameOver 才返回。人类回合先掷骰再输入走法，
-// 输错不消耗回合；AI 回合自动掷骰并走一步。对手配置整局不变。
+// 循环处理双方回合，终局、主动退出、输入结束或对局中止时返回。
+// 玩家输错走法不消耗回合，AI 自动掷骰并走一步。对手配置整局不变。
 void game_loop(core::Game& game, storage::SaveManager& save_manager,
                const ai::PlayerConfig& opponent) {
     // 种子固定骰序，限时搜索还能算完几层则取决于当时的机器负载。
@@ -420,8 +420,7 @@ int run_console(int argc, char* argv[]) {
 
             const auto ai_layout = ai::decide_layout();
             try {
-                // 排列是否合法（1~6 各一个）由 Board::setup_custom 校验；
-                // 抛异常时 Game 状态保持不变，可以放心重输。
+                // 玩家排列不合法时，第一次提交会在修改棋盘前失败，可以重新输入。
                 game.submit_layout(player1_side, *player_layout);
                 game.submit_layout(player2_side, ai_layout);
             } catch (const std::exception& e) {

@@ -9,7 +9,7 @@
 
 namespace ai::detail {
 
-/// @brief 到对方目标角的最少步数，按 Chebyshev 距离计算。
+/// @brief 棋子到本方目标角的最少步数，按切比雪夫距离计算。
 /// @param pos 棋子位置
 /// @param side 棋子所属方
 /// @return 红方到右下角、蓝方到左上角的最少步数

@@ -116,7 +116,7 @@ inline constexpr int kMaxMctsPlayouts = 1'000'000;
 /// 蒙特卡洛树搜索的叶节点最多补搜的手数。
 inline constexpr int kMaxLeafSearchDepth = 8;
 
-/// @brief 只有搜索算法会展开后继局面，三个基线策略保持原有选步规则。
+/// @brief 期望搜索、蒙特卡洛树搜索和图搜索支持四子表，三个基线策略忽略该开关。
 [[nodiscard]] constexpr bool supports_endgame(SearchKind search) noexcept {
     return search == SearchKind::Expectiminimax || search == SearchKind::Mcts ||
            search == SearchKind::Graph;

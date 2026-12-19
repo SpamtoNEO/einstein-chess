@@ -10,7 +10,8 @@
 
 namespace gui {
 
-/// @brief 棋托只展示未上盘的编号。点击和拖放在松开鼠标后才改变布阵。
+/// @brief 棋托显示未放置的棋子，点击带编号的空位可收回对应棋子。
+/// @note 点击和拖放都在松开鼠标后才改变布阵。
 class SetupBoard : public QWidget {
     Q_OBJECT
 public:
